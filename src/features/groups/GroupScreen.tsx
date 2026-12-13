@@ -189,7 +189,7 @@ export function GroupScreen() {
       {pastSessions.length > 0 ? <SectionTitle>Past sessions</SectionTitle> : null}
       {pastSessions.map((s) => (
         <Card key={s.id} onPress={() => router.push(`/session/${s.id}`)} label="Open session">
-          <Row left={sessionTitle(s, presets.find((p) => p.id === s.preset_id)?.name ?? group.name)} sub={s.ended_at ? `Played ${formatElapsed(new Date(s.started_at), new Date(s.ended_at))}` : undefined} />
+          <Row left={sessionTitle(s, presets.find((p) => p.id === s.preset_id)?.name ?? group.name)} sub={pastSessionLine(s)} />
         </Card>
       ))}
       <Button title="Game presets" variant="secondary" onPress={() => router.push(`/group/${group.id}/presets`)} />
@@ -202,3 +202,12 @@ const styles = StyleSheet.create({
   requestActions: { flexDirection: 'row', gap: space.sm },
   requestAction: { flex: 1 },
 });
+
+/** "Hosted by Alice" above "Played 2h 15m" for a finished session. */
+export function pastSessionLine(s: { hostName: string | null; started_at: string; ended_at: string | null }): string | undefined {
+  const lines = [
+    s.hostName ? `Hosted by ${s.hostName}` : null,
+    s.ended_at ? `Played ${formatElapsed(new Date(s.started_at), new Date(s.ended_at))}` : null,
+  ].filter((l): l is string => l !== null);
+  return lines.length ? lines.join('\n') : undefined;
+}

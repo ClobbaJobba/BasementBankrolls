@@ -1,11 +1,19 @@
-import { useState } from 'react';
-import { Alert } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { StyleSheet, Text } from 'react-native';
 
 import { toApiError } from '../../api/rpc';
-import { Button } from '../../ui/Button';
 import { TextField } from '../../ui/TextField';
+import { colors } from '../../ui/theme';
 
-/** A text box for a session log with a Save button. Saving blank clears the log. */
+/** How long after the last keystroke the log saves itself. */
+export const AUTOSAVE_DELAY_MS = 1000;
+
+type SaveState = 'idle' | 'saving' | 'saved' | 'error';
+
+/**
+ * A text box for a session log that saves itself: a moment after you stop typing, when
+ * you leave the box, and when you leave the screen. Saving blank clears the log.
+ */
 export function LogEditor({
   label,
   placeholder,
@@ -18,30 +26,86 @@ export function LogEditor({
   onSave(text: string): Promise<void>;
 }) {
   const [text, setText] = useState(initial ?? '');
-  const [busy, setBusy] = useState(false);
-  const changed = text.trim() !== (initial ?? '').trim();
+  const [state, setState] = useState<SaveState>('idle');
+  const [errorCode, setErrorCode] = useState<string | undefined>();
+  const saved = useRef((initial ?? '').trim()); // what the server has
+  const latest = useRef(text);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mounted = useRef(true);
+  const onSaveRef = useRef(onSave);
+  useEffect(() => {
+    onSaveRef.current = onSave;
+  }, [onSave]);
 
   async function save() {
-    setBusy(true);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    const value = latest.current;
+    if (value.trim() === saved.current) return;
+    if (mounted.current) setState('saving');
     try {
-      await onSave(text);
+      await onSaveRef.current(value);
+      saved.current = value.trim();
+      if (!mounted.current) return;
+      // Only show "Saved" if nothing new was typed while saving.
+      setState(latest.current.trim() === saved.current ? 'saved' : 'idle');
     } catch (e) {
-      const code = toApiError(e).code;
-      Alert.alert(
-        "Couldn't save your log",
-        code === 'text_too_long'
-            ? 'Keep it under 2,000 characters.'
-            : 'Check your connection and try again.',
-      );
-    } finally {
-      setBusy(false);
+      if (!mounted.current) return;
+      setErrorCode(toApiError(e).code);
+      setState('error');
     }
   }
 
+  function change(next: string) {
+    setText(next);
+    latest.current = next;
+    setState('idle');
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => void save(), AUTOSAVE_DELAY_MS);
+  }
+
+  // Leaving the screen: save anything still waiting.
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      if (timer.current) void save();
+    };
+    // save only reads refs, so it's safe to use the first one.
+  }, []);
+
+  const status =
+    state === 'saving'
+      ? 'Saving…'
+      : state === 'saved'
+        ? 'Saved'
+        : state === 'error'
+          ? errorCode === 'text_too_long'
+            ? "Couldn't save: keep it under 2,000 characters."
+            : "Couldn't save. Check your connection; it tries again when you type or tap away."
+          : null;
+
   return (
     <>
-      <TextField label={label} placeholder={placeholder} value={text} onChangeText={setText} multiline maxLength={2000} />
-      {changed ? <Button title="Save log" variant="secondary" onPress={save} busy={busy} /> : null}
+      <TextField
+        label={label}
+        placeholder={placeholder}
+        value={text}
+        onChangeText={change}
+        onBlur={() => void save()}
+        multiline
+        maxLength={2000}
+      />
+      {status ? (
+        <Text style={[styles.status, state === 'error' && styles.error]} accessibilityLiveRegion="polite">
+          {status}
+        </Text>
+      ) : null}
     </>
   );
 }
+
+const styles = StyleSheet.create({
+  status: { color: colors.muted, fontSize: 13 },
+  error: { color: colors.danger },
+});

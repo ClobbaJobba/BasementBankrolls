@@ -1,7 +1,7 @@
 import { useState } from 'react';
 
 import { getGroupLeaderboard } from '../../api/stats';
-import { formatMoney } from '../../lib/money';
+import { formatMoney, moneyTone } from '../../lib/money';
 import { resultViews, pickResult, type ResultView } from '../../lib/results';
 import { dateWindow, type DatePreset } from '../../lib/time';
 import { useAsync } from '../../lib/useAsync';
@@ -43,14 +43,18 @@ export function LeaderboardSection({
       {state.data && entries.length === 0 ? <Body muted>No finished sessions in this period yet.</Body> : null}
       {entries.length > 0 ? (
         <Card>
-          {sortLeaderboard(entries, shown).map((e, i) => (
+          {sortLeaderboard(entries, shown).map((e, i) => {
+            const cents = pickResult(e.byGame, shown);
+            return (
             <Row
               key={e.userId ?? `deleted:${e.displayName}`}
               left={`${i + 1}. ${e.displayName}`}
               sub={`${e.sessionsPlayed} ${e.sessionsPlayed === 1 ? 'session' : 'sessions'}`}
-              right={formatMoney(pickResult(e.byGame, shown), currency, { sign: true })}
+              right={formatMoney(cents, currency, { sign: true })}
+              rightTone={moneyTone(cents)}
             />
-          ))}
+            );
+          })}
         </Card>
       ) : null}
     </>

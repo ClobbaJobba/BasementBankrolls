@@ -37,11 +37,15 @@ export function parseMoney(input: string): ParseMoneyResult {
 
 /** Shows cents as money in the given currency, e.g. formatMoney(3000, 'USD', { sign: true }) is "+$30.00". */
 export function formatMoney(cents: number, currency: string, opts: { sign?: boolean } = {}): string {
-  return new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency,
-    signDisplay: opts.sign ? 'exceptZero' : 'auto',
-  }).format(cents / 100);
+  // The sign is added by hand: the phone's JavaScript engine can ignore Intl's signDisplay.
+  const amount = new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(Math.abs(cents) / 100);
+  if (cents < 0) return `-${amount}`;
+  return opts.sign && cents > 0 ? `+${amount}` : amount;
+}
+
+/** Green for a win, red for a loss, nothing for even. */
+export function moneyTone(cents: number): 'win' | 'loss' | undefined {
+  return cents > 0 ? 'win' : cents < 0 ? 'loss' : undefined;
 }
 
 /** Shows blinds as stakes, e.g. formatStakes(10, 20, 'USD') is "$0.10/$0.20". */

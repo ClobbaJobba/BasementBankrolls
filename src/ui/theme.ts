@@ -7,7 +7,7 @@ export const colors = {
   muted: '#9DB0A4',
   accent: '#E3B341', // chip gold
   win: '#4CC27A',
-  loss: '#E5604F',
+  loss: '#F07A6A', // lighter than danger so small numbers stay readable on the dark cards
   danger: '#E5604F',
 };
 

@@ -46,8 +46,12 @@ export function SessionScreen() {
   const isOwner = session.owner_id === profile?.id;
   const isLive = session.status === 'live';
   const canHandOver = isLive && (isOwner || myRole.data === 'owner' || myRole.data === 'admin');
-  // The person who made the session (even after handing it over) or the group owner.
-  const canDelete = session.created_by === profile?.id || myRole.data === 'owner';
+  // The person who made the session (even after handing it over) or the group owner,
+  // once the session has ended.
+  const canDelete = !isLive && (session.created_by === profile?.id || myRole.data === 'owner');
+  // Your note and photos come after you've played: once you cash out (or leave, for
+  // flips), or once the session ends.
+  const canPost = !!me && (!me.is_live || !isLive);
   const candidates = players.filter((p) => p.is_live && p.user_id && p.user_id !== session.owner_id);
   const ownerName = players.find((p) => p.user_id === session.owner_id)?.display_name;
   const view: SessionView = { session, players, gameData, currency, me, isOwner, refresh: live.refresh };
@@ -130,7 +134,10 @@ export function SessionScreen() {
               await removePhotoFiles(await deleteSession(session.id));
               router.back();
             } catch {
-              Alert.alert("Couldn't delete the session", 'Only the person who made it, or the group owner, can delete it.');
+              Alert.alert(
+                "Couldn't delete the session",
+                'Only the person who made it, or the group owner, can delete it, once it has ended.',
+              );
             }
           },
         },
@@ -173,16 +180,23 @@ export function SessionScreen() {
         game.Panel ? <game.Panel key={game.key} {...view} /> : null,
       )}
       {isOwner ? <Button title="Rename session" variant="secondary" onPress={rename} /> : null}
-      {me ? (
+      {me && !canPost ? (
+        <Text style={styles.hint}>
+          {session.game_kind === 'flips'
+            ? 'After you leave the session, you can add your note and photos.'
+            : 'After you cash out, you can add your note and photos.'}
+        </Text>
+      ) : null}
+      {canPost && me ? (
         <LogEditor
-          key={`me:${me.log ?? ''}`}
+          key={`me:${session.id}`}
           label="Your log"
           placeholder="Your notes from the night. They go on the feed with your result."
           initial={me.log}
-          onSave={(t) => setMyLog(session.id, t).then(live.refresh)}
+          onSave={(t) => setMyLog(session.id, t)}
         />
       ) : null}
-      <SessionPhotos sessionId={session.id} players={players} myUserId={profile?.id ?? null} isHost={isOwner} canAdd={!!me} />
+      <SessionPhotos sessionId={session.id} players={players} myUserId={profile?.id ?? null} isHost={isOwner} canAdd={canPost} />
       {!isLive && me ? (
         <Button
           title={me.hidden_from_profile ? 'Show on my profile' : 'Hide from my profile'}

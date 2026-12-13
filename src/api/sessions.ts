@@ -4,7 +4,7 @@ import { addKnownErrors, unwrap } from './rpc';
 import type { Json } from './database.types';
 import type { Session, SessionPlayer, SessionResult } from './types';
 
-addKnownErrors(['already_in_live_session', 'session_ended', 'unknown_game', 'players_not_cashed_out', 'buy_ins_not_approved', 'cash_outs_not_approved', 'ledger_mismatch', 'invalid_new_owner', 'text_too_long']);
+addKnownErrors(['already_in_live_session', 'session_ended', 'unknown_game', 'players_not_cashed_out', 'buy_ins_not_approved', 'cash_outs_not_approved', 'ledger_mismatch', 'invalid_new_owner', 'text_too_long', 'session_live']);
 
 /** Starts a session. With a preset, the game type and settings come from the preset. */
 export async function startSession(
@@ -65,10 +65,19 @@ export async function getMyLiveSession(): Promise<LiveSessionInfo | null> {
 }
 
 /** A group's sessions, newest first. */
-export async function listGroupSessions(groupId: string, limit = 30): Promise<Session[]> {
-  return unwrap(
-    await supabase.from('sessions').select('*').eq('group_id', groupId).order('started_at', { ascending: false }).limit(limit),
+/** A session in a group's list, with the name of whoever ran it (null if they deleted their account). */
+export type GroupSession = Session & { hostName: string | null };
+
+export async function listGroupSessions(groupId: string, limit = 30): Promise<GroupSession[]> {
+  const rows = unwrap(
+    await supabase
+      .from('sessions')
+      .select('*, host:profiles!sessions_owner_id_fkey(display_name)')
+      .eq('group_id', groupId)
+      .order('started_at', { ascending: false })
+      .limit(limit),
   );
+  return rows.map(({ host, ...session }) => ({ ...session, hostName: host?.display_name ?? null }));
 }
 
 export interface SessionData {

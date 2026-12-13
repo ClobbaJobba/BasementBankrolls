@@ -1,4 +1,4 @@
-import { formatMoney, formatStakes, parseMoney } from '../money';
+import { formatMoney, formatStakes, moneyTone, parseMoney } from '../money';
 
 describe('parseMoney', () => {
   test.each([
@@ -41,6 +41,12 @@ describe('formatMoney', () => {
   });
   test('shows losses with a minus sign', () => {
     expect(formatMoney(-1250, 'USD')).toBe('-$12.50');
+  });
+  test('negative amounts keep their minus sign without sign', () => {
+    expect(formatMoney(-1250, 'USD')).toBe('-$12.50');
+  });
+  test('tone is green for a win, red for a loss, none for even', () => {
+    expect([moneyTone(1), moneyTone(-1), moneyTone(0)]).toEqual(['win', 'loss', undefined]);
   });
   test('zero has no sign', () => {
     expect(formatMoney(0, 'USD', { sign: true })).toBe('$0.00');
