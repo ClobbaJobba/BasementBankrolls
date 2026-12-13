@@ -1,0 +1,117 @@
+import { allGames, getGame } from '../games/registry';
+import { supabase } from '../lib/supabase';
+import { addKnownErrors, unwrap } from './rpc';
+import type { Json } from './database.types';
+import type { Session, SessionPlayer, SessionResult } from './types';
+
+addKnownErrors(['already_in_live_session', 'session_ended', 'unknown_game', 'players_not_cashed_out', 'ledger_mismatch', 'invalid_new_owner', 'text_too_long']);
+
+/** Starts a session. With a preset, the game type and settings come from the preset. */
+export async function startSession(
+  groupId: string,
+  opts: { presetId?: string; gameKind?: string; settings?: Json } = {},
+): Promise<Session> {
+  return unwrap(
+    await supabase.rpc('start_session', {
+      p_group: groupId,
+      p_game_kind: opts.gameKind ?? 'poker_cash',
+      p_settings: opts.settings ?? {},
+      ...(opts.presetId ? { p_preset: opts.presetId } : {}),
+    }),
+  );
+}
+
+/**
+ * Ends a session (owner only) and saves everyone's results. Can fail with
+ * players_not_cashed_out (detail: their names) or ledger_mismatch (detail: chip stacks
+ * minus buy-ins, in cents); pass confirmMismatch to end anyway.
+ */
+export async function endSession(sessionId: string, confirmMismatch = false): Promise<Session> {
+  return unwrap(await supabase.rpc('end_session', { p_session: sessionId, p_confirm_mismatch: confirmMismatch }));
+}
+
+/**
+ * Hands a live session to another player who's still playing (e.g. the owner cashed out
+ * early). The session owner or a group owner/admin can do this.
+ */
+export async function transferSessionOwner(sessionId: string, newOwnerUserId: string): Promise<Session> {
+  return unwrap(await supabase.rpc('transfer_session_owner', { p_session: sessionId, p_new_owner: newOwnerUserId }));
+}
+
+export async function joinSession(sessionId: string): Promise<SessionPlayer> {
+  return unwrap(await supabase.rpc('join_session', { p_session: sessionId }));
+}
+
+export interface LiveSessionInfo {
+  sessionId: string;
+  groupId: string;
+  groupName: string;
+  startedAt: string;
+}
+
+/** The session the signed-in user is playing in right now, if any. */
+export async function getMyLiveSession(): Promise<LiveSessionInfo | null> {
+  const rows = unwrap(await supabase.rpc('my_live_session'));
+  const r = rows[0];
+  return r ? { sessionId: r.session_id, groupId: r.group_id, groupName: r.group_name, startedAt: r.started_at } : null;
+}
+
+/** A group's sessions, newest first. */
+export async function listGroupSessions(groupId: string, limit = 30): Promise<Session[]> {
+  return unwrap(
+    await supabase.from('sessions').select('*').eq('group_id', groupId).order('started_at', { ascending: false }).limit(limit),
+  );
+}
+
+export interface SessionData {
+  session: Session;
+  players: SessionPlayer[];
+  currency: string;
+  /** What to call the session if the host hasn't named it: its preset's name, else the group's. */
+  fallbackName: string;
+  gameData: Record<string, unknown>;
+  /** Saved results, once the session has ended (empty while live). */
+  results: SessionResult[];
+}
+
+/** The game types a session uses: its main game plus every side game. */
+export function gamesForSession(session: Pick<Session, 'game_kind'>) {
+  return [getGame(session.game_kind), ...allGames().filter((g) => g.isSideGame)];
+}
+
+/** Everything the session screen needs, including each game's own data. */
+export async function loadSession(sessionId: string): Promise<SessionData> {
+  const [session, players] = await Promise.all([
+    unwrap(await supabase.from('sessions').select('*, groups(currency, name), game_presets(name)').eq('id', sessionId).single()),
+    unwrap(await supabase.from('session_players').select('*').eq('session_id', sessionId).order('created_at')),
+  ]);
+  const { groups, game_presets: preset, ...plain } = session as Session & {
+    groups: { currency: string; name: string } | null;
+    game_presets: { name: string } | null;
+  };
+  const games = gamesForSession(plain);
+  const [loaded, results] = await Promise.all([
+    Promise.all(games.map(async (g) => [g.key, g.load ? await g.load(sessionId) : null] as const)),
+    plain.status === 'ended'
+      ? unwrap(await supabase.from('session_results').select('*').eq('session_id', sessionId))
+      : Promise.resolve([] as SessionResult[]),
+  ]);
+  return {
+    session: plain,
+    players,
+    currency: groups?.currency ?? 'USD',
+    fallbackName: preset?.name ?? groups?.name ?? 'Session',
+    gameData: Object.fromEntries(loaded),
+    results,
+  };
+}
+
+/** Renames a session (host only). A blank name goes back to the automatic one. */
+export async function renameSession(sessionId: string, name: string): Promise<Session> {
+  return unwrap(await supabase.rpc('rename_session', { p_session: sessionId, p_name: name }));
+}
+
+/** Your own log for a session you played. */
+export async function setMyLog(sessionId: string, text: string): Promise<void> {
+  unwrap(await supabase.rpc('set_my_log', { p_session: sessionId, p_text: text }));
+}

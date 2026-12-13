@@ -1,0 +1,21 @@
+import type { UsernameError } from '../../lib/username';
+
+export const usernameErrorText: Record<UsernameError, string> = {
+  length: 'Usernames are 3 to 20 characters.',
+  chars: 'Use only letters, numbers and underscores.',
+  start: 'Usernames must start with a letter.',
+  blocked: "That username isn't available.",
+};
+
+export function apiErrorText(code: string): string {
+  switch (code) {
+    case 'username_taken':
+      return 'That username is taken.';
+    case 'invalid_username':
+      return "That username isn't allowed.";
+    case 'invalid_display_name':
+      return 'Enter a display name (up to 40 characters).';
+    default:
+      return 'Something went wrong. Check your connection and try again.';
+  }
+}

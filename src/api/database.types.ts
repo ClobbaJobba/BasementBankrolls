@@ -1,0 +1,999 @@
+
+export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
+
+export type Database = {
+  
+  "graphql_public": {
+          Tables: {
+            [_ in never]: never
+          }
+          Views: {
+            [_ in never]: never
+          }
+          Functions: {
+            "graphql":
+{ Args: { "extensions"?: Json,"operationName"?: string,"query"?: string,"variables"?: Json }; Returns: Json
+                           }
+          }
+          Enums: {
+            [_ in never]: never
+          }
+          CompositeTypes: {
+            [_ in never]: never
+          }
+        },"public": {
+          Tables: {
+            "blocks": {
+                  Row: {
+                    "blocked_id": string,"blocker_id": string,"created_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "blocked_id": string,"blocker_id": string,"created_at"?: string
+                  }
+                  Update: {
+                    "blocked_id"?: string,"blocker_id"?: string,"created_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "blocks_blocked_id_fkey"
+      columns: ["blocked_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "blocks_blocker_id_fkey"
+      columns: ["blocker_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"buy_ins": {
+                  Row: {
+                    "amount_cents": number,"created_at": string,"entered_by": string | null,"id": string,"player_id": string,"session_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "amount_cents": number,"created_at"?: string,"entered_by"?: string | null,"id"?: string,"player_id": string,"session_id": string
+                  }
+                  Update: {
+                    "amount_cents"?: number,"created_at"?: string,"entered_by"?: string | null,"id"?: string,"player_id"?: string,"session_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "buy_ins_entered_by_fkey"
+      columns: ["entered_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "buy_ins_player_id_session_id_fkey"
+      columns: ["player_id","session_id"]
+isOneToOne: false
+      referencedRelation: "session_players"
+      referencedColumns: ["id","session_id"]
+    }
+                  ]
+                },"flips": {
+                  Row: {
+                    "amount_cents": number,"created_at": string,"entered_by": string | null,"id": string,"player_a_id": string,"player_b_id": string,"session_id": string,"winner_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "amount_cents": number,"created_at"?: string,"entered_by"?: string | null,"id"?: string,"player_a_id": string,"player_b_id": string,"session_id": string,"winner_id": string
+                  }
+                  Update: {
+                    "amount_cents"?: number,"created_at"?: string,"entered_by"?: string | null,"id"?: string,"player_a_id"?: string,"player_b_id"?: string,"session_id"?: string,"winner_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "flips_entered_by_fkey"
+      columns: ["entered_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "flips_player_a_id_session_id_fkey"
+      columns: ["player_a_id","session_id"]
+isOneToOne: false
+      referencedRelation: "session_players"
+      referencedColumns: ["id","session_id"]
+    },{
+      foreignKeyName: "flips_player_b_id_session_id_fkey"
+      columns: ["player_b_id","session_id"]
+isOneToOne: false
+      referencedRelation: "session_players"
+      referencedColumns: ["id","session_id"]
+    },{
+      foreignKeyName: "flips_session_id_fkey"
+      columns: ["session_id"]
+isOneToOne: false
+      referencedRelation: "sessions"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"follows": {
+                  Row: {
+                    "created_at": string,"followee_id": string,"follower_id": string,"status": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"followee_id": string,"follower_id": string,"status": string
+                  }
+                  Update: {
+                    "created_at"?: string,"followee_id"?: string,"follower_id"?: string,"status"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "follows_followee_id_fkey"
+      columns: ["followee_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "follows_follower_id_fkey"
+      columns: ["follower_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"friend_requests": {
+                  Row: {
+                    "created_at": string,"from_id": string,"to_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"from_id": string,"to_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"from_id"?: string,"to_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "friend_requests_from_id_fkey"
+      columns: ["from_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "friend_requests_to_id_fkey"
+      columns: ["to_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"friendships": {
+                  Row: {
+                    "created_at": string,"user_a": string,"user_b": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"user_a": string,"user_b": string
+                  }
+                  Update: {
+                    "created_at"?: string,"user_a"?: string,"user_b"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "friendships_user_a_fkey"
+      columns: ["user_a"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "friendships_user_b_fkey"
+      columns: ["user_b"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"game_kinds": {
+                  Row: {
+                    "created_at": string,"is_side_game": boolean,"key": string,"label": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"is_side_game": boolean,"key": string,"label": string
+                  }
+                  Update: {
+                    "created_at"?: string,"is_side_game"?: boolean,"key"?: string,"label"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"game_presets": {
+                  Row: {
+                    "created_at": string,"created_by": string | null,"game_kind": string,"group_id": string,"id": string,"name": string,"settings": NonNullable<Json>
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by"?: string | null,"game_kind"?: string,"group_id": string,"id"?: string,"name": string,"settings"?: NonNullable<Json>
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string | null,"game_kind"?: string,"group_id"?: string,"id"?: string,"name"?: string,"settings"?: NonNullable<Json>
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "game_presets_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "game_presets_game_kind_fkey"
+      columns: ["game_kind"]
+isOneToOne: false
+      referencedRelation: "game_kinds"
+      referencedColumns: ["key"]
+    },{
+      foreignKeyName: "game_presets_group_id_fkey"
+      columns: ["group_id"]
+isOneToOne: false
+      referencedRelation: "groups"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"group_follows": {
+                  Row: {
+                    "created_at": string,"group_id": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"group_id": string,"user_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"group_id"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "group_follows_group_id_fkey"
+      columns: ["group_id"]
+isOneToOne: false
+      referencedRelation: "groups"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "group_follows_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"group_join_requests": {
+                  Row: {
+                    "created_at": string,"group_id": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"group_id": string,"user_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"group_id"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "group_join_requests_group_id_fkey"
+      columns: ["group_id"]
+isOneToOne: false
+      referencedRelation: "groups"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "group_join_requests_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"group_members": {
+                  Row: {
+                    "created_at": string,"group_id": string,"role": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"group_id": string,"role"?: string,"user_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"group_id"?: string,"role"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "group_members_group_id_fkey"
+      columns: ["group_id"]
+isOneToOne: false
+      referencedRelation: "groups"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "group_members_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"groups": {
+                  Row: {
+                    "created_at": string,"currency": string,"id": string,"invite_token": string,"name": string,"owner_id": string | null,"session_starters": string,"visibility": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"currency"?: string,"id"?: string,"invite_token": string,"name": string,"owner_id"?: string | null,"session_starters"?: string,"visibility"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"currency"?: string,"id"?: string,"invite_token"?: string,"name"?: string,"owner_id"?: string | null,"session_starters"?: string,"visibility"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "groups_owner_id_fkey"
+      columns: ["owner_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"profiles": {
+                  Row: {
+                    "avatar_url": string | null,"created_at": string,"deleted_at": string | null,"display_name": string,"id": string,"username": string,"visibility": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "avatar_url"?: string | null,"created_at"?: string,"deleted_at"?: string | null,"display_name": string,"id": string,"username": string,"visibility"?: string
+                  }
+                  Update: {
+                    "avatar_url"?: string | null,"created_at"?: string,"deleted_at"?: string | null,"display_name"?: string,"id"?: string,"username"?: string,"visibility"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"reports": {
+                  Row: {
+                    "created_at": string,"id": string,"reason": string,"reported_user_id": string | null,"reporter_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"id"?: string,"reason": string,"reported_user_id"?: string | null,"reporter_id"?: string | null
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: string,"reason"?: string,"reported_user_id"?: string | null,"reporter_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "reports_reported_user_id_fkey"
+      columns: ["reported_user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "reports_reporter_id_fkey"
+      columns: ["reporter_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"session_photos": {
+                  Row: {
+                    "created_at": string,"id": string,"path": string,"session_id": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"id"?: string,"path": string,"session_id": string,"user_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: string,"path"?: string,"session_id"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "session_photos_session_id_fkey"
+      columns: ["session_id"]
+isOneToOne: false
+      referencedRelation: "sessions"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "session_photos_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"session_players": {
+                  Row: {
+                    "cash_out_cents": number | null,"created_at": string,"display_name": string,"hidden_from_profile": boolean,"id": string,"is_live": boolean,"log": string | null,"session_id": string,"user_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "cash_out_cents"?: number | null,"created_at"?: string,"display_name": string,"hidden_from_profile"?: boolean,"id"?: string,"is_live"?: boolean,"log"?: string | null,"session_id": string,"user_id"?: string | null
+                  }
+                  Update: {
+                    "cash_out_cents"?: number | null,"created_at"?: string,"display_name"?: string,"hidden_from_profile"?: boolean,"id"?: string,"is_live"?: boolean,"log"?: string | null,"session_id"?: string,"user_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "session_players_session_id_fkey"
+      columns: ["session_id"]
+isOneToOne: false
+      referencedRelation: "sessions"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "session_players_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"session_results": {
+                  Row: {
+                    "created_at": string,"game_kind": string,"player_id": string,"result_cents": number,"session_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"game_kind": string,"player_id": string,"result_cents": number,"session_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"game_kind"?: string,"player_id"?: string,"result_cents"?: number,"session_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "session_results_game_kind_fkey"
+      columns: ["game_kind"]
+isOneToOne: false
+      referencedRelation: "game_kinds"
+      referencedColumns: ["key"]
+    },{
+      foreignKeyName: "session_results_player_id_session_id_fkey"
+      columns: ["player_id","session_id"]
+isOneToOne: false
+      referencedRelation: "session_players"
+      referencedColumns: ["id","session_id"]
+    }
+                  ]
+                },"sessions": {
+                  Row: {
+                    "created_at": string,"ended_at": string | null,"game_kind": string,"group_id": string,"id": string,"name": string | null,"owner_id": string | null,"preset_id": string | null,"settings": NonNullable<Json>,"started_at": string,"status": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"ended_at"?: string | null,"game_kind"?: string,"group_id": string,"id"?: string,"name"?: string | null,"owner_id"?: string | null,"preset_id"?: string | null,"settings"?: NonNullable<Json>,"started_at"?: string,"status"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"ended_at"?: string | null,"game_kind"?: string,"group_id"?: string,"id"?: string,"name"?: string | null,"owner_id"?: string | null,"preset_id"?: string | null,"settings"?: NonNullable<Json>,"started_at"?: string,"status"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "sessions_game_kind_fkey"
+      columns: ["game_kind"]
+isOneToOne: false
+      referencedRelation: "game_kinds"
+      referencedColumns: ["key"]
+    },{
+      foreignKeyName: "sessions_group_id_fkey"
+      columns: ["group_id"]
+isOneToOne: false
+      referencedRelation: "groups"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "sessions_owner_id_fkey"
+      columns: ["owner_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "sessions_preset_id_fkey"
+      columns: ["preset_id"]
+isOneToOne: false
+      referencedRelation: "game_presets"
+      referencedColumns: ["id"]
+    }
+                  ]
+                }
+          }
+          Views: {
+            [_ in never]: never
+          }
+          Functions: {
+            "add_buy_in":
+{ Args: { "p_amount_cents": number,"p_player": string }; Returns: {
+              "amount_cents": number,
+"created_at": string,
+"entered_by": string | null,
+"id": string,
+"player_id": string,
+"session_id": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "buy_ins"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"add_group_member":
+{ Args: { "p_group": string,"p_username": string }; Returns: {
+              "avatar_url": string | null,
+"created_at": string,
+"deleted_at": string | null,
+"display_name": string,
+"id": string,
+"username": string,
+"visibility": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "profiles"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"add_session_photo":
+{ Args: { "p_path": string }; Returns: {
+              "created_at": string,
+"id": string,
+"path": string,
+"session_id": string,
+"user_id": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "session_photos"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"anonymize_user":
+{ Args: { "p_user": string }; Returns: undefined
+                           },
+"approve_join_request":
+{ Args: { "p_group": string,"p_user": string }; Returns: undefined
+                           },
+"block_user":
+{ Args: { "p_user": string }; Returns: undefined
+                           },
+"cancel_friend_request":
+{ Args: { "p_to": string }; Returns: undefined
+                           },
+"cancel_join_request":
+{ Args: { "p_group": string }; Returns: undefined
+                           },
+"claim_username":
+{ Args: { "p_display_name": string,"p_username": string }; Returns: {
+              "avatar_url": string | null,
+"created_at": string,
+"deleted_at": string | null,
+"display_name": string,
+"id": string,
+"username": string,
+"visibility": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "profiles"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"create_group":
+{ Args: { "p_currency"?: string,"p_name": string }; Returns: {
+              "created_at": string,
+"currency": string,
+"id": string,
+"invite_token": string,
+"name": string,
+"owner_id": string | null,
+"session_starters": string,
+"visibility": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "groups"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"create_preset":
+{ Args: { "p_game_kind": string,"p_group": string,"p_name": string,"p_settings": Json }; Returns: {
+              "created_at": string,
+"created_by": string | null,
+"game_kind": string,
+"group_id": string,
+"id": string,
+"name": string,
+"settings": NonNullable<Json>
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "game_presets"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"decline_join_request":
+{ Args: { "p_group": string,"p_user": string }; Returns: undefined
+                           },
+"delete_flip":
+{ Args: { "p_flip": string }; Returns: undefined
+                           },
+"delete_preset":
+{ Args: { "p_preset": string }; Returns: undefined
+                           },
+"end_session":
+{ Args: { "p_confirm_mismatch"?: boolean,"p_session": string }; Returns: {
+              "created_at": string,
+"ended_at": string | null,
+"game_kind": string,
+"group_id": string,
+"id": string,
+"name": string | null,
+"owner_id": string | null,
+"preset_id": string | null,
+"settings": NonNullable<Json>,
+"started_at": string,
+"status": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "sessions"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"feed":
+{ Args: { "p_before"?: string,"p_limit"?: number }; Returns: Json
+                           },
+"follow_user":
+{ Args: { "p_user": string }; Returns: string
+                           },
+"group_leaderboard":
+{ Args: { "p_from"?: string,"p_group": string,"p_to"?: string }; Returns: {
+              "display_name": string,"game_kind": string,"result_cents": number,"sessions_played": number,"user_id": string
+            }[]
+                           },
+"join_session":
+{ Args: { "p_session": string }; Returns: {
+              "cash_out_cents": number | null,
+"created_at": string,
+"display_name": string,
+"hidden_from_profile": boolean,
+"id": string,
+"is_live": boolean,
+"log": string | null,
+"session_id": string,
+"user_id": string | null
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "session_players"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"leave_group":
+{ Args: { "p_group": string }; Returns: undefined
+                           },
+"my_live_session":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "group_id": string,"group_name": string,"session_id": string,"started_at": string
+            }[]
+                           },
+"my_totals":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "currency": string,"game_kind": string,"group_id": string,"group_name": string,"result_cents": number
+            }[]
+                           },
+"profile_sessions":
+{ Args: { "p_limit"?: number,"p_user": string }; Returns: Json
+                           },
+"profile_totals":
+{ Args: { "p_user": string }; Returns: {
+              "currency": string,"game_kind": string,"result_cents": number
+            }[]
+                           },
+"profile_view":
+{ Args: { "p_user": string }; Returns: Json
+                           },
+"record_flip":
+{ Args: { "p_amount_cents": number,"p_player_a": string,"p_player_b": string,"p_session": string,"p_winner": string }; Returns: {
+              "amount_cents": number,
+"created_at": string,
+"entered_by": string | null,
+"id": string,
+"player_a_id": string,
+"player_b_id": string,
+"session_id": string,
+"winner_id": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "flips"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"remove_buy_in":
+{ Args: { "p_buy_in": string }; Returns: undefined
+                           },
+"remove_follower":
+{ Args: { "p_follower": string }; Returns: undefined
+                           },
+"remove_friend":
+{ Args: { "p_user": string }; Returns: undefined
+                           },
+"remove_session_photo":
+{ Args: { "p_photo": string }; Returns: undefined
+                           },
+"rename_session":
+{ Args: { "p_name": string,"p_session": string }; Returns: {
+              "created_at": string,
+"ended_at": string | null,
+"game_kind": string,
+"group_id": string,
+"id": string,
+"name": string | null,
+"owner_id": string | null,
+"preset_id": string | null,
+"settings": NonNullable<Json>,
+"started_at": string,
+"status": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "sessions"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"report_user":
+{ Args: { "p_reason": string,"p_user": string }; Returns: undefined
+                           },
+"request_to_join":
+{ Args: { "p_token": string }; Returns: {
+              "group_id": string,"group_name": string,"status": string
+            }[]
+                           },
+"reset_invite_token":
+{ Args: { "p_group": string }; Returns: string
+                           },
+"respond_follow_request":
+{ Args: { "p_accept": boolean,"p_follower": string }; Returns: undefined
+                           },
+"respond_friend_request":
+{ Args: { "p_accept": boolean,"p_from": string }; Returns: undefined
+                           },
+"search_users":
+{ Args: { "p_query": string }; Returns: {
+              "display_name": string,"id": string,"username": string
+            }[]
+                           },
+"send_friend_request":
+{ Args: { "p_user": string }; Returns: string
+                           },
+"set_cash_out":
+{ Args: { "p_amount_cents": number,"p_player": string }; Returns: {
+              "cash_out_cents": number | null,
+"created_at": string,
+"display_name": string,
+"hidden_from_profile": boolean,
+"id": string,
+"is_live": boolean,
+"log": string | null,
+"session_id": string,
+"user_id": string | null
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "session_players"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"set_hidden_from_profile":
+{ Args: { "p_hidden": boolean,"p_session": string }; Returns: undefined
+                           },
+"set_member_role":
+{ Args: { "p_group": string,"p_role": string,"p_user": string }; Returns: undefined
+                           },
+"set_my_log":
+{ Args: { "p_session": string,"p_text": string }; Returns: undefined
+                           },
+"set_profile_visibility":
+{ Args: { "p_visibility": string }; Returns: undefined
+                           },
+"start_session":
+{ Args: { "p_game_kind"?: string,"p_group": string,"p_preset"?: string,"p_settings"?: Json }; Returns: {
+              "created_at": string,
+"ended_at": string | null,
+"game_kind": string,
+"group_id": string,
+"id": string,
+"name": string | null,
+"owner_id": string | null,
+"preset_id": string | null,
+"settings": NonNullable<Json>,
+"started_at": string,
+"status": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "sessions"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"transfer_session_owner":
+{ Args: { "p_new_owner": string,"p_session": string }; Returns: {
+              "created_at": string,
+"ended_at": string | null,
+"game_kind": string,
+"group_id": string,
+"id": string,
+"name": string | null,
+"owner_id": string | null,
+"preset_id": string | null,
+"settings": NonNullable<Json>,
+"started_at": string,
+"status": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "sessions"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"unblock_user":
+{ Args: { "p_user": string }; Returns: undefined
+                           },
+"unfollow_user":
+{ Args: { "p_user": string }; Returns: undefined
+                           },
+"update_group_settings":
+{ Args: { "p_currency": string,"p_group": string,"p_name": string,"p_session_starters": string }; Returns: {
+              "created_at": string,
+"currency": string,
+"id": string,
+"invite_token": string,
+"name": string,
+"owner_id": string | null,
+"session_starters": string,
+"visibility": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "groups"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"update_preset":
+{ Args: { "p_name": string,"p_preset": string,"p_settings": Json }; Returns: {
+              "created_at": string,
+"created_by": string | null,
+"game_kind": string,
+"group_id": string,
+"id": string,
+"name": string,
+"settings": NonNullable<Json>
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "game_presets"
+        isOneToOne: true
+        isSetofReturn: false
+      } }
+          }
+          Enums: {
+            [_ in never]: never
+          }
+          CompositeTypes: {
+            [_ in never]: never
+          }
+        }
+}
+
+type DatabaseWithoutInternals = Omit<Database, '__InternalSupabase'>
+
+type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, "public">]
+
+export type Tables<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+        DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
+    : never = never
+> = DefaultSchemaTableNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+      DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])[TableName] extends {
+      Row: infer R
+    }
+    ? R
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+  ? (DefaultSchema["Tables"] & DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
+      Row: infer R
+    }
+    ? R
+    : never
+  : never
+
+export type TablesInsert<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never = never
+> = DefaultSchemaTableNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Insert: infer I
+    }
+    ? I
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+  ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+      Insert: infer I
+    }
+    ? I
+    : never
+  : never
+
+export type TablesUpdate<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never = never
+> = DefaultSchemaTableNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Update: infer U
+    }
+    ? U
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+  ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+      Update: infer U
+    }
+    ? U
+    : never
+  : never
+
+export type Enums<
+  DefaultSchemaEnumNameOrOptions extends
+    | keyof DefaultSchema["Enums"]
+    | { schema: keyof DatabaseWithoutInternals },
+  EnumName extends DefaultSchemaEnumNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
+    : never = never
+> = DefaultSchemaEnumNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"][EnumName]
+  : DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema["Enums"]
+  ? DefaultSchema["Enums"][DefaultSchemaEnumNameOrOptions]
+  : never
+
+export type CompositeTypes<
+  PublicCompositeTypeNameOrOptions extends
+    | keyof DefaultSchema["CompositeTypes"]
+    | { schema: keyof DatabaseWithoutInternals },
+  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
+    : never = never
+> = PublicCompositeTypeNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"][CompositeTypeName]
+  : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema["CompositeTypes"]
+  ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
+  : never
+
+export const Constants = {
+  "graphql_public": {
+          Enums: {
+            
+          }
+        },"public": {
+          Enums: {
+            
+          }
+        }
+} as const

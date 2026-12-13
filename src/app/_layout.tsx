@@ -1,5 +1,63 @@
 import { Stack } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
+
+import { AuthProvider, useAuth } from '../lib/auth';
+import { colors } from '../ui/theme';
+
+SplashScreen.preventAutoHideAsync().catch(() => {});
+
+/**
+ * The root of the app. Decides which screens exist right now:
+ *  - signed out: only Sign in
+ *  - signed in but no username yet: only Choose username
+ *  - fully set up: the main tabs
+ */
+function RootNavigator() {
+  const { loading, session, profile } = useAuth();
+
+  useEffect(() => {
+    if (!loading) SplashScreen.hideAsync().catch(() => {});
+  }, [loading]);
+
+  if (loading) return null;
+
+  return (
+    <Stack
+      screenOptions={{
+        headerShown: false,
+        contentStyle: { backgroundColor: colors.background },
+        headerStyle: { backgroundColor: colors.background },
+        headerTintColor: colors.text,
+      }}
+    >
+      <Stack.Protected guard={!session}>
+        <Stack.Screen name="sign-in" />
+      </Stack.Protected>
+      <Stack.Protected guard={!!session && !profile}>
+        <Stack.Screen name="choose-username" />
+      </Stack.Protected>
+      <Stack.Protected guard={!!session && !!profile}>
+        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="group/new" options={{ headerShown: true, title: 'New group', presentation: 'modal' }} />
+        <Stack.Screen name="group/[id]/index" options={{ headerShown: true, title: '' }} />
+        <Stack.Screen name="group/[id]/settings" options={{ headerShown: true, title: 'Group settings' }} />
+        <Stack.Screen name="group/[id]/presets" options={{ headerShown: true, title: 'Game presets' }} />
+        <Stack.Screen name="join/[token]" />
+        <Stack.Screen name="session/[id]" options={{ headerShown: true, title: 'Session' }} />
+        <Stack.Screen name="user/[id]" options={{ headerShown: true, title: '' }} />
+        <Stack.Screen name="settings" options={{ headerShown: true, title: 'Settings' }} />
+      </Stack.Protected>
+    </Stack>
+  );
+}
 
 export default function RootLayout() {
-  return <Stack screenOptions={{ headerShown: false }} />;
+  return (
+    <AuthProvider>
+      <StatusBar style="light" />
+      <RootNavigator />
+    </AuthProvider>
+  );
 }
