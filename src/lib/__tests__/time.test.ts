@@ -1,4 +1,4 @@
-import { dateWindow, formatElapsed } from '../time';
+import { dateWindow, formatDuration, formatElapsed, formatSessionTimes } from '../time';
 
 const start = new Date('2026-12-13T20:00:00Z');
 const plus = (minutes: number) => new Date(start.getTime() + minutes * 60_000);
@@ -41,4 +41,22 @@ describe('dateWindow', () => {
   test('"all time" has no limits', () => {
     expect(dateWindow('all', new Date(), ny)).toEqual({ from: null, to: null });
   });
+});
+
+describe('formatSessionTimes', () => {
+  const tz = 'America/New_York';
+  test('start and end on the same night', () => {
+    expect(formatSessionTimes('2026-12-14T01:05:00Z', '2026-12-14T04:30:00Z', tz)).toBe('Dec 13, 8:05 PM – 11:30 PM');
+  });
+  test('past midnight shows both dates', () => {
+    expect(formatSessionTimes('2026-12-14T03:00:00Z', '2026-12-14T06:10:00Z', tz)).toBe('Dec 13, 10:00 PM – Dec 14, 1:10 AM');
+  });
+  test('a live session shows when it started', () => {
+    expect(formatSessionTimes('2026-12-14T01:05:00Z', null, tz)).toBe('Started Dec 13, 8:05 PM');
+  });
+});
+
+test('formatDuration', () => {
+  expect(formatDuration('2026-12-13T20:00:00Z', '2026-12-13T23:25:00Z')).toBe('3h 25m');
+  expect(formatDuration('2026-12-13T20:00:00Z', '2026-12-13T20:45:00Z')).toBe('45m');
 });

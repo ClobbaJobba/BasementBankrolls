@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
 
@@ -31,6 +32,7 @@ export function FlipsPanel(view: SessionView) {
           try {
             await leaveSession(session.id);
             await refresh();
+            router.push(`/session/${session.id}/wrap-up`);
           } catch {
             Alert.alert("Couldn't leave", 'Check your connection and try again.');
           }

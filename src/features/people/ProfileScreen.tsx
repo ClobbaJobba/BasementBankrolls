@@ -18,7 +18,8 @@ import {
   type ProfileView,
 } from '../../api/people';
 import { toApiError } from '../../api/rpc';
-import { formatMoney } from '../../lib/money';
+import { formatMoney, moneyTone } from '../../lib/money';
+import { formatSessionTimes } from '../../lib/time';
 import { pickResult } from '../../lib/results';
 import { useAsync } from '../../lib/useAsync';
 import { Button } from '../../ui/Button';
@@ -106,6 +107,7 @@ export function ProfileScreen() {
             <Card key={t.currency}>
               <Row
                 left={formatMoney(pickResult(t.byGame, 'combined'), t.currency, { sign: true })}
+                leftTone={moneyTone(pickResult(t.byGame, 'combined'))}
                 sub={Object.entries(t.byGame)
                   .map(([k, c]) => `${viewLabel(k)} ${formatMoney(c, t.currency, { sign: true })}`)
                   .join(' · ')}
@@ -179,6 +181,7 @@ function SessionCard({ s }: { s: ProfileSession }) {
   const total = pickResult(s.results, 'combined');
   const poker = s.details.poker_cash;
   const detail = [
+    formatSessionTimes(s.startedAt, s.endedAt),
     poker ? `In ${formatMoney(poker.buyInCents ?? 0, s.currency)} · out ${poker.cashOutCents === null ? '–' : formatMoney(poker.cashOutCents ?? 0, s.currency)}` : null,
     `${s.playerCount} players`,
     s.hidden ? 'Hidden from followers' : null,
@@ -187,9 +190,14 @@ function SessionCard({ s }: { s: ProfileSession }) {
     .join(' · ');
   return (
     <Card onPress={s.sessionId ? () => router.push(`/session/${s.sessionId}`) : undefined} label={s.sessionId ? 'Open session' : undefined}>
-      <Row left={`${new Date(s.startedAt).toLocaleDateString()}${s.groupName ? ` · ${s.groupName}` : ''}`} sub={detail} right={money(total)} />
+      <Row left={s.groupName ?? 'Home game'} sub={detail} right={money(total)} rightTone={moneyTone(total)} />
       {s.others.map((o) => (
-        <Row key={o.name} left={`   ${o.name}`} right={money(pickResult(o.results, 'combined'))} />
+        <Row
+          key={o.name}
+          left={`   ${o.name}`}
+          right={money(pickResult(o.results, 'combined'))}
+          rightTone={moneyTone(pickResult(o.results, 'combined'))}
+        />
       ))}
     </Card>
   );

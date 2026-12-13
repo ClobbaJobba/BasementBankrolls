@@ -63,20 +63,46 @@ beforeEach(() => {
 });
 afterEach(() => alertSpy.mockRestore());
 
+let promptSpy: jest.SpyInstance;
+beforeEach(() => {
+  promptSpy = jest.spyOn(Alert, 'prompt').mockImplementation(() => undefined);
+});
+afterEach(() => promptSpy.mockRestore());
+
+/** Types this into the most recent prompt and presses the button with this text. */
+function answerPrompt(text: string, value: string) {
+  const buttons = promptSpy.mock.calls[promptSpy.mock.calls.length - 1][2] as { text: string; onPress?: (v: string) => void }[];
+  buttons.find((b) => b.text === text)?.onPress?.(value);
+}
+
 /** Presses the button with this text on the most recent Alert. */
 function pressAlertButton(text: string) {
   const buttons = alertSpy.mock.calls[alertSpy.mock.calls.length - 1][2] as { text: string; onPress?: () => void }[];
   buttons.find((b) => b.text === text)?.onPress?.();
 }
 
-test('the owner ends a session after confirming', async () => {
+test('the owner names the session to end it', async () => {
+  const { renameSession } = jest.requireMock('../../../api/sessions') as { renameSession: jest.Mock };
+  renameSession.mockResolvedValue({});
   mockData = sessionData('live');
   end.mockResolvedValue({});
   await render(<SessionScreen />);
   await fireEvent.press(screen.getByRole('button', { name: 'End session' }));
-  pressAlertButton('End session');
+  expect(promptSpy.mock.calls[0][0]).toBe('Name this session to end it');
+  answerPrompt('End session', '  Big Friday ');
   await waitFor(() => expect(end).toHaveBeenCalledWith('s1'));
+  expect(renameSession).toHaveBeenCalledWith('s1', 'Big Friday');
   expect(mockRefresh).toHaveBeenCalled();
+});
+
+test('a session cannot end without a name', async () => {
+  mockData = sessionData('live');
+  await render(<SessionScreen />);
+  await fireEvent.press(screen.getByRole('button', { name: 'End session' }));
+  answerPrompt('End session', '   ');
+  expect(promptSpy).toHaveBeenCalledTimes(2);
+  expect(promptSpy.mock.calls[1][1]).toBe('Give the session a name first.');
+  expect(end).not.toHaveBeenCalled();
 });
 
 test('a ledger mismatch blocks ending, with no way to end anyway', async () => {
@@ -84,7 +110,7 @@ test('a ledger mismatch blocks ending, with no way to end anyway', async () => {
   end.mockRejectedValueOnce(new ApiError('ledger_mismatch', 'ledger_mismatch', '-500'));
   await render(<SessionScreen />);
   await fireEvent.press(screen.getByRole('button', { name: 'End session' }));
-  pressAlertButton('End session');
+  answerPrompt('End session', 'Friday');
   await waitFor(() =>
     expect(alertSpy).toHaveBeenLastCalledWith("Can't end the session yet", expect.stringContaining('$5.00 less than the buy-ins')),
   );
@@ -181,7 +207,7 @@ describe('your log', () => {
     mockData = d;
     await render(<SessionScreen />);
     expect(screen.queryByLabelText('Your log')).toBeNull();
-    expect(screen.getByText('After you cash out, you can add your note and photos.')).toBeTruthy();
+    expect(screen.queryByText(/After you cash out/)).toBeNull();
   });
 });
 

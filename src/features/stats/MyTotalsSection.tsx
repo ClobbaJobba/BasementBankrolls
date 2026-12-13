@@ -1,5 +1,5 @@
 import { getMyTotals } from '../../api/stats';
-import { formatMoney } from '../../lib/money';
+import { formatMoney, moneyTone } from '../../lib/money';
 import { pickResult } from '../../lib/results';
 import { Card, Row } from '../../ui/Card';
 import type { AsyncState } from '../../lib/useAsync';
@@ -20,6 +20,7 @@ export function MyTotalsSection({ state }: { state: AsyncState<MyTotalsDbRow[]> 
           <Row
             key={t.currency}
             left={formatMoney(pickResult(t.byGame, 'combined'), t.currency, { sign: true })}
+            leftTone={moneyTone(pickResult(t.byGame, 'combined'))}
             sub={Object.entries(t.byGame)
               .map(([kind, cents]) => `${viewLabel(kind)} ${formatMoney(cents, t.currency, { sign: true })}`)
               .join(' · ')}

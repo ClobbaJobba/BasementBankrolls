@@ -1,5 +1,5 @@
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import {
@@ -7,7 +7,6 @@ import {
   listIncomingRequests,
   respondFollowRequest,
   respondFriendRequest,
-  searchUsers,
   type PersonSummary,
 } from '../../api/people';
 import { useAuth } from '../../lib/auth';
@@ -15,7 +14,6 @@ import { useAsync } from '../../lib/useAsync';
 import { Button } from '../../ui/Button';
 import { Card, Row, SectionTitle } from '../../ui/Card';
 import { Screen } from '../../ui/Screen';
-import { TextField } from '../../ui/TextField';
 import { Body } from '../../ui/Title';
 import { FeedList } from '../feed/FeedList';
 import { colors, space } from '../../ui/theme';
@@ -23,13 +21,11 @@ import { colors, space } from '../../ui/theme';
 const openProfile = (id: string) => router.push(`/user/${id}`);
 
 /**
- * The Account tab: your profile (and Settings), finding people, requests waiting for you,
- * your friends, and your own posts from the sessions you've played.
+ * The Account tab: your profile (and Settings), requests waiting for you, your friends
+ * (with Add friends to search for people), and your own posts from the sessions you've played.
  */
 export function PeopleScreen() {
   const { profile } = useAuth();
-  const [query, setQuery] = useState('');
-  const results = useAsync(() => searchUsers(query), [query]);
   const requests = useAsync(listIncomingRequests, []);
   const friends = useAsync(listFriends, []);
 
@@ -68,23 +64,6 @@ export function PeopleScreen() {
         </Card>
       ) : null}
 
-      <TextField
-        label="Find people"
-        placeholder="Search by username"
-        value={query}
-        onChangeText={setQuery}
-        autoCapitalize="none"
-        autoCorrect={false}
-      />
-      {query.trim() !== '' && results.data && results.data.length === 0 ? <Body muted>Nobody found with that username.</Body> : null}
-      {query.trim() !== ''
-        ? (results.data ?? []).map((p) => (
-            <Card key={p.id} onPress={() => openProfile(p.id)} label={`Open ${p.displayName}`}>
-              <Row left={p.displayName} sub={`@${p.username}`} />
-            </Card>
-          ))
-        : null}
-
       {incoming.length > 0 ? <SectionTitle>{`Requests (${incoming.length})`}</SectionTitle> : null}
       {incoming.map(({ kind, p, label }) => (
         <Card key={`${kind}:${p.id}`}>
@@ -101,12 +80,13 @@ export function PeopleScreen() {
       ))}
 
       <SectionTitle>{`Friends (${friends.data?.length ?? 0})`}</SectionTitle>
-      {friends.data && friends.data.length === 0 ? <Body muted>Search for a username above to add friends.</Body> : null}
+      {friends.data && friends.data.length === 0 ? <Body muted>No friends yet.</Body> : null}
       {(friends.data ?? []).map((p) => (
         <Card key={p.id} onPress={() => openProfile(p.id)} label={`Open ${p.displayName}`}>
           <Row left={p.displayName} sub={`@${p.username}`} />
         </Card>
       ))}
+      <Button title="Add friends" variant="secondary" onPress={() => router.push('/find-people')} />
 
       {profile ? (
         <>

@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react-native';
 
+import { colors } from '../../../ui/theme';
 import { FeedPost } from '../FeedPost';
 
 jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
@@ -16,7 +17,7 @@ const player = (name: string, username: string, result: number, log: string | nu
   photos: photos.map((p) => ({ id: p, path: p })),
 });
 
-test('a group post shows the preset-and-date name, everyone winners first, and their logs', async () => {
+test('a group post shows the preset name, everyone winners first, and their logs', async () => {
   await render(
     <FeedPost
       post={{
@@ -29,10 +30,13 @@ test('a group post shows the preset-and-date name, everyone winners first, and t
       onChange={jest.fn()}
     />,
   );
-  expect(screen.getByText('Friday 10/20 · Dec 13')).toBeTruthy();
+  expect(screen.getByText('Friday 10/20')).toBeTruthy();
   const names = screen.getAllByText(/^\w+ @(alice|bob)$/).map((n) => n.props.children);
   expect(names).toEqual(['Alice @alice', 'Bob @bob']);
   expect(screen.getByText('Card dead')).toBeTruthy();
   expect(screen.getByLabelText('Photo from @alice')).toBeTruthy();
   expect(screen.getByText('In $20.00 · out $30.00')).toBeTruthy();
+  expect(screen.getByText('+$10.00')).toHaveStyle({ color: colors.win });
+  expect(screen.getByText('-$10.00')).toHaveStyle({ color: colors.loss });
+  expect(screen.getByText(/ – /)).toBeTruthy(); // when it started and ended
 });

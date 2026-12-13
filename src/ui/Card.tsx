@@ -26,17 +26,20 @@ export function Row({
   right,
   sub,
   rightTone,
+  leftTone,
 }: {
   left: string;
   right?: string;
   sub?: string;
   /** Colours the right-hand text green (win) or red (loss). */
   rightTone?: 'win' | 'loss';
+  /** Colours the left-hand text green (win) or red (loss). */
+  leftTone?: 'win' | 'loss';
 }) {
   return (
     <View style={styles.row}>
       <View style={styles.rowLeft}>
-        <Text style={styles.rowTitle}>{left}</Text>
+        <Text style={[styles.rowTitle, leftTone && { color: colors[leftTone] }]}>{left}</Text>
         {sub ? <Text style={styles.rowSub}>{sub}</Text> : null}
       </View>
       {right ? (
