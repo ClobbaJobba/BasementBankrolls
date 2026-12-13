@@ -351,14 +351,14 @@ isOneToOne: false
                   ]
                 },"session_players": {
                   Row: {
-                    "cash_out_cents": number | null,"created_at": string,"display_name": string,"hidden_from_profile": boolean,"id": string,"is_live": boolean,"session_id": string,"user_id": string | null
+                    "cash_out_cents": number | null,"created_at": string,"display_name": string,"hidden_from_profile": boolean,"id": string,"is_live": boolean,"log": string | null,"session_id": string,"user_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "cash_out_cents"?: number | null,"created_at"?: string,"display_name": string,"hidden_from_profile"?: boolean,"id"?: string,"is_live"?: boolean,"session_id": string,"user_id"?: string | null
+                    "cash_out_cents"?: number | null,"created_at"?: string,"display_name": string,"hidden_from_profile"?: boolean,"id"?: string,"is_live"?: boolean,"log"?: string | null,"session_id": string,"user_id"?: string | null
                   }
                   Update: {
-                    "cash_out_cents"?: number | null,"created_at"?: string,"display_name"?: string,"hidden_from_profile"?: boolean,"id"?: string,"is_live"?: boolean,"session_id"?: string,"user_id"?: string | null
+                    "cash_out_cents"?: number | null,"created_at"?: string,"display_name"?: string,"hidden_from_profile"?: boolean,"id"?: string,"is_live"?: boolean,"log"?: string | null,"session_id"?: string,"user_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -403,14 +403,14 @@ isOneToOne: false
                   ]
                 },"sessions": {
                   Row: {
-                    "created_at": string,"ended_at": string | null,"game_kind": string,"group_id": string,"id": string,"owner_id": string | null,"preset_id": string | null,"settings": NonNullable<Json>,"started_at": string,"status": string
+                    "created_at": string,"ended_at": string | null,"game_kind": string,"group_id": string,"group_log": string | null,"id": string,"name": string | null,"owner_id": string | null,"preset_id": string | null,"settings": NonNullable<Json>,"started_at": string,"status": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"ended_at"?: string | null,"game_kind"?: string,"group_id": string,"id"?: string,"owner_id"?: string | null,"preset_id"?: string | null,"settings"?: NonNullable<Json>,"started_at"?: string,"status"?: string
+                    "created_at"?: string,"ended_at"?: string | null,"game_kind"?: string,"group_id": string,"group_log"?: string | null,"id"?: string,"name"?: string | null,"owner_id"?: string | null,"preset_id"?: string | null,"settings"?: NonNullable<Json>,"started_at"?: string,"status"?: string
                   }
                   Update: {
-                    "created_at"?: string,"ended_at"?: string | null,"game_kind"?: string,"group_id"?: string,"id"?: string,"owner_id"?: string | null,"preset_id"?: string | null,"settings"?: NonNullable<Json>,"started_at"?: string,"status"?: string
+                    "created_at"?: string,"ended_at"?: string | null,"game_kind"?: string,"group_id"?: string,"group_log"?: string | null,"id"?: string,"name"?: string | null,"owner_id"?: string | null,"preset_id"?: string | null,"settings"?: NonNullable<Json>,"started_at"?: string,"status"?: string
                   }
                   Relationships: [
                     {
@@ -555,7 +555,9 @@ isOneToOne: false
 "ended_at": string | null,
 "game_kind": string,
 "group_id": string,
+"group_log": string | null,
 "id": string,
+"name": string | null,
 "owner_id": string | null,
 "preset_id": string | null,
 "settings": NonNullable<Json>,
@@ -584,6 +586,7 @@ isOneToOne: false
 "hidden_from_profile": boolean,
 "id": string,
 "is_live": boolean,
+"log": string | null,
 "session_id": string,
 "user_id": string | null
             }
@@ -643,6 +646,27 @@ isOneToOne: false
 "remove_friend":
 { Args: { "p_user": string }; Returns: undefined
                            },
+"rename_session":
+{ Args: { "p_name": string,"p_session": string }; Returns: {
+              "created_at": string,
+"ended_at": string | null,
+"game_kind": string,
+"group_id": string,
+"group_log": string | null,
+"id": string,
+"name": string | null,
+"owner_id": string | null,
+"preset_id": string | null,
+"settings": NonNullable<Json>,
+"started_at": string,
+"status": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "sessions"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
 "report_user":
 { Args: { "p_reason": string,"p_user": string }; Returns: undefined
                            },
@@ -676,6 +700,7 @@ isOneToOne: false
 "hidden_from_profile": boolean,
 "id": string,
 "is_live": boolean,
+"log": string | null,
 "session_id": string,
 "user_id": string | null
             }
@@ -685,11 +710,17 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"set_group_log":
+{ Args: { "p_session": string,"p_text": string }; Returns: undefined
+                           },
 "set_hidden_from_profile":
 { Args: { "p_hidden": boolean,"p_session": string }; Returns: undefined
                            },
 "set_member_role":
 { Args: { "p_group": string,"p_role": string,"p_user": string }; Returns: undefined
+                           },
+"set_my_log":
+{ Args: { "p_session": string,"p_text": string }; Returns: undefined
                            },
 "set_profile_visibility":
 { Args: { "p_visibility": string }; Returns: undefined
@@ -700,7 +731,9 @@ isOneToOne: false
 "ended_at": string | null,
 "game_kind": string,
 "group_id": string,
+"group_log": string | null,
 "id": string,
+"name": string | null,
 "owner_id": string | null,
 "preset_id": string | null,
 "settings": NonNullable<Json>,
@@ -719,7 +752,9 @@ isOneToOne: false
 "ended_at": string | null,
 "game_kind": string,
 "group_id": string,
+"group_log": string | null,
 "id": string,
+"name": string | null,
 "owner_id": string | null,
 "preset_id": string | null,
 "settings": NonNullable<Json>,

@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 import { ActionSheetIOS, Alert } from 'react-native';
 
 import { SessionScreen } from '../SessionScreen';
-import { endSession, transferSessionOwner } from '../../../api/sessions';
+import { endSession, setGroupLog, setMyLog, transferSessionOwner } from '../../../api/sessions';
 import { ApiError } from '../../../api/rpc';
 
 jest.mock('expo-router', () => ({ Stack: { Screen: () => null }, useLocalSearchParams: () => ({ id: 's1' }) }));
@@ -13,6 +13,9 @@ jest.mock('../../../api/sessions', () => ({
   endSession: jest.fn(),
   joinSession: jest.fn(),
   transferSessionOwner: jest.fn(),
+  setGroupLog: jest.fn().mockResolvedValue(undefined),
+  setMyLog: jest.fn().mockResolvedValue(undefined),
+  renameSession: jest.fn(),
 }));
 let mockRole: string | null = 'member';
 jest.mock('../../../api/groups', () => ({ getMyGroupRole: () => Promise.resolve(mockRole) }));
@@ -39,6 +42,7 @@ function sessionData(status: 'live' | 'ended', results: unknown[] = []) {
     players: [player('p1', 'Alice', 2500), player('p2', 'Bob', 1500)],
     gameData: { poker_cash: [], flips: [] },
     currency: 'USD',
+    fallbackName: 'Friday',
     results,
   };
 }
@@ -133,4 +137,15 @@ describe('handing over a session', () => {
     await waitFor(() => expect(screen.getByText('Run by Carol')).toBeTruthy());
     expect(screen.queryByRole('button', { name: 'Hand over session' })).toBeNull();
   });
+});
+
+test('the host writes the group log and everyone writes their own', async () => {
+  mockData = sessionData('live');
+  await render(<SessionScreen />);
+  await fireEvent.changeText(screen.getByLabelText('Group log'), 'Big night');
+  await fireEvent.press(screen.getAllByRole('button', { name: 'Save log' })[0]);
+  await waitFor(() => expect(setGroupLog).toHaveBeenCalledWith('s1', 'Big night'));
+  await fireEvent.changeText(screen.getByLabelText('Your log'), 'Ran hot');
+  await fireEvent.press(screen.getAllByRole('button', { name: 'Save log' }).slice(-1)[0]);
+  await waitFor(() => expect(setMyLog).toHaveBeenCalledWith('s1', 'Ran hot'));
 });

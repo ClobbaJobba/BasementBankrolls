@@ -18,6 +18,7 @@ import { toApiError } from '../../api/rpc';
 import { listGroupSessions, startSession } from '../../api/sessions';
 import type { GroupMember } from '../../api/types';
 import { useAuth } from '../../lib/auth';
+import { sessionTitle } from '../../lib/sessionTitle';
 import { formatElapsed } from '../../lib/time';
 import { LeaderboardSection } from '../stats/LeaderboardSection';
 import { useAsync } from '../../lib/useAsync';
@@ -218,7 +219,7 @@ export function GroupScreen() {
       {pastSessions.length > 0 ? <SectionTitle>Past sessions</SectionTitle> : null}
       {pastSessions.map((s) => (
         <Card key={s.id} onPress={() => router.push(`/session/${s.id}`)} label="Open session">
-          <Row left={new Date(s.started_at).toLocaleDateString()} sub={s.ended_at ? `Played ${formatElapsed(new Date(s.started_at), new Date(s.ended_at))}` : undefined} />
+          <Row left={sessionTitle(s, presets.find((p) => p.id === s.preset_id)?.name ?? group.name)} sub={s.ended_at ? `Played ${formatElapsed(new Date(s.started_at), new Date(s.ended_at))}` : undefined} />
         </Card>
       ))}
       <Button title="Game presets" variant="secondary" onPress={() => router.push(`/group/${group.id}/presets`)} />

@@ -4,18 +4,28 @@ import { ActionSheetIOS, Alert, StyleSheet, Text, View } from 'react-native';
 
 import { getMyGroupRole } from '../../api/groups';
 import { setHiddenFromProfile } from '../../api/people';
-import { endSession, gamesForSession, joinSession, transferSessionOwner } from '../../api/sessions';
+import {
+  endSession,
+  gamesForSession,
+  joinSession,
+  renameSession,
+  setGroupLog,
+  setMyLog,
+  transferSessionOwner,
+} from '../../api/sessions';
 import { toApiError } from '../../api/rpc';
 import { getGame } from '../../games/registry';
 import type { SessionView } from '../../games/types';
 import { useAuth } from '../../lib/auth';
 import { formatMoney } from '../../lib/money';
+import { sessionTitle } from '../../lib/sessionTitle';
 import { useAsync } from '../../lib/useAsync';
 import { Button } from '../../ui/Button';
 import { Card, Row, SectionTitle } from '../../ui/Card';
 import { Screen } from '../../ui/Screen';
 import { ErrorView, Loading } from '../../ui/StateViews';
 import { colors, space } from '../../ui/theme';
+import { LogEditor } from './LogEditor';
 import { endErrorMessage } from './messages';
 import { resultsByPlayer } from './sessionResults';
 import { useLiveSession } from './useLiveSession';
@@ -32,7 +42,9 @@ export function SessionScreen() {
 
   if (!live.data) return live.error ? <ErrorView onRetry={live.refresh} /> : <Loading />;
 
-  const { session, players, gameData, currency } = live.data;
+  const { session, players, gameData, currency, fallbackName } = live.data;
+  const title = sessionTitle(session, fallbackName);
+  const logsOpen = isLogWindowOpen(session);
   const me = players.find((p) => p.user_id === profile?.id) ?? null;
   const isOwner = session.owner_id === profile?.id;
   const isLive = session.status === 'live';
@@ -117,11 +129,30 @@ export function SessionScreen() {
     );
   }
 
+  function rename() {
+    Alert.prompt(
+      'Name this session',
+      'Leave it blank to use the automatic name.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Save',
+          onPress: (name?: string) =>
+            void renameSession(session.id, name ?? '').then(live.refresh, () =>
+              Alert.alert("Couldn't rename the session", 'Check your connection and try again.'),
+            ),
+        },
+      ],
+      'plain-text',
+      session.name ?? '',
+    );
+  }
+
   const money = (c: number) => formatMoney(c, currency, { sign: true });
 
   return (
     <Screen scroll>
-      <Stack.Screen options={{ title: isLive ? 'Live session' : 'Session', headerShown: true }} />
+      <Stack.Screen options={{ title, headerShown: true }} />
       <View style={styles.timerBox} accessibilityLabel={`Session time ${live.elapsed}`}>
         <Text style={styles.timer}>{live.elapsed}</Text>
         <Text style={styles.timerLabel}>{isLive ? 'playing' : 'ended'}</Text>
@@ -151,6 +182,27 @@ export function SessionScreen() {
       {gamesForSession(session).map((game) =>
         game.Panel ? <game.Panel key={game.key} {...view} /> : null,
       )}
+      {isOwner ? <Button title="Rename session" variant="secondary" onPress={rename} /> : null}
+      {isOwner && logsOpen ? (
+        <LogEditor
+          key={`group:${session.group_log ?? ''}`}
+          label="Group log"
+          placeholder="How did the night go? This goes on the feed with the results."
+          initial={session.group_log}
+          onSave={(t) => setGroupLog(session.id, t).then(live.refresh)}
+        />
+      ) : session.group_log ? (
+        <Text style={styles.log}>{session.group_log}</Text>
+      ) : null}
+      {me && logsOpen ? (
+        <LogEditor
+          key={`me:${me.log ?? ''}`}
+          label="Your log"
+          placeholder="Your own notes from the night (shown with your result)."
+          initial={me.log}
+          onSave={(t) => setMyLog(session.id, t).then(live.refresh)}
+        />
+      ) : null}
       {!isLive && me ? (
         <Button
           title={me.hidden_from_profile ? 'Show on my profile' : 'Hide from my profile'}
@@ -171,9 +223,18 @@ export function SessionScreen() {
   );
 }
 
+const LOG_HOURS = 48;
+
+/** Logs can be written while the session runs and for 48 hours after it ends. */
+function isLogWindowOpen(session: { status: string; ended_at: string | null }, now = Date.now()): boolean {
+  if (session.status === 'live' || !session.ended_at) return true;
+  return now - new Date(session.ended_at).getTime() < LOG_HOURS * 3_600_000;
+}
+
 const styles = StyleSheet.create({
   timerBox: { alignItems: 'center', paddingVertical: space.md },
   timer: { color: colors.accent, fontSize: 56, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  log: { color: colors.text, fontStyle: 'italic' },
   ownerLine: { color: colors.muted, textAlign: 'center' },
   hint: { color: colors.accent, textAlign: 'center' },
   timerLabel: { color: colors.muted, fontSize: 14, textTransform: 'uppercase', letterSpacing: 1 },
