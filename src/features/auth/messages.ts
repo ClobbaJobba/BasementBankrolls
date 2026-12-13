@@ -15,6 +15,8 @@ export function apiErrorText(code: string): string {
       return "That username isn't allowed.";
     case 'invalid_display_name':
       return 'Enter a display name (up to 40 characters).';
+    case 'profile_load_failed':
+      return "Your username was saved, but your profile couldn't be loaded. Check your connection and tap Continue again.";
     default:
       return 'Something went wrong. Check your connection and try again.';
   }

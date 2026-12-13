@@ -46,3 +46,12 @@ test('saves and reloads the profile on success', async () => {
   await waitFor(() => expect(mockRefreshProfile).toHaveBeenCalled());
   expect(claim).toHaveBeenCalledWith('lucas', 'Lucas W');
 });
+
+test('says so when the username saves but the profile cannot be loaded', async () => {
+  claim.mockResolvedValue({});
+  mockRefreshProfile.mockResolvedValue(false);
+  await render(<ChooseUsernameScreen />);
+  await fireEvent.changeText(screen.getByLabelText('Username'), 'lucas');
+  await fireEvent.press(screen.getByRole('button', { name: 'Continue' }));
+  expect(await screen.findByText(/Your username was saved, but your profile couldn't be loaded/)).toBeTruthy();
+});

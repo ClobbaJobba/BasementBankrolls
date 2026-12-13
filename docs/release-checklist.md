@@ -13,8 +13,8 @@ Everything that can be done without your accounts is done. These steps need you,
 - [ ] Link the folder to your project: `npx supabase link` (pick your project).
 - [ ] Apply the database: `npx supabase db push`. This runs every file in `supabase/migrations/` in order.
 - [ ] Turn on Sign in with Apple and add the client ID: see `docs/setup-sign-in-with-apple.md` sections 1 and 2.
-- [ ] Email sign-in: set the two email templates to show the code (`docs/test-on-iphone.md` step 1.6).
-- [ ] Connect a real email sender (Authentication > Emails > SMTP Settings, e.g. Resend's free plan). Supabase's built-in sender only emails your own team, about 2 an hour.
+- [ ] Email sign-in: a custom email sender and the two templates that show the code (`docs/test-on-iphone.md` steps 1.6 and 1.7).
+- [ ] For release, move the email sender from Gmail to one on your own domain (e.g. Resend with a verified domain).
 - [ ] Account deletion: create the Apple key, set the four secrets and deploy the function: section 4 of the same doc.
 
 ## 3. Privacy policy
