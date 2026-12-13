@@ -85,7 +85,7 @@ select is((select sum(amount_cents)::int from public.buy_ins where player_id = p
 
 -- Removing a buy-in.
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000c');
-select lives_ok($$ select public.remove_buy_in((select id from public.buy_ins where amount_cents = 1500)) $$, 'you can remove your own buy-in');
+select lives_ok($$ select public.remove_buy_in((select id from public.buy_ins where amount_cents = 2000 and player_id = pg_temp.player((select id from s1), '00000000-0000-0000-0000-00000000000c'))) $$, 'you can remove your own buy-in before it is approved');
 
 -- Flips belong in flips sessions, not poker ones.
 select throws_ok($$ select public.record_flip((select id from s1),

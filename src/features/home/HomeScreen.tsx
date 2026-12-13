@@ -4,7 +4,6 @@ import { useCallback } from 'react';
 import { listMyGroups } from '../../api/groups';
 import { getMyLiveSession } from '../../api/sessions';
 import { useAuth } from '../../lib/auth';
-import { loadMyTotals, MyTotalsSection } from '../stats/MyTotalsSection';
 import { useAsync } from '../../lib/useAsync';
 import { Button } from '../../ui/Button';
 import { Card, Row, SectionTitle } from '../../ui/Card';
@@ -15,13 +14,11 @@ export function HomeScreen() {
   const { profile } = useAuth();
   const groups = useAsync(listMyGroups, []);
   const liveSession = useAsync(getMyLiveSession, []);
-  const totals = useAsync(loadMyTotals, []);
 
   useFocusEffect(
     useCallback(() => {
       void groups.reload();
       void liveSession.reload();
-      void totals.reload();
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []),
   );
@@ -34,7 +31,6 @@ export function HomeScreen() {
           <Row left="You're in a live session" sub={liveSession.data.groupName} right="Open" />
         </Card>
       ) : null}
-      <MyTotalsSection state={totals} />
       <SectionTitle>Your groups</SectionTitle>
       {groups.data && groups.data.length === 0 ? (
         <Body muted>No groups yet. Create one, or open an invite link from a friend.</Body>

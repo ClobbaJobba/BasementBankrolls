@@ -2,7 +2,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(19);
+select plan(21);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'a@test.local'),
@@ -56,24 +56,31 @@ select throws_ok($$ select public.end_session((select id from s)) $$, 'P0001', '
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000d');
 select throws_ok($$ select public.end_session((select id from s)) $$, 'P0001', 'not_allowed', 'non-members cannot end sessions');
 
--- Not everyone has a chip stack yet.
+-- Not everyone has cashed out yet.
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000c');
 select public.set_cash_out(pg_temp.p('00000000-0000-0000-0000-00000000000c'), 4500);
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000b');
-select throws_ok($$ select public.end_session((select id from s)) $$, 'P0001', 'players_not_cashed_out', 'every player needs a chip stack first');
+select throws_ok($$ select public.end_session((select id from s)) $$, 'P0001', 'players_not_cashed_out', 'every player needs to cash out first');
 
 -- Bob (the host) enters his own and Alice's; Carol's own cash-out still needs his approval.
 select public.set_cash_out(pg_temp.p('00000000-0000-0000-0000-00000000000b'), 2500);
 select public.set_cash_out(pg_temp.p('00000000-0000-0000-0000-00000000000a'), 100);
+-- Alice and Carol entered their own buy-ins, so those need approving first.
+select throws_ok($$ select public.end_session((select id from s)) $$, 'P0001', 'buy_ins_not_approved', 'every buy-in needs the host''s approval first');
+select public.approve_buy_ins(pg_temp.p('00000000-0000-0000-0000-00000000000a'));
+select public.approve_buy_ins(pg_temp.p('00000000-0000-0000-0000-00000000000c'));
 select throws_ok($$ select public.end_session((select id from s)) $$, 'P0001', 'cash_outs_not_approved', 'every cash-out needs the host''s approval first');
 select lives_ok($$ select public.approve_cash_out(pg_temp.p('00000000-0000-0000-0000-00000000000c')) $$, 'the host approves Carol''s cash-out');
 
--- Cash-outs that don't add up need confirming: 45 + 25 + 1 = 71, but 70 went in.
-select throws_ok($$ select public.end_session((select id from s)) $$, 'P0001', 'ledger_mismatch', 'chip stacks that do not match the buy-ins need confirming');
+-- Cash-outs that don't add up block the end, even if the host asks to confirm:
+-- 45 + 25 + 1 = 71, but 70 went in.
+select throws_ok($$ select public.end_session((select id from s)) $$, 'P0001', 'ledger_mismatch', 'cash-outs must match the buy-ins');
+select throws_ok($$ select public.end_session((select id from s), true) $$, 'P0001', 'ledger_mismatch', 'there is no ending anyway with a mismatch');
 select is((select status from public.sessions where id = (select id from s)), 'live', 'a refused end leaves the session live');
 
--- Confirming the mismatch ends it.
-select lives_ok($$ select public.end_session((select id from s), true) $$, 'the owner can confirm a mismatch and end');
+-- The host fixes Alice's cash-out to 0, so 45 + 25 + 0 = 70 and the session ends.
+select public.set_cash_out(pg_temp.p('00000000-0000-0000-0000-00000000000a'), 0);
+select lives_ok($$ select public.end_session((select id from s)) $$, 'once everything adds up, the host can end');
 select is((select status from public.sessions where id = (select id from s)), 'ended', 'the session is ended');
 select isnt((select ended_at from public.sessions where id = (select id from s)), null, 'ended_at is set');
 select is((select count(*)::int from public.session_players where session_id = (select id from s) and is_live), 0, 'nobody is live any more');
@@ -81,13 +88,13 @@ select throws_ok($$ select public.end_session((select id from s)) $$, 'P0001', '
 
 -- Results: poker is cash-out minus buy-ins. A poker session has no flips results.
 select is(pg_temp.result('00000000-0000-0000-0000-00000000000b', 'poker_cash'), 500::bigint, 'Bob: 25 - 20 = +5');
-select is(pg_temp.result('00000000-0000-0000-0000-00000000000a', 'poker_cash'), -2900::bigint, 'Alice: 1 - 30 = -29');
+select is(pg_temp.result('00000000-0000-0000-0000-00000000000a', 'poker_cash'), -3000::bigint, 'Alice: 0 - 30 = -30');
 select is(pg_temp.result('00000000-0000-0000-0000-00000000000c', 'poker_cash'), 2500::bigint, 'Carol: 45 - 20 = +25');
 select is((select count(*)::int from public.session_results where game_kind = 'flips'), 0, 'a poker session saves no flips results');
 
--- The owner fixes Alice's chip stack after the end; results update. Players can't edit any more.
-select public.set_cash_out(pg_temp.p('00000000-0000-0000-0000-00000000000a'), 0);
-select is(pg_temp.result('00000000-0000-0000-0000-00000000000a', 'poker_cash'), -3000::bigint, 'editing an ended session recomputes results');
+-- The host can still fix numbers after the end; results update. Players can't edit any more.
+select public.set_cash_out(pg_temp.p('00000000-0000-0000-0000-00000000000a'), 100);
+select is(pg_temp.result('00000000-0000-0000-0000-00000000000a', 'poker_cash'), -2900::bigint, 'editing an ended session recomputes results');
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000c');
 select throws_ok($$ select public.add_buy_in(pg_temp.p('00000000-0000-0000-0000-00000000000c'), 100) $$, 'P0001', 'session_ended', 'players cannot edit an ended session');
 

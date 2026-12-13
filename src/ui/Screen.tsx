@@ -11,9 +11,10 @@ export function Screen({ children, scroll = false }: { children: ReactNode; scro
       {scroll ? (
         <ScrollView
           contentContainerStyle={styles.content}
+          // Buttons work with the keyboard open, and you can scroll to reach them: the
+          // scroll area grows by the keyboard's height instead of hiding content behind it.
           keyboardShouldPersistTaps="handled"
-          // Dragging the screen down closes the keyboard, like Messages.
-          keyboardDismissMode="interactive"
+          automaticallyAdjustKeyboardInsets
         >
           {children}
         </ScrollView>

@@ -13,21 +13,17 @@ import {
   transferSessionOwner,
 } from '../../api/sessions';
 import { toApiError } from '../../api/rpc';
-import { getGame } from '../../games/registry';
 import type { SessionView } from '../../games/types';
 import { useAuth } from '../../lib/auth';
-import { formatMoney } from '../../lib/money';
 import { sessionTitle } from '../../lib/sessionTitle';
 import { useAsync } from '../../lib/useAsync';
 import { Button } from '../../ui/Button';
-import { Card, Row, SectionTitle } from '../../ui/Card';
 import { Screen } from '../../ui/Screen';
 import { ErrorView, Loading } from '../../ui/StateViews';
 import { colors, space } from '../../ui/theme';
 import { LogEditor } from './LogEditor';
 import { SessionPhotos } from './SessionPhotos';
 import { endErrorMessage } from './messages';
-import { resultsByPlayer } from './sessionResults';
 import { useLiveSession } from './useLiveSession';
 
 /** A live (or ended) session: the timer, then the panel for the session's game (poker or flips). */
@@ -72,33 +68,21 @@ export function SessionScreen() {
     }
   }
 
-  async function end(confirmMismatch = false) {
+  async function end() {
     setEnding(true);
     try {
-      await endSession(session.id, confirmMismatch);
+      await endSession(session.id);
       await live.refresh();
     } catch (e) {
       const err = toApiError(e);
-      if (err.code === 'ledger_mismatch') {
-        const diff = Number(err.detail ?? 0);
-        Alert.alert(
-          "The numbers don't add up",
-          `Cash-outs are ${formatMoney(Math.abs(diff), currency)} ${diff > 0 ? 'more' : 'less'} than the buy-ins. End the session anyway?`,
-          [
-            { text: 'Fix numbers', style: 'cancel' },
-            { text: 'End anyway', style: 'destructive', onPress: () => void end(true) },
-          ],
-        );
-      } else {
-        Alert.alert("Couldn't end the session", endErrorMessage(err.code, err.detail));
-      }
+      Alert.alert("Can't end the session yet", endErrorMessage(err.code, err.detail, currency));
     } finally {
       setEnding(false);
     }
   }
 
   function confirmEnd() {
-    Alert.alert('End this session?', "Everyone's results will be saved to their stats. You can still fix numbers afterwards.", [
+    Alert.alert('End this session?', "Everyone's results will be saved to their stats.", [
       { text: 'Cancel', style: 'cancel' },
       { text: 'End session', onPress: () => void end() },
     ]);
@@ -147,8 +131,6 @@ export function SessionScreen() {
     );
   }
 
-  const money = (c: number) => formatMoney(c, currency, { sign: true });
-
   return (
     <Screen scroll>
       <Stack.Screen options={{ title, headerShown: true }} />
@@ -161,23 +143,6 @@ export function SessionScreen() {
         <Text style={styles.hint}>{"You've cashed out. Hand the session to someone still playing so they can end it."}</Text>
       ) : null}
       {isLive && !me ? <Button title="Join this session" onPress={join} busy={joining} /> : null}
-      {!isLive && live.data.results.length > 0 ? (
-        <>
-          <SectionTitle>Results</SectionTitle>
-          <Card>
-            {resultsByPlayer(players, live.data.results).map((line) => (
-              <Row
-                key={line.player.id}
-                left={line.player.display_name}
-                sub={Object.entries(line.byGame)
-                  .map(([kind, cents]) => `${getGame(kind).label} ${money(cents)}`)
-                  .join(' · ')}
-                right={money(line.total)}
-              />
-            ))}
-          </Card>
-        </>
-      ) : null}
       {gamesForSession(session).map((game) =>
         game.Panel ? <game.Panel key={game.key} {...view} /> : null,
       )}
