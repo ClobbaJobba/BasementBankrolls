@@ -27,6 +27,13 @@ export async function listMyGroups(): Promise<MyGroup[]> {
   return rows.flatMap((r) => (r.groups ? [{ ...r.groups, myRole: r.role as GroupRole }] : []));
 }
 
+/** Your role in a group, or null if you're not in it. */
+export async function getMyGroupRole(groupId: string): Promise<GroupRole | null> {
+  const uid = await myUserId();
+  const rows = unwrap(await supabase.from('group_members').select('role').eq('group_id', groupId).eq('user_id', uid));
+  return (rows[0]?.role as GroupRole | undefined) ?? null;
+}
+
 export async function getGroup(groupId: string): Promise<Group> {
   return unwrap(await supabase.from('groups').select('*').eq('id', groupId).single());
 }

@@ -553,6 +553,25 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"transfer_session_owner":
+{ Args: { "p_new_owner": string,"p_session": string }; Returns: {
+              "created_at": string,
+"ended_at": string | null,
+"game_kind": string,
+"group_id": string,
+"id": string,
+"owner_id": string | null,
+"preset_id": string | null,
+"settings": NonNullable<Json>,
+"started_at": string,
+"status": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "sessions"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
 "unblock_user":
 { Args: { "p_user": string }; Returns: undefined
                            },

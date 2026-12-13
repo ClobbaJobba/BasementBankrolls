@@ -1,8 +1,8 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { Alert } from 'react-native';
+import { ActionSheetIOS, Alert } from 'react-native';
 
 import { SessionScreen } from '../SessionScreen';
-import { endSession } from '../../../api/sessions';
+import { endSession, transferSessionOwner } from '../../../api/sessions';
 import { ApiError } from '../../../api/rpc';
 
 jest.mock('expo-router', () => ({ Stack: { Screen: () => null }, useLocalSearchParams: () => ({ id: 's1' }) }));
@@ -12,7 +12,10 @@ jest.mock('../../../api/sessions', () => ({
   ...jest.requireActual('../../../api/sessions'),
   endSession: jest.fn(),
   joinSession: jest.fn(),
+  transferSessionOwner: jest.fn(),
 }));
+let mockRole: string | null = 'member';
+jest.mock('../../../api/groups', () => ({ getMyGroupRole: () => Promise.resolve(mockRole) }));
 
 const mockRefresh = jest.fn().mockResolvedValue(undefined);
 let mockData: unknown;
@@ -23,7 +26,7 @@ jest.mock('../useLiveSession', () => ({
 const player = (id: string, name: string, cash: number | null) => ({
   id,
   session_id: 's1',
-  user_id: id === 'p1' ? 'u1' : 'u2',
+  user_id: id === 'p1' ? 'u1' : id === 'p2' ? 'u2' : 'u3',
   display_name: name,
   cash_out_cents: cash,
   is_live: cash === null,
@@ -32,7 +35,7 @@ const player = (id: string, name: string, cash: number | null) => ({
 
 function sessionData(status: 'live' | 'ended', results: unknown[] = []) {
   return {
-    session: { id: 's1', owner_id: 'u1', status, game_kind: 'poker_cash', settings: {}, started_at: '2026-12-13T00:00:00Z' },
+    session: { id: 's1', group_id: 'g1', owner_id: 'u1', status, game_kind: 'poker_cash', settings: {}, started_at: '2026-12-13T00:00:00Z' },
     players: [player('p1', 'Alice', 2500), player('p2', 'Bob', 1500)],
     gameData: { poker_cash: [], flips: [] },
     currency: 'USD',
@@ -85,4 +88,49 @@ test('an ended session shows saved results, winners first', async () => {
   expect(screen.getByText('Results')).toBeTruthy();
   expect(screen.getAllByText('+$5.00').length).toBeGreaterThan(0);
   expect(screen.queryByRole('button', { name: 'End session' })).toBeNull();
+});
+
+describe('handing over a session', () => {
+  const transfer = transferSessionOwner as jest.Mock;
+  let sheetSpy: jest.SpyInstance;
+  beforeEach(() => {
+    transfer.mockReset().mockResolvedValue({});
+    sheetSpy = jest.spyOn(ActionSheetIOS, 'showActionSheetWithOptions').mockImplementation(() => undefined);
+  });
+  afterEach(() => sheetSpy.mockRestore());
+
+  function liveData(ownerId: string) {
+    const d = sessionData('live');
+    d.session.owner_id = ownerId;
+    // Alice (you) has cashed out; Bob has too; Carol is still playing.
+    d.players = [player('p1', 'Alice', 2500), player('p2', 'Bob', 1500), player('p3', 'Carol', null)];
+    return d;
+  }
+
+  test('an owner who cashed out is nudged, and can pick only players still playing', async () => {
+    mockData = liveData('u1');
+    await render(<SessionScreen />);
+    expect(screen.getByText(/You've cashed out/)).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Hand over session' }));
+    const [opts, choose] = sheetSpy.mock.calls[0] as [{ options: string[] }, (i: number) => void];
+    expect(opts.options).toEqual(['Carol', 'Cancel']);
+    choose(0);
+    await waitFor(() => expect(transferSessionOwner).toHaveBeenCalledWith('s1', 'u3'));
+  });
+
+  test('a group admin who is not running it can take over', async () => {
+    mockData = liveData('u3');
+    mockRole = 'admin';
+    await render(<SessionScreen />);
+    expect(await screen.findByRole('button', { name: 'Hand over session' })).toBeTruthy();
+    expect(screen.getByText('Run by Carol')).toBeTruthy();
+  });
+
+  test('a plain member who is not running it sees no handover button', async () => {
+    mockData = liveData('u3');
+    mockRole = 'member';
+    await render(<SessionScreen />);
+    await waitFor(() => expect(screen.getByText('Run by Carol')).toBeTruthy());
+    expect(screen.queryByRole('button', { name: 'Hand over session' })).toBeNull();
+  });
 });

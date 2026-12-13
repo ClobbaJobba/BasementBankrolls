@@ -1,13 +1,15 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Alert, StyleSheet, Text, View } from 'react-native';
+import { ActionSheetIOS, Alert, StyleSheet, Text, View } from 'react-native';
 
-import { endSession, gamesForSession, joinSession } from '../../api/sessions';
+import { getMyGroupRole } from '../../api/groups';
+import { endSession, gamesForSession, joinSession, transferSessionOwner } from '../../api/sessions';
 import { toApiError } from '../../api/rpc';
 import { getGame } from '../../games/registry';
 import type { SessionView } from '../../games/types';
 import { useAuth } from '../../lib/auth';
 import { formatMoney } from '../../lib/money';
+import { useAsync } from '../../lib/useAsync';
 import { Button } from '../../ui/Button';
 import { Card, Row, SectionTitle } from '../../ui/Card';
 import { Screen } from '../../ui/Screen';
@@ -24,6 +26,8 @@ export function SessionScreen() {
   const live = useLiveSession(id);
   const [joining, setJoining] = useState(false);
   const [ending, setEnding] = useState(false);
+  const groupId = live.data?.session.group_id;
+  const myRole = useAsync(async () => (groupId ? getMyGroupRole(groupId) : null), [groupId]);
 
   if (!live.data) return live.error ? <ErrorView onRetry={live.refresh} /> : <Loading />;
 
@@ -31,6 +35,9 @@ export function SessionScreen() {
   const me = players.find((p) => p.user_id === profile?.id) ?? null;
   const isOwner = session.owner_id === profile?.id;
   const isLive = session.status === 'live';
+  const canHandOver = isLive && (isOwner || myRole.data === 'owner' || myRole.data === 'admin');
+  const candidates = players.filter((p) => p.is_live && p.user_id && p.user_id !== session.owner_id);
+  const ownerName = players.find((p) => p.user_id === session.owner_id)?.display_name;
   const view: SessionView = { session, players, gameData, currency, me, isOwner, refresh: live.refresh };
 
   async function join() {
@@ -85,6 +92,30 @@ export function SessionScreen() {
     ]);
   }
 
+  /** Lets the owner (or a group owner/admin) give the session to someone still playing. */
+  function handOver() {
+    if (candidates.length === 0) {
+      Alert.alert('Nobody to hand over to', 'Only players who are still playing (no chip stack yet) can run the session.');
+      return;
+    }
+    const options = [...candidates.map((p) => p.display_name), 'Cancel'];
+    ActionSheetIOS.showActionSheetWithOptions(
+      { title: 'Who runs the session now?', message: 'They can edit anyone\'s numbers and end the session.', options, cancelButtonIndex: candidates.length },
+      (index) => {
+        const next = candidates[index];
+        if (!next?.user_id) return;
+        transferSessionOwner(session.id, next.user_id).then(live.refresh, (e: unknown) =>
+          Alert.alert(
+            "Couldn't hand over the session",
+            toApiError(e).code === 'invalid_new_owner'
+              ? `${next.display_name} has cashed out or left the group. Pick someone still playing.`
+              : 'Check your connection and try again.',
+          ),
+        );
+      },
+    );
+  }
+
   const money = (c: number) => formatMoney(c, currency, { sign: true });
 
   return (
@@ -94,6 +125,10 @@ export function SessionScreen() {
         <Text style={styles.timer}>{live.elapsed}</Text>
         <Text style={styles.timerLabel}>{isLive ? 'playing' : 'ended'}</Text>
       </View>
+      {isLive && ownerName ? <Text style={styles.ownerLine}>{`Run by ${isOwner ? 'you' : ownerName}`}</Text> : null}
+      {isLive && isOwner && me && !me.is_live ? (
+        <Text style={styles.hint}>{"You've cashed out. Hand the session to someone still playing so they can end it."}</Text>
+      ) : null}
       {isLive && !me ? <Button title="Join this session" onPress={join} busy={joining} /> : null}
       {!isLive && live.data.results.length > 0 ? (
         <>
@@ -115,6 +150,7 @@ export function SessionScreen() {
       {gamesForSession(session).map((game) =>
         game.Panel ? <game.Panel key={game.key} {...view} /> : null,
       )}
+      {canHandOver ? <Button title="Hand over session" variant="secondary" onPress={handOver} /> : null}
       {isLive && isOwner ? <Button title="End session" variant="danger" onPress={confirmEnd} busy={ending} /> : null}
     </Screen>
   );
@@ -123,5 +159,7 @@ export function SessionScreen() {
 const styles = StyleSheet.create({
   timerBox: { alignItems: 'center', paddingVertical: space.md },
   timer: { color: colors.accent, fontSize: 56, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  ownerLine: { color: colors.muted, textAlign: 'center' },
+  hint: { color: colors.accent, textAlign: 'center' },
   timerLabel: { color: colors.muted, fontSize: 14, textTransform: 'uppercase', letterSpacing: 1 },
 });

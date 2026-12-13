@@ -4,7 +4,7 @@ import { addKnownErrors, unwrap } from './rpc';
 import type { Json } from './database.types';
 import type { Session, SessionPlayer, SessionResult } from './types';
 
-addKnownErrors(['already_in_live_session', 'session_ended', 'unknown_game', 'players_not_cashed_out', 'ledger_mismatch']);
+addKnownErrors(['already_in_live_session', 'session_ended', 'unknown_game', 'players_not_cashed_out', 'ledger_mismatch', 'invalid_new_owner']);
 
 /** Starts a session. With a preset, the game type and settings come from the preset. */
 export async function startSession(
@@ -28,6 +28,14 @@ export async function startSession(
  */
 export async function endSession(sessionId: string, confirmMismatch = false): Promise<Session> {
   return unwrap(await supabase.rpc('end_session', { p_session: sessionId, p_confirm_mismatch: confirmMismatch }));
+}
+
+/**
+ * Hands a live session to another player who's still playing (e.g. the owner cashed out
+ * early). The session owner or a group owner/admin can do this.
+ */
+export async function transferSessionOwner(sessionId: string, newOwnerUserId: string): Promise<Session> {
+  return unwrap(await supabase.rpc('transfer_session_owner', { p_session: sessionId, p_new_owner: newOwnerUserId }));
 }
 
 export async function joinSession(sessionId: string): Promise<SessionPlayer> {
