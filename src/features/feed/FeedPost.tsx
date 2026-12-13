@@ -53,7 +53,7 @@ export function FeedPost({
       </Text>
       <PhotoCarousel photos={photos} />
       {players.map((p) => {
-        const poker = p.details.poker_cash;
+        const detail = inOutText(p.details, post.currency);
         const result = pickResult(p.results, 'combined');
         const tone = moneyTone(result);
         return (
@@ -62,7 +62,7 @@ export function FeedPost({
               <Text style={styles.name}>{p.username ? `${p.name} (@${p.username})` : p.name}</Text>
               <Text style={[styles.result, tone && { color: colors[tone] }]}>{money(result)}</Text>
             </View>
-            {poker ? <Text style={styles.sub}>{inOutText(p.details, post.currency)}</Text> : null}
+            {detail ? <Text style={styles.sub}>{detail}</Text> : null}
             {p.log ? <Text style={styles.log}>{p.log}</Text> : null}
           </View>
         );

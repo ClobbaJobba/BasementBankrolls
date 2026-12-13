@@ -197,8 +197,7 @@ async function joinSession(settings, admin, args) {
     }
     const session = live[0];
     check(await client.rpc('join_session', { p_session: session.id }), `Test player ${n} join session`);
-    const game = session.game_kind === 'flips' ? 'flips' : 'poker';
-    console.log(`Test Player ${n} joined the ${game} session in ${session.groups?.name ?? 'the group'}.`);
+    console.log(`Test Player ${n} joined the session in ${session.groups?.name ?? 'the group'}.`);
   }
 }
 
@@ -233,16 +232,6 @@ async function note(settings, admin, args) {
     const seat = await currentSeat(client, n);
     check(await client.rpc('set_my_log', { p_session: seat.session_id, p_text: text }), `Test player ${n} note`);
     console.log(`Test Player ${n} saved their note.`);
-  }
-}
-
-async function leave(settings, admin, args) {
-  const players = parsePlayers(args[0], [...(await listTestPlayers(admin)).keys()]);
-  for (const n of players) {
-    const client = await signIn(settings, n);
-    const seat = await currentSeat(client, n);
-    check(await client.rpc('leave_session', { p_session: seat.session_id }), `Test player ${n} leave`);
-    console.log(`Test Player ${n} left the flips session.`);
   }
 }
 
@@ -316,7 +305,6 @@ const HELP = `Test players: fake accounts for trying sessions on your own. Testi
   npm run test-players -- buyin <player> <amount>    A buy-in, like: buyin 1 20   or   buyin all 20
   npm run test-players -- cashout <player> <amount>  A cash-out, like: cashout 2 35.50
   npm run test-players -- note <player> <text>       Their note for the session's post
-  npm run test-players -- leave <player>             Leave a flips session
   npm run test-players -- accept-friends <player>    Accept your friend requests (for the Friends feed)
   npm run test-players -- status                     What each test player is doing
   npm run test-players -- remove                     Delete every test player account
@@ -325,7 +313,7 @@ const HELP = `Test players: fake accounts for trying sessions on your own. Testi
 
 const COMMANDS = {
   create, 'join-group': joinGroup, 'join-session': joinSession, buyin: buyIn, cashout: cashOut,
-  note, leave, 'accept-friends': acceptFriends, status, remove,
+  note, 'accept-friends': acceptFriends, status, remove,
 };
 
 async function main() {

@@ -1,6 +1,6 @@
-import { flipsResult } from '../flips/results';
+import { flipPot, flipResult } from '../flips/results';
 import { pokerResult } from '../poker_cash/results';
-import { allGames, getGame, registerGame } from '../registry';
+import { allGames, getGame, liveGames, loggedGames, registerGame } from '../registry';
 import { resultViews, pickResult } from '../../lib/results';
 
 describe('poker', () => {
@@ -13,16 +13,25 @@ describe('poker', () => {
 });
 
 describe('flips', () => {
-  const flips = [
-    { aId: 'A', bId: 'B', winnerId: 'A', amountCents: 1000 },
-    { aId: 'B', bId: 'A', winnerId: 'B', amountCents: 500 },
-  ];
-  test('adds wins and subtracts losses', () => {
-    expect(flipsResult('A', flips)).toBe(500);
-    expect(flipsResult('B', flips)).toBe(-500);
+  const flip = { priceCents: 2000, winnerId: 'C', playerIds: ['A', 'B', 'C', 'D'] };
+  test('the winner takes the pot: the price from every other player', () => {
+    expect(flipResult('C', flip)).toBe(6000);
   });
-  test('a player in no flips is at 0', () => {
-    expect(flipsResult('C', flips)).toBe(0);
+  test('everyone else loses the price', () => {
+    expect(flipResult('A', flip)).toBe(-2000);
+    expect(flipResult('D', flip)).toBe(-2000);
+  });
+  test('a heads-up flip is plus or minus the price', () => {
+    const headsUp = { priceCents: 500, winnerId: 'A', playerIds: ['A', 'B'] };
+    expect(flipResult('A', headsUp)).toBe(500);
+    expect(flipResult('B', headsUp)).toBe(-500);
+  });
+  test('results add up to zero, and the pot is the price times the players', () => {
+    expect(flip.playerIds.reduce((sum, id) => sum + flipResult(id, flip), 0)).toBe(0);
+    expect(flipPot(flip)).toBe(8000);
+  });
+  test('someone not in the flip is at 0', () => {
+    expect(flipResult('E', flip)).toBe(0);
   });
 });
 
@@ -30,6 +39,10 @@ describe('game registry', () => {
   test('knows poker and flips', () => {
     expect(getGame('poker_cash').label).toBe('Poker');
     expect(getGame('flips').isSideGame).toBe(false);
+  });
+  test('flips are logged, not played live', () => {
+    expect(liveGames().map((g) => g.key)).not.toContain('flips');
+    expect(loggedGames().map((g) => g.key)).toEqual(['flips']);
   });
   test('an unknown game type throws', () => {
     expect(() => getGame('blackjack')).toThrow('unknown_game');

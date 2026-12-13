@@ -75,42 +75,30 @@ isOneToOne: false
       referencedColumns: ["id","session_id"]
     }
                   ]
-                },"flips": {
+                },"flip_logs": {
                   Row: {
-                    "amount_cents": number,"created_at": string,"entered_by": string | null,"id": string,"player_a_id": string,"player_b_id": string,"session_id": string,"winner_id": string
+                    "price_cents": number,"session_id": string,"winner_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "amount_cents": number,"created_at"?: string,"entered_by"?: string | null,"id"?: string,"player_a_id": string,"player_b_id": string,"session_id": string,"winner_id": string
+                    "price_cents": number,"session_id": string,"winner_id": string
                   }
                   Update: {
-                    "amount_cents"?: number,"created_at"?: string,"entered_by"?: string | null,"id"?: string,"player_a_id"?: string,"player_b_id"?: string,"session_id"?: string,"winner_id"?: string
+                    "price_cents"?: number,"session_id"?: string,"winner_id"?: string
                   }
                   Relationships: [
                     {
-      foreignKeyName: "flips_entered_by_fkey"
-      columns: ["entered_by"]
-isOneToOne: false
-      referencedRelation: "profiles"
-      referencedColumns: ["id"]
-    },{
-      foreignKeyName: "flips_player_a_id_session_id_fkey"
-      columns: ["player_a_id","session_id"]
-isOneToOne: false
-      referencedRelation: "session_players"
-      referencedColumns: ["id","session_id"]
-    },{
-      foreignKeyName: "flips_player_b_id_session_id_fkey"
-      columns: ["player_b_id","session_id"]
-isOneToOne: false
-      referencedRelation: "session_players"
-      referencedColumns: ["id","session_id"]
-    },{
-      foreignKeyName: "flips_session_id_fkey"
+      foreignKeyName: "flip_logs_session_id_fkey"
       columns: ["session_id"]
-isOneToOne: false
+isOneToOne: true
       referencedRelation: "sessions"
       referencedColumns: ["id"]
+    },{
+      foreignKeyName: "flip_logs_winner_id_session_id_fkey"
+      columns: ["winner_id","session_id"]
+isOneToOne: false
+      referencedRelation: "session_players"
+      referencedColumns: ["id","session_id"]
     }
                   ]
                 },"follows": {
@@ -193,14 +181,14 @@ isOneToOne: false
                   ]
                 },"game_kinds": {
                   Row: {
-                    "created_at": string,"is_side_game": boolean,"key": string,"label": string
+                    "created_at": string,"is_side_game": boolean,"key": string,"label": string,"live_sessions": boolean
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"is_side_game": boolean,"key": string,"label": string
+                    "created_at"?: string,"is_side_game": boolean,"key": string,"label": string,"live_sessions"?: boolean
                   }
                   Update: {
-                    "created_at"?: string,"is_side_game"?: boolean,"key"?: string,"label"?: string
+                    "created_at"?: string,"is_side_game"?: boolean,"key"?: string,"label"?: string,"live_sessions"?: boolean
                   }
                   Relationships: [
                     
@@ -638,9 +626,6 @@ isOneToOne: false
 "decline_join_request":
 { Args: { "p_group": string,"p_user": string }; Returns: undefined
                            },
-"delete_flip":
-{ Args: { "p_flip": string }; Returns: undefined
-                           },
 "delete_preset":
 { Args: { "p_preset": string }; Returns: undefined
                            },
@@ -700,9 +685,6 @@ isOneToOne: false
 "leave_group":
 { Args: { "p_group": string }; Returns: undefined
                            },
-"leave_session":
-{ Args: { "p_session": string }; Returns: undefined
-                           },
 "my_live_session":
 { Args: Record<PropertyKey, never>; Returns: {
               "group_id": string,"group_name": string,"session_id": string,"started_at": string
@@ -724,23 +706,6 @@ isOneToOne: false
 "profile_view":
 { Args: { "p_user": string }; Returns: Json
                            },
-"record_flip":
-{ Args: { "p_amount_cents": number,"p_player_a": string,"p_player_b": string,"p_session": string,"p_winner": string }; Returns: {
-              "amount_cents": number,
-"created_at": string,
-"entered_by": string | null,
-"id": string,
-"player_a_id": string,
-"player_b_id": string,
-"session_id": string,
-"winner_id": string
-            }
-                          SetofOptions: {
-        from: "*"
-        to: "flips"
-        isOneToOne: true
-        isSetofReturn: false
-      } },
 "remove_buy_in":
 { Args: { "p_buy_in": string }; Returns: undefined
                            },
@@ -790,6 +755,9 @@ isOneToOne: false
                            },
 "respond_friend_request":
 { Args: { "p_accept": boolean,"p_from": string }; Returns: undefined
+                           },
+"save_flip":
+{ Args: { "p_group": string,"p_name"?: string,"p_played_at": string,"p_players": (string)[],"p_price_cents": number,"p_session": string,"p_winner": string }; Returns: string
                            },
 "save_personal_log":
 { Args: { "p_buy_in_cents": number,"p_cash_out_cents": number,"p_ended_at": string,"p_name": string,"p_note": string,"p_session": string,"p_started_at": string }; Returns: string

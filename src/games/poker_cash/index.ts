@@ -1,4 +1,5 @@
 import type { BuyIn } from '../../api/types';
+import { formatMoney } from '../../lib/money';
 import type { GameModule } from '../types';
 import { loadBuyIns } from './api';
 import { PokerPanel } from './PokerPanel';
@@ -14,5 +15,9 @@ export const pokerCashGame: GameModule = {
   preview: ({ players, gameData }) => {
     const summary = summarizePoker(players, (gameData.poker_cash as BuyIn[] | undefined) ?? []);
     return Object.fromEntries(summary.lines.map((l) => [l.player.id, l.result]));
+  },
+  detailLine: (detail, currency) => {
+    const out = detail.cashOutCents === null || detail.cashOutCents === undefined ? '–' : formatMoney(detail.cashOutCents, currency);
+    return `In ${formatMoney(detail.buyInCents ?? 0, currency)} · out ${out}`;
   },
 };

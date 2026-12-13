@@ -2,7 +2,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(24);
+select plan(23);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'a@test.local'),
@@ -86,13 +86,6 @@ select is((select sum(amount_cents)::int from public.buy_ins where player_id = p
 -- Removing a buy-in.
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000c');
 select lives_ok($$ select public.remove_buy_in((select id from public.buy_ins where amount_cents = 2000 and player_id = pg_temp.player((select id from s1), '00000000-0000-0000-0000-00000000000c'))) $$, 'you can remove your own buy-in before it is approved');
-
--- Flips belong in flips sessions, not poker ones.
-select throws_ok($$ select public.record_flip((select id from s1),
-  pg_temp.player((select id from s1), '00000000-0000-0000-0000-00000000000c'),
-  pg_temp.player((select id from s1), '00000000-0000-0000-0000-00000000000a'), 1000,
-  pg_temp.player((select id from s1), '00000000-0000-0000-0000-00000000000c')) $$, 'P0001', 'wrong_game',
-  'flips cannot be recorded in a poker session');
 
 -- Cashing out: your chip stack; you're no longer live, so you could join another game.
 select lives_ok($$ select public.set_cash_out(pg_temp.player((select id from s1), '00000000-0000-0000-0000-00000000000c'), 5000) $$, 'you can submit your chip stack');

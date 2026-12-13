@@ -36,12 +36,10 @@ test('you can pick a preset', async () => {
   await waitFor(() => expect(start).toHaveBeenCalledWith('g1', { gameKind: 'poker_cash', presetId: 'pr1' }));
 });
 
-test('flips is its own kind of session, with no poker presets', async () => {
+test('flips are logged from the group page, not started as a live session', async () => {
   await render(<NewSessionScreen />);
-  await fireEvent.press(await screen.findByRole('radio', { name: 'Flips' }));
-  expect(screen.queryByRole('radio', { name: 'Friday 1/2' })).toBeNull();
-  await fireEvent.press(screen.getByRole('button', { name: 'Start session' }));
-  await waitFor(() => expect(start).toHaveBeenCalledWith('g1', { gameKind: 'flips', presetId: undefined }));
+  await screen.findByRole('button', { name: 'Start session' });
+  expect(screen.queryByRole('radio', { name: 'Flips' })).toBeNull();
 });
 
 test('explains being stuck in another session', () => {

@@ -28,7 +28,7 @@ import { SessionPhotos } from './SessionPhotos';
 import { endErrorMessage } from './messages';
 import { useLiveSession } from './useLiveSession';
 
-/** A live (or ended) session: the timer, then the panel for the session's game (poker or flips). */
+/** A live (or ended) session: the timer, then the panel for the session's game. Logged games (flips) show no timer. */
 export function SessionScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { profile } = useAuth();
@@ -51,12 +51,24 @@ export function SessionScreen() {
   // The person who made the session (even after handing it over) or the group owner,
   // once the session has ended.
   const canDelete = !isLive && (session.created_by === profile?.id || myRole.data === 'owner');
-  // Your note and photos come after you've played: once you cash out (or leave, for
-  // flips), or once the session ends.
+  // Your note and photos come after you've played: once you cash out, or once the
+  // session ends (a logged flip is ended from the start).
   const canPost = !!me && (!me.is_live || !isLive);
   const candidates = players.filter((p) => p.is_live && p.user_id && p.user_id !== session.owner_id);
   const ownerName = players.find((p) => p.user_id === session.owner_id)?.display_name;
-  const view: SessionView = { session, players, gameData, currency, me, isOwner, refresh: live.refresh };
+  const view: SessionView = {
+    session,
+    players,
+    gameData,
+    currency,
+    me,
+    isOwner,
+    myUserId: profile?.id ?? null,
+    groupRole: myRole.data ?? null,
+    refresh: live.refresh,
+  };
+  // A game that's only logged after the fact (flips) has no timer, just its date.
+  const logged = gamesForSession(session).some((g) => g.liveSessions === false);
 
   async function join() {
     setJoining(true);
@@ -68,7 +80,7 @@ export function SessionScreen() {
       Alert.alert(
         "Couldn't join",
         code === 'already_in_live_session'
-          ? "You're already in another live session. Cash out (or leave, for flips) there first."
+          ? "You're already in another live session. Cash out there first."
           : code === 'session_ended'
             ? 'This session has ended.'
             : 'Check your connection and try again.',
@@ -184,11 +196,15 @@ export function SessionScreen() {
   return (
     <Screen scroll>
       <Stack.Screen options={{ title, headerShown: true }} />
-      <View style={styles.timerBox} accessibilityLabel={`Session time ${live.elapsed}`}>
-        <Text style={styles.timer}>{live.elapsed}</Text>
-        <Text style={styles.timerLabel}>{isLive ? 'playing' : 'ended'}</Text>
-        <Text style={styles.timerLabel}>{formatSessionTimes(session.started_at, session.ended_at)}</Text>
-      </View>
+      {logged ? (
+        <Text style={styles.ownerLine}>{formatSessionTimes(session.started_at, session.ended_at)}</Text>
+      ) : (
+        <View style={styles.timerBox} accessibilityLabel={`Session time ${live.elapsed}`}>
+          <Text style={styles.timer}>{live.elapsed}</Text>
+          <Text style={styles.timerLabel}>{isLive ? 'playing' : 'ended'}</Text>
+          <Text style={styles.timerLabel}>{formatSessionTimes(session.started_at, session.ended_at)}</Text>
+        </View>
+      )}
       {isLive && ownerName ? <Text style={styles.ownerLine}>{`Run by ${isOwner ? 'you' : ownerName}`}</Text> : null}
       {isLive && isOwner && me && !me.is_live ? (
         <Text style={styles.hint}>{"You've cashed out. Hand the session to someone still playing so they can end it."}</Text>
@@ -197,7 +213,7 @@ export function SessionScreen() {
       {gamesForSession(session).map((game) =>
         game.Panel ? <game.Panel key={game.key} {...view} /> : null,
       )}
-      {isOwner ? <Button title="Rename session" variant="secondary" onPress={rename} /> : null}
+      {isOwner && !logged ? <Button title="Rename session" variant="secondary" onPress={rename} /> : null}
       {canPost && me ? (
         <LogEditor
           key={`me:${session.id}`}
@@ -210,7 +226,7 @@ export function SessionScreen() {
       <SessionPhotos sessionId={session.id} players={players} myUserId={profile?.id ?? null} isHost={isOwner} canAdd={canPost} />
       {canHandOver ? <Button title="Hand over session" variant="secondary" onPress={handOver} /> : null}
       {isLive && isOwner ? <Button title="End session" variant="danger" onPress={() => confirmEnd()} busy={ending} /> : null}
-      {canDelete ? <Button title="Delete session" variant="danger" onPress={confirmDelete} /> : null}
+      {canDelete && !logged ? <Button title="Delete session" variant="danger" onPress={confirmDelete} /> : null}
     </Screen>
   );
 }

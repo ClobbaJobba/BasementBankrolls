@@ -11,7 +11,7 @@ import { SessionPhotos } from './SessionPhotos';
 import { useLiveSession } from './useLiveSession';
 
 /**
- * Opens right after you cash out (or leave a flips session): your note for the night and
+ * Opens right after you cash out: your note for the night and
  * your photos, both optional. The note saves itself; Done just closes the screen.
  */
 export function WrapUpScreen() {
