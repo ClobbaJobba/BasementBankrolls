@@ -2,7 +2,7 @@ import { addKnownErrors, unwrap } from '../../api/rpc';
 import type { BuyIn, SessionPlayer } from '../../api/types';
 import { supabase } from '../../lib/supabase';
 
-addKnownErrors(['invalid_amount', 'session_ended', 'not_in_session', 'not_found', 'wrong_game', 'no_cash_out']);
+addKnownErrors(['invalid_amount', 'session_ended', 'not_in_session', 'not_found', 'wrong_game', 'no_cash_out', 'already_approved']);
 
 export async function loadBuyIns(sessionId: string): Promise<BuyIn[]> {
   return unwrap(await supabase.from('buy_ins').select('*').eq('session_id', sessionId).order('created_at'));
@@ -24,4 +24,9 @@ export async function setCashOut(playerId: string, amountCents: number): Promise
 /** The host approves a cash-out a player submitted. */
 export async function approveCashOut(playerId: string): Promise<SessionPlayer> {
   return unwrap(await supabase.rpc('approve_cash_out', { p_player: playerId }));
+}
+
+/** The host approves every pending buy-in of one player. Returns how many were approved. */
+export async function approveBuyIns(playerId: string): Promise<number> {
+  return unwrap(await supabase.rpc('approve_buy_ins', { p_player: playerId }));
 }

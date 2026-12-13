@@ -60,12 +60,10 @@ reset role;
 select is((select cash_out_approved from public.session_players where id = pg_temp.seat((select id from poker), '00000000-0000-0000-0000-00000000000c')),
   true, 'it is now approved');
 
--- Changing an approved cash-out sends it back for approval; the host changing it approves it.
+-- Once approved, the player can't change it; the host changing it keeps it approved.
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000c');
-select public.set_cash_out(pg_temp.seat((select id from poker), '00000000-0000-0000-0000-00000000000c'), 3200);
-reset role;
-select is((select cash_out_approved from public.session_players where id = pg_temp.seat((select id from poker), '00000000-0000-0000-0000-00000000000c')),
-  false, 'a player changing their cash-out needs approval again');
+select throws_ok($$ select public.set_cash_out(pg_temp.seat((select id from poker), '00000000-0000-0000-0000-00000000000c'), 3200) $$,
+  'P0001', 'already_approved', 'a player cannot change an approved cash-out');
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000a');
 select public.set_cash_out(pg_temp.seat((select id from poker), '00000000-0000-0000-0000-00000000000c'), 3000);
 reset role;

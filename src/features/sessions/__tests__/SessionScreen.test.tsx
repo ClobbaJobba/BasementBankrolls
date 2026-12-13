@@ -68,29 +68,30 @@ test('the owner ends a session after confirming', async () => {
   await render(<SessionScreen />);
   await fireEvent.press(screen.getByRole('button', { name: 'End session' }));
   pressAlertButton('End session');
-  await waitFor(() => expect(end).toHaveBeenCalledWith('s1', false));
+  await waitFor(() => expect(end).toHaveBeenCalledWith('s1'));
   expect(mockRefresh).toHaveBeenCalled();
 });
 
-test('a ledger mismatch asks before ending anyway', async () => {
+test('a ledger mismatch blocks ending, with no way to end anyway', async () => {
   mockData = sessionData('live');
-  end.mockRejectedValueOnce(new ApiError('ledger_mismatch', 'ledger_mismatch', '-500')).mockResolvedValueOnce({});
+  end.mockRejectedValueOnce(new ApiError('ledger_mismatch', 'ledger_mismatch', '-500'));
   await render(<SessionScreen />);
   await fireEvent.press(screen.getByRole('button', { name: 'End session' }));
   pressAlertButton('End session');
-  await waitFor(() => expect(alertSpy).toHaveBeenLastCalledWith("The numbers don't add up", expect.stringContaining('$5.00 less'), expect.anything()));
-  pressAlertButton('End anyway');
-  await waitFor(() => expect(end).toHaveBeenLastCalledWith('s1', true));
+  await waitFor(() =>
+    expect(alertSpy).toHaveBeenLastCalledWith("Can't end the session yet", expect.stringContaining('$5.00 less than the buy-ins')),
+  );
+  expect(end).toHaveBeenCalledTimes(1);
 });
 
-test('an ended session shows saved results, winners first', async () => {
+test('an ended session shows only its own buy-ins and cash-outs, with no leaderboard', async () => {
   mockData = sessionData('ended', [
     { session_id: 's1', player_id: 'p2', game_kind: 'poker_cash', result_cents: -500 },
     { session_id: 's1', player_id: 'p1', game_kind: 'poker_cash', result_cents: 500 },
   ]);
   await render(<SessionScreen />);
-  expect(screen.getByText('Results')).toBeTruthy();
-  expect(screen.getAllByText('+$5.00').length).toBeGreaterThan(0);
+  expect(screen.queryByText('Results')).toBeNull();
+  expect(screen.getByText(/cashed out \$25\.00/)).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'End session' })).toBeNull();
 });
 

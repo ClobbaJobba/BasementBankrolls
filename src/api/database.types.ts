@@ -51,14 +51,14 @@ isOneToOne: false
                   ]
                 },"buy_ins": {
                   Row: {
-                    "amount_cents": number,"created_at": string,"entered_by": string | null,"id": string,"player_id": string,"session_id": string
+                    "amount_cents": number,"approved": boolean,"created_at": string,"entered_by": string | null,"id": string,"player_id": string,"session_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "amount_cents": number,"created_at"?: string,"entered_by"?: string | null,"id"?: string,"player_id": string,"session_id": string
+                    "amount_cents": number,"approved"?: boolean,"created_at"?: string,"entered_by"?: string | null,"id"?: string,"player_id": string,"session_id": string
                   }
                   Update: {
-                    "amount_cents"?: number,"created_at"?: string,"entered_by"?: string | null,"id"?: string,"player_id"?: string,"session_id"?: string
+                    "amount_cents"?: number,"approved"?: boolean,"created_at"?: string,"entered_by"?: string | null,"id"?: string,"player_id"?: string,"session_id"?: string
                   }
                   Relationships: [
                     {
@@ -500,6 +500,7 @@ isOneToOne: false
             "add_buy_in":
 { Args: { "p_amount_cents": number,"p_player": string }; Returns: {
               "amount_cents": number,
+"approved": boolean,
 "created_at": string,
 "entered_by": string | null,
 "id": string,
@@ -544,6 +545,9 @@ isOneToOne: false
       } },
 "anonymize_user":
 { Args: { "p_user": string }; Returns: undefined
+                           },
+"approve_buy_ins":
+{ Args: { "p_player": string }; Returns: number
                            },
 "approve_cash_out":
 { Args: { "p_player": string }; Returns: {
