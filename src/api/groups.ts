@@ -2,7 +2,7 @@ import { supabase } from '../lib/supabase';
 import { addKnownErrors, toApiError, unwrap } from './rpc';
 import type { Group, GroupMember, GroupRole, SessionStarters } from './types';
 
-addKnownErrors(['invalid_group_name', 'invalid_currency', 'invalid_invite', 'invalid_setting', 'not_a_member']);
+addKnownErrors(['invalid_group_name', 'invalid_currency', 'invalid_invite', 'invalid_setting', 'not_a_member', 'no_request', 'invalid_user']);
 
 export interface MyGroup extends Group {
   myRole: GroupRole;
@@ -64,8 +64,55 @@ export async function createGroup(name: string, currency: string): Promise<Group
   return unwrap(await supabase.rpc('create_group', { p_name: name, p_currency: currency }));
 }
 
-export async function joinGroup(token: string): Promise<Group> {
-  return unwrap(await supabase.rpc('join_group', { p_token: token }));
+export interface JoinResult {
+  groupId: string;
+  groupName: string;
+  /** 'requested': waiting for an owner or admin to approve; 'member': already in. */
+  status: 'requested' | 'member';
+}
+
+/** Opening an invite link sends a join request (or says you're already in). */
+export async function requestToJoin(token: string): Promise<JoinResult> {
+  const rows = unwrap(await supabase.rpc('request_to_join', { p_token: token }));
+  const r = rows[0];
+  return { groupId: r.group_id, groupName: r.group_name, status: r.status as JoinResult['status'] };
+}
+
+export interface JoinRequest {
+  userId: string;
+  username: string;
+  displayName: string;
+  requestedAt: string;
+}
+
+/** Pending join requests (owners and admins only; others get an empty list). */
+export async function listJoinRequests(groupId: string): Promise<JoinRequest[]> {
+  const rows = unwrap(
+    await supabase
+      .from('group_join_requests')
+      .select('user_id, created_at, profiles(username, display_name)')
+      .eq('group_id', groupId)
+      .order('created_at'),
+  );
+  return rows.map((r) => ({
+    userId: r.user_id,
+    username: r.profiles?.username ?? '',
+    displayName: r.profiles?.display_name ?? '',
+    requestedAt: r.created_at,
+  }));
+}
+
+export async function approveJoinRequest(groupId: string, userId: string): Promise<void> {
+  unwrap(await supabase.rpc('approve_join_request', { p_group: groupId, p_user: userId }));
+}
+
+export async function declineJoinRequest(groupId: string, userId: string): Promise<void> {
+  unwrap(await supabase.rpc('decline_join_request', { p_group: groupId, p_user: userId }));
+}
+
+/** Owners and admins add someone by username; they're in straight away. */
+export async function addGroupMember(groupId: string, username: string): Promise<void> {
+  unwrap(await supabase.rpc('add_group_member', { p_group: groupId, p_username: username }));
 }
 
 export async function updateGroupSettings(

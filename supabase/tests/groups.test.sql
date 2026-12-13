@@ -34,11 +34,13 @@ select throws_ok($$ select public.create_group('   ', 'USD') $$, 'P0001', 'inval
 select throws_ok($$ select public.create_group('X', 'usd') $$, 'P0001', 'invalid_currency', 'currency must be a 3-letter upper-case code');
 select is((select currency::text from public.create_group('Default', null)), 'USD', 'currency defaults to USD');
 
--- Bob joins with the invite token; joining twice changes nothing.
+-- Bob opens the invite link (a join request), and Alice approves it.
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000b');
-select throws_ok($$ select public.join_group('nope') $$, 'P0001', 'invalid_invite', 'a wrong invite token is rejected');
-select is((select id from public.join_group((select invite_token from g))), (select id from g), 'joining returns the group');
-select lives_ok($$ select public.join_group((select invite_token from g)) $$, 'joining twice is fine');
+select throws_ok($$ select public.request_to_join('nope') $$, 'P0001', 'invalid_invite', 'a wrong invite token is rejected');
+select is((select group_id from public.request_to_join((select invite_token from g))), (select id from g), 'the link names the group');
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000a');
+select lives_ok($$ select public.approve_join_request((select id from g), '00000000-0000-0000-0000-00000000000b') $$, 'the owner approves Bob');
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000b');
 select is((select count(*)::int from public.group_members where group_id = (select id from g)), 2, 'Bob is a member exactly once');
 select is(
   (select role from public.group_members where group_id = (select id from g) and user_id = '00000000-0000-0000-0000-00000000000b'),
@@ -67,7 +69,7 @@ select lives_ok(
 -- A new invite token stops the old one working.
 select isnt((select public.reset_invite_token((select id from g))), (select invite_token from g), 'resetting the invite gives a new token');
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000c');
-select throws_ok($$ select public.join_group((select invite_token from g)) $$, 'P0001', 'invalid_invite', 'the old invite no longer works');
+select throws_ok($$ select public.request_to_join((select invite_token from g)) $$, 'P0001', 'invalid_invite', 'the old invite no longer works');
 
 -- When the owner leaves, the admin becomes the owner.
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000a');

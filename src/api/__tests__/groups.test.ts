@@ -1,4 +1,4 @@
-import { createGroup, inviteLink, joinGroup, listGroupMembers } from '../groups';
+import { addGroupMember, createGroup, inviteLink, listGroupMembers, requestToJoin } from '../groups';
 import { supabase } from '../../lib/supabase';
 
 jest.mock('../../lib/supabase', () => ({ supabase: { rpc: jest.fn(), from: jest.fn(), auth: { getUser: jest.fn() } } }));
@@ -14,7 +14,19 @@ test('createGroup calls create_group with the name and currency', async () => {
 
 test('a bad invite becomes an invalid_invite error', async () => {
   rpc.mockResolvedValue({ data: null, error: { message: 'invalid_invite', code: 'P0001' } });
-  await expect(joinGroup('nope')).rejects.toMatchObject({ code: 'invalid_invite' });
+  await expect(requestToJoin('nope')).rejects.toMatchObject({ code: 'invalid_invite' });
+});
+
+test('opening an invite link sends a request', async () => {
+  rpc.mockResolvedValue({ data: [{ group_id: 'g1', group_name: 'Friday', status: 'requested' }], error: null });
+  expect(await requestToJoin('tok')).toEqual({ groupId: 'g1', groupName: 'Friday', status: 'requested' });
+  expect(rpc).toHaveBeenCalledWith('request_to_join', { p_token: 'tok' });
+});
+
+test('adding by username calls add_group_member', async () => {
+  rpc.mockResolvedValue({ data: {}, error: null });
+  await addGroupMember('g1', 'erin');
+  expect(rpc).toHaveBeenCalledWith('add_group_member', { p_group: 'g1', p_username: 'erin' });
 });
 
 test('members are listed owner first, then admins, then members', async () => {

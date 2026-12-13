@@ -159,6 +159,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"group_join_requests": {
+                  Row: {
+                    "created_at": string,"group_id": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"group_id": string,"user_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"group_id"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "group_join_requests_group_id_fkey"
+      columns: ["group_id"]
+isOneToOne: false
+      referencedRelation: "groups"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "group_join_requests_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"group_members": {
                   Row: {
                     "created_at": string,"group_id": string,"role": string,"user_id": string
@@ -356,11 +382,33 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"add_group_member":
+{ Args: { "p_group": string,"p_username": string }; Returns: {
+              "avatar_url": string | null,
+"created_at": string,
+"deleted_at": string | null,
+"display_name": string,
+"id": string,
+"username": string,
+"visibility": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "profiles"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
 "anonymize_user":
 { Args: { "p_user": string }; Returns: undefined
                            },
+"approve_join_request":
+{ Args: { "p_group": string,"p_user": string }; Returns: undefined
+                           },
 "block_user":
 { Args: { "p_user": string }; Returns: undefined
+                           },
+"cancel_join_request":
+{ Args: { "p_group": string }; Returns: undefined
                            },
 "claim_username":
 { Args: { "p_display_name": string,"p_username": string }; Returns: {
@@ -411,6 +459,9 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"decline_join_request":
+{ Args: { "p_group": string,"p_user": string }; Returns: undefined
+                           },
 "delete_flip":
 { Args: { "p_flip": string }; Returns: undefined
                            },
@@ -441,23 +492,6 @@ isOneToOne: false
               "display_name": string,"game_kind": string,"result_cents": number,"sessions_played": number,"user_id": string
             }[]
                            },
-"join_group":
-{ Args: { "p_token": string }; Returns: {
-              "created_at": string,
-"currency": string,
-"id": string,
-"invite_token": string,
-"name": string,
-"owner_id": string | null,
-"session_starters": string,
-"visibility": string
-            }
-                          SetofOptions: {
-        from: "*"
-        to: "groups"
-        isOneToOne: true
-        isSetofReturn: false
-      } },
 "join_session":
 { Args: { "p_session": string }; Returns: {
               "cash_out_cents": number | null,
@@ -510,6 +544,11 @@ isOneToOne: false
                            },
 "report_user":
 { Args: { "p_reason": string,"p_user": string }; Returns: undefined
+                           },
+"request_to_join":
+{ Args: { "p_token": string }; Returns: {
+              "group_id": string,"group_name": string,"status": string
+            }[]
                            },
 "reset_invite_token":
 { Args: { "p_group": string }; Returns: string

@@ -1,9 +1,17 @@
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback } from 'react';
-import { ActionSheetIOS, Alert, Share } from 'react-native';
+import { ActionSheetIOS, Alert, Share, StyleSheet, View } from 'react-native';
 
 import { blockUser, listBlockedIds, reportUser, unblockUser } from '../../api/account';
-import { getGroup, inviteLink, listGroupMembers } from '../../api/groups';
+import {
+  addGroupMember,
+  approveJoinRequest,
+  declineJoinRequest,
+  getGroup,
+  inviteLink,
+  listGroupMembers,
+  listJoinRequests,
+} from '../../api/groups';
 import { listPresets } from '../../api/presets';
 import { toApiError } from '../../api/rpc';
 import { listGroupSessions, startSession } from '../../api/sessions';
@@ -16,6 +24,8 @@ import { Button } from '../../ui/Button';
 import { Card, Row, SectionTitle } from '../../ui/Card';
 import { Screen } from '../../ui/Screen';
 import { ErrorView, Loading } from '../../ui/StateViews';
+import { space } from '../../ui/theme';
+import { groupErrorText } from './messages';
 
 const roleLabel = { owner: 'Owner', admin: 'Admin', member: '' } as const;
 
@@ -23,14 +33,15 @@ export function GroupScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { profile } = useAuth();
   const state = useAsync(async () => {
-    const [group, members, sessions, presets, blocked] = await Promise.all([
+    const [group, members, sessions, presets, blocked, requests] = await Promise.all([
       getGroup(id),
       listGroupMembers(id),
       listGroupSessions(id),
       listPresets(id),
       listBlockedIds(),
+      listJoinRequests(id),
     ]);
-    return { group, members, sessions, presets, blocked };
+    return { group, members, sessions, presets, blocked, requests };
   }, [id]);
 
   useFocusEffect(
@@ -43,7 +54,9 @@ export function GroupScreen() {
   if (state.loading && !state.data) return <Loading />;
   if (!state.data) return <ErrorView onRetry={state.reload} />;
 
-  const { group, members, sessions, presets, blocked } = state.data;
+  const { group, members, sessions, presets, blocked, requests } = state.data;
+  const myRole = members.find((m) => m.userId === profile?.id)?.role;
+  const canManage = myRole === 'owner' || myRole === 'admin';
   const liveSessions = sessions.filter((s) => s.status === 'live');
   const pastSessions = sessions.filter((s) => s.status === 'ended');
 
@@ -107,6 +120,28 @@ export function GroupScreen() {
     );
   }
 
+  function answerRequest(userId: string, approve: boolean) {
+    (approve ? approveJoinRequest(group.id, userId) : declineJoinRequest(group.id, userId)).then(state.reload, (e: unknown) =>
+      Alert.alert('Something went wrong', groupErrorText(toApiError(e).code)),
+    );
+  }
+
+  function addByUsername() {
+    Alert.prompt('Add someone', "Enter their username. They'll be in the group straight away.", [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Add',
+        onPress: (username?: string) => {
+          const name = username?.trim().replace(/^@/, '');
+          if (!name) return;
+          addGroupMember(group.id, name).then(state.reload, (e: unknown) =>
+            Alert.alert("Couldn't add them", groupErrorText(toApiError(e).code)),
+          );
+        },
+      },
+    ]);
+  }
+
   async function invite() {
     await Share.share({ message: `Join ${group.name} on Basement Bankrolls: ${inviteLink(group.invite_token)}` });
   }
@@ -120,7 +155,24 @@ export function GroupScreen() {
         </Card>
       ))}
       <Button title="Start a session" onPress={chooseAndStart} />
-      <Button title="Invite friends" variant="secondary" onPress={invite} />
+      {canManage ? <Button title="Add people" variant="secondary" onPress={addByUsername} /> : null}
+      {canManage ? <Button title="Share invite link" variant="secondary" onPress={invite} /> : null}
+      {canManage && requests.length > 0 ? <SectionTitle>{`Join requests (${requests.length})`}</SectionTitle> : null}
+      {canManage
+        ? requests.map((r) => (
+            <Card key={r.userId}>
+              <Row left={r.displayName} sub={`@${r.username} wants to join`} />
+              <View style={styles.requestActions}>
+                <View style={styles.requestAction}>
+                  <Button title="Approve" onPress={() => answerRequest(r.userId, true)} />
+                </View>
+                <View style={styles.requestAction}>
+                  <Button title="Decline" variant="secondary" onPress={() => answerRequest(r.userId, false)} />
+                </View>
+              </View>
+            </Card>
+          ))
+        : null}
       <LeaderboardSection groupId={group.id} currency={group.currency} version={pastSessions.length} />
       <SectionTitle>{`Members (${members.length})`}</SectionTitle>
       {members.map((m) =>
@@ -149,3 +201,8 @@ export function GroupScreen() {
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  requestActions: { flexDirection: 'row', gap: space.sm },
+  requestAction: { flex: 1 },
+});

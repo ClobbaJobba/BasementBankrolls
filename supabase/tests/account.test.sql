@@ -59,11 +59,11 @@ select is((select count(*)::int from public.reports), 0, 'reports are never read
 
 -- Dave, blocked by Friday's owner, can't join with the invite link; Carol's view of blocks is empty.
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000d');
-select throws_ok($$ select public.join_group('t1') $$, 'P0001', 'invalid_invite', 'a blocked person cannot join the owner''s group');
+select throws_ok($$ select public.request_to_join('t1') $$, 'P0001', 'invalid_invite', 'a blocked person cannot ask to join the owner''s group');
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000a');
 select lives_ok($$ select public.unblock_user('00000000-0000-0000-0000-00000000000d') $$, 'you can unblock');
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000d');
-select lives_ok($$ select public.join_group('t1') $$, 'after unblocking they can join');
+select lives_ok($$ select public.request_to_join('t1') $$, 'after unblocking they can ask to join');
 
 -- Alice deletes her account (as the Edge Function would).
 reset role;
