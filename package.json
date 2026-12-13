@@ -47,7 +47,9 @@
     "test": "jest",
     "test:watch": "jest --watch",
     "typecheck": "tsc --noEmit",
-    "lint": "expo lint"
+    "lint": "expo lint",
+    "test:db": "supabase test db",
+    "db:reset": "supabase db reset"
   },
   "private": true,
   "jest": {
