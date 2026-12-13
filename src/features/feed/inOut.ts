@@ -1,9 +1,18 @@
-import { formatMoney } from '../../lib/money';
+import { getGame } from '../../games/registry';
 
-/** A poker player's buy-in and cash-out as one short line, e.g. "In $20.00 · out $35.00". */
+/**
+ * Each game's short line for one player on a post or profile, e.g. "In $20.00 · out $35.00"
+ * for poker or "$20.00 flip · 4 players". The words come from each game's plug-in.
+ */
 export function inOutText(details: Record<string, Record<string, number | null>>, currency: string): string | null {
-  const poker = details.poker_cash;
-  if (!poker) return null;
-  const out = poker.cashOutCents === null || poker.cashOutCents === undefined ? '–' : formatMoney(poker.cashOutCents, currency);
-  return `In ${formatMoney(poker.buyInCents ?? 0, currency)} · out ${out}`;
+  const lines = Object.entries(details).flatMap(([kind, detail]) => {
+    let line: string | null | undefined;
+    try {
+      line = getGame(kind).detailLine?.(detail, currency);
+    } catch {
+      line = null; // a game this version of the app doesn't know
+    }
+    return line ? [line] : [];
+  });
+  return lines.length > 0 ? lines.join(' · ') : null;
 }

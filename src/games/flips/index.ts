@@ -1,23 +1,26 @@
-import type { FlipRow } from '../../api/types';
+import type { FlipLogRow } from '../../api/types';
+import { formatMoney } from '../../lib/money';
 import type { GameModule } from '../types';
-import { loadFlips } from './api';
-import { FlipsPanel } from './FlipsPanel';
-import { flipsResult } from './results';
+import { loadFlipLog } from './api';
+import { FlipForm } from './FlipForm';
+import { FlipPanel } from './FlipPanel';
+import { flipResult } from './results';
 
+/** Flips are logged after the fact: a price, the players and the winner. No live session. */
 export const flipsGame: GameModule = {
   key: 'flips',
   label: 'Flips',
   isSideGame: false,
-  load: loadFlips,
-  realtimeTables: ['flips'],
-  Panel: FlipsPanel,
+  liveSessions: false,
+  load: loadFlipLog,
+  Panel: FlipPanel,
+  logEntry: { buttonTitle: 'Log a flip', screenTitle: 'Flip', Form: FlipForm },
   preview: ({ players, gameData }) => {
-    const flips = ((gameData.flips as FlipRow[] | undefined) ?? []).map((f) => ({
-      aId: f.player_a_id,
-      bId: f.player_b_id,
-      winnerId: f.winner_id,
-      amountCents: f.amount_cents,
-    }));
-    return Object.fromEntries(players.map((p) => [p.id, flipsResult(p.id, flips)]));
+    const log = gameData.flips as FlipLogRow | null | undefined;
+    if (!log) return Object.fromEntries(players.map((p) => [p.id, null]));
+    const flip = { priceCents: log.price_cents, winnerId: log.winner_id, playerIds: players.map((p) => p.id) };
+    return Object.fromEntries(players.map((p) => [p.id, flipResult(p.id, flip)]));
   },
+  detailLine: (detail, currency) =>
+    typeof detail.priceCents === 'number' ? `${formatMoney(detail.priceCents, currency)} flip · ${detail.players ?? 0} players` : null,
 };

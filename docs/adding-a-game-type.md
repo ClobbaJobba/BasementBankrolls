@@ -42,6 +42,10 @@ Create `src/games/blackjack/`:
   ```
 - Optional `settings.ts` if it has settings, mirroring `valid_settings_blackjack`.
 
+### A game that's logged, not played live
+
+Flips is the example. In the SQL, set `live_sessions = false` on its `game_kinds` row (starting one or saving a preset then fails with `log_only`) and write its own `save_<game>` function that creates an ended session with its players and calls `private.recompute_results`. In the plug-in, set `liveSessions: false` and give it a `logEntry` (`buttonTitle`, `screenTitle` and the `Form`). The group page shows the button, and the form opens at `/group/<id>/log/<game>` (with `?session=<id>` when editing). Its `Panel` is the read-only page for one entry. Optionally add `private.profile_detail_<game>` and a `detailLine` for the one-line summary on posts and profiles.
+
 Then register it in `src/games/registry.ts` (the one shared line that names games: the list of plug-ins).
 
 ## 3. What you get for free

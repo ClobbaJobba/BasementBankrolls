@@ -61,7 +61,6 @@ Approve the cash-outs on your phone, enter your own, and end the session.
 | `buyin <player> <amount>` | A buy-in in dollars, like `buyin 1 20` or `buyin all 20`. |
 | `cashout <player> <amount>` | A cash-out, like `cashout 2 35.50`. |
 | `note <player> <text>` | Their note for the session's post. |
-| `leave <player>` | Leaves a flips session. |
 | `accept-friends <player>` | Accepts friend requests you sent them, so they show in your Friends feed. |
 | `status` | What each test player is doing now. |
 | `remove` | Deletes every test player account. |

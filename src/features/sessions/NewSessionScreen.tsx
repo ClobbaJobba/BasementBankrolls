@@ -8,7 +8,7 @@ import { toApiError } from '../../api/rpc';
 import { startSession } from '../../api/sessions';
 import type { GamePreset } from '../../api/types';
 import { describePokerSettings, type PokerSettings } from '../../games/poker_cash/settings';
-import { allGames } from '../../games/registry';
+import { liveGames } from '../../games/registry';
 import type { GameKind } from '../../games/types';
 import { useAsync } from '../../lib/useAsync';
 import { Button } from '../../ui/Button';
@@ -25,7 +25,7 @@ export const NO_PRESET = 'none';
 export function startErrorText(code: string): string {
   switch (code) {
     case 'already_in_live_session':
-      return "You're already in a live session. Cash out (or leave, for flips) there first.";
+      return "You're already in a live session. Cash out there first.";
     case 'not_allowed':
       return 'In this group, only the owner and admins can start sessions.';
     default:
@@ -33,14 +33,14 @@ export function startErrorText(code: string): string {
   }
 }
 
-/** Pick the game (poker or flips), then for poker a preset or none, then start. */
+/** Pick the game (only games played live; flips are logged from the group page), then a preset or none, then start. */
 export function NewSessionScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const state = useAsync(async () => {
     const [group, presets] = await Promise.all([getGroup(id), listPresets(id)]);
     return { group, presets };
   }, [id]);
-  const games = allGames();
+  const games = liveGames();
   const [game, setGame] = useState<GameKind>(games[0].key);
   const [presetId, setPresetId] = useState<string>(NO_PRESET);
   const [busy, setBusy] = useState(false);
@@ -90,7 +90,6 @@ export function NewSessionScreen() {
       {chosen && game === 'poker_cash' ? (
         <Text style={styles.detail}>{describePokerSettings(chosen.settings as PokerSettings, group.currency)}</Text>
       ) : null}
-      {game === 'flips' ? <Body muted>Heads-up flips between players. No buy-ins or cash-outs.</Body> : null}
       <Button title="Start session" onPress={start} busy={busy} />
     </Screen>
   );

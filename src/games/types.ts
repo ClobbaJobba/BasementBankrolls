@@ -1,6 +1,6 @@
 import type { ComponentType } from 'react';
 
-import type { Session, SessionPlayer } from '../api/types';
+import type { GroupRole, Session, SessionPlayer } from '../api/types';
 
 /**
  * Game types are plug-ins. Each game (poker, flips, maybe blackjack one day) lives in its
@@ -18,12 +18,16 @@ export type ResultsByGame = Record<GameKind, number>;
 export interface SessionView {
   session: Session;
   players: SessionPlayer[];
-  /** Each game's own data (e.g. poker's buy-ins, flips' flips), keyed by game type. */
+  /** Each game's own data (e.g. poker's buy-ins, a flip's price and winner), keyed by game type. */
   gameData: Record<GameKind, unknown>;
   currency: string;
   /** The signed-in user's seat in this session, if they joined. */
   me: SessionPlayer | null;
   isOwner: boolean;
+  /** The signed-in user's id. */
+  myUserId?: string | null;
+  /** The signed-in user's role in the session's group, once known. */
+  groupRole?: GroupRole | null;
   /** Reload everything after a change. */
   refresh(): Promise<void>;
 }
@@ -45,4 +49,26 @@ export interface GameModule {
   Panel?: ComponentType<SessionView>;
   /** Each player's result so far for this game, or null where it isn't known yet. */
   preview?(view: Pick<SessionView, 'players' | 'gameData'>): Record<string, number | null>;
+  /**
+   * False for a game that's only ever logged after the fact, never played as a live
+   * session (flips). It isn't offered under Start a session and its page has no timer.
+   * Defaults to true.
+   */
+  liveSessions?: boolean;
+  /**
+   * For a game that's logged after the fact: the button on the group page (e.g. "Log a
+   * flip") and the form it opens. The form gets the group, and a session id when editing.
+   */
+  logEntry?: { buttonTitle: string; screenTitle: string; Form: ComponentType<LogFormProps> };
+  /**
+   * One short line for a player on a feed post or profile, from this game's
+   * private.profile_detail_<game> in the database, e.g. "In $20.00 · out $35.00".
+   */
+  detailLine?(detail: Record<string, number | null>, currency: string): string | null;
+}
+
+export interface LogFormProps {
+  groupId: string;
+  /** The session being edited, or null for a new entry. */
+  sessionId: string | null;
 }

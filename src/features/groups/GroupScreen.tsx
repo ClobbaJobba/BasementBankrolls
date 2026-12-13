@@ -13,6 +13,7 @@ import {
 import { listPresets } from '../../api/presets';
 import { toApiError } from '../../api/rpc';
 import { listGroupSessions } from '../../api/sessions';
+import { loggedGames } from '../../games/registry';
 import type { GroupMember } from '../../api/types';
 import { useAuth } from '../../lib/auth';
 import { sessionTitle } from '../../lib/sessionTitle';
@@ -118,6 +119,14 @@ export function GroupScreen() {
         </Card>
       ))}
       <Button title="Start a session" onPress={() => router.push(`/group/${group.id}/new-session`)} />
+      {loggedGames().map((g) => (
+        <Button
+          key={g.key}
+          title={g.logEntry?.buttonTitle ?? `Log ${g.label}`}
+          variant="secondary"
+          onPress={() => router.push(`/group/${group.id}/log/${g.key}`)}
+        />
+      ))}
       {canManage ? (
         <Card onPress={invite} label={`Share invite code ${group.invite_token}`}>
           <Row left="Invite code" sub="Tap to share. New people still need your approval." right={group.invite_token} />

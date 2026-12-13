@@ -1,8 +1,8 @@
--- Flips as their own kind of session, and cash-outs that the host approves.
+-- Cash-outs that the host approves. (Flips are logs now: flip_logs.test.sql.)
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(20);
+select plan(9);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'a@test.local'),
@@ -69,46 +69,6 @@ select public.set_cash_out(pg_temp.seat((select id from poker), '00000000-0000-0
 reset role;
 select is((select cash_out_approved from public.session_players where id = pg_temp.seat((select id from poker), '00000000-0000-0000-0000-00000000000c')),
   true, 'the host entering a cash-out approves it');
-
--- Flips: Carol, already cashed out of poker, starts a flips session. Bob joins.
-select pg_temp.act_as('00000000-0000-0000-0000-00000000000c');
-create temp table fl as select * from public.start_session('10000000-0000-0000-0000-000000000001', 'flips');
-grant select on fl to authenticated;
-select is((select game_kind from fl), 'flips', 'flips is its own kind of session');
-select pg_temp.act_as('00000000-0000-0000-0000-00000000000b');
-select public.join_session((select id from fl));
-
--- Poker actions don't work in a flips session.
-select throws_ok($$ select public.add_buy_in(pg_temp.seat((select id from fl), '00000000-0000-0000-0000-00000000000b'), 1000) $$,
-  'P0001', 'wrong_game', 'no buy-ins in a flips session');
-select throws_ok($$ select public.set_cash_out(pg_temp.seat((select id from fl), '00000000-0000-0000-0000-00000000000b'), 1000) $$,
-  'P0001', 'wrong_game', 'no cash-outs in a flips session');
-
--- Bob flips Carol for $5 and loses; he records it.
-select lives_ok($$ select public.record_flip((select id from fl),
-  pg_temp.seat((select id from fl), '00000000-0000-0000-0000-00000000000b'),
-  pg_temp.seat((select id from fl), '00000000-0000-0000-0000-00000000000c'), 500,
-  pg_temp.seat((select id from fl), '00000000-0000-0000-0000-00000000000c')) $$, 'a player records their flip');
-select throws_ok($$ select public.record_flip((select id from fl),
-  pg_temp.seat((select id from fl), '00000000-0000-0000-0000-00000000000b'),
-  pg_temp.seat((select id from fl), '00000000-0000-0000-0000-00000000000c'), 500,
-  pg_temp.seat((select id from fl), '00000000-0000-0000-0000-00000000000a')) $$, 'P0001', 'invalid_flip',
-  'the winner must be one of the two flip players');
-
--- Bob leaves the flips session; his flip stays.
-select lives_ok($$ select public.leave_session((select id from fl)) $$, 'a player can leave a flips session');
-select throws_ok($$ select public.leave_session((select id from fl)) $$, 'P0001', 'not_in_session', 'leaving twice says so');
-select pg_temp.act_as('00000000-0000-0000-0000-00000000000a');
-select throws_ok($$ select public.leave_session((select id from poker)) $$, 'P0001', 'wrong_game',
-  'poker players leave by cashing out, not by leaving');
-
--- Carol (host) ends the flips session any time; only flips results are saved.
-select pg_temp.act_as('00000000-0000-0000-0000-00000000000c');
-select lives_ok($$ select public.end_session((select id from fl)) $$, 'a flips session can end without cash-outs');
-reset role;
-select is((select array_agg(game_kind || ':' || result_cents order by result_cents) from public.session_results where session_id = (select id from fl)),
-  array['flips:-500', 'flips:500'], 'Bob -5 and Carol +5 in flips');
-select is((select count(*)::int from public.flips where session_id = (select id from fl)), 1, 'the flip stayed after Bob left');
 
 select * from finish();
 rollback;

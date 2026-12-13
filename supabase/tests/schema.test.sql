@@ -13,7 +13,7 @@ select has_table('public', 'sessions', 'sessions table exists');
 select has_table('public', 'session_players', 'session_players table exists');
 select has_table('public', 'session_results', 'session_results table exists');
 select has_table('public', 'buy_ins', 'buy_ins table exists');
-select has_table('public', 'flips', 'flips table exists');
+select has_table('public', 'flip_logs', 'flip_logs table exists');
 select has_table('public', 'blocks', 'blocks table exists');
 select has_table('public', 'reports', 'reports table exists');
 select has_table('public', 'friendships', 'friendships moved into v1 (2026-12-13)');
@@ -96,21 +96,19 @@ select throws_ok(
   'a buy-in of 0 is rejected'
 );
 
--- A flip needs two different players, and the winner must be one of them.
+-- A flip log's price must be positive and its winner a player in that session.
 select throws_ok(
-  $$ insert into public.flips (session_id, player_a_id, player_b_id, amount_cents, winner_id)
-     values ('20000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000001',
-             '30000000-0000-0000-0000-000000000001', 1000, '30000000-0000-0000-0000-000000000001') $$,
+  $$ insert into public.flip_logs (session_id, price_cents, winner_id)
+     values ('20000000-0000-0000-0000-000000000001', 0, '30000000-0000-0000-0000-000000000001') $$,
   '23514', null,
-  'a flip against yourself is rejected'
+  'a flip with no price is rejected'
 );
 
 select throws_ok(
-  $$ insert into public.flips (session_id, player_a_id, player_b_id, amount_cents, winner_id)
-     values ('20000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000001',
-             '30000000-0000-0000-0000-000000000002', 1000, '30000000-0000-0000-0000-000000000003') $$,
-  '23514', null,
-  'a flip winner must be one of the two players'
+  $$ insert into public.flip_logs (session_id, price_cents, winner_id)
+     values ('20000000-0000-0000-0000-000000000001', 1000, '30000000-0000-0000-0000-000000000003') $$,
+  '23503', null,
+  'a flip winner must be a player in that session'
 );
 
 -- Results: one row per player per game type.

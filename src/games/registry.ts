@@ -23,3 +23,13 @@ export function getGame(key: GameKind): GameModule {
 export function allGames(): GameModule[] {
   return [...games.values()];
 }
+
+/** Games that can be started as a live session. */
+export function liveGames(): GameModule[] {
+  return allGames().filter((g) => g.liveSessions !== false);
+}
+
+/** Games that are logged after the fact from the group page. */
+export function loggedGames(): GameModule[] {
+  return allGames().filter((g) => g.logEntry);
+}
