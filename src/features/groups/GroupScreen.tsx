@@ -7,6 +7,7 @@ import { listPresets } from '../../api/presets';
 import { toApiError } from '../../api/rpc';
 import { listGroupSessions, startSession } from '../../api/sessions';
 import { formatElapsed } from '../../lib/time';
+import { LeaderboardSection } from '../stats/LeaderboardSection';
 import { useAsync } from '../../lib/useAsync';
 import { Button } from '../../ui/Button';
 import { Card, Row, SectionTitle } from '../../ui/Card';
@@ -85,6 +86,7 @@ export function GroupScreen() {
       ))}
       <Button title="Start a session" onPress={chooseAndStart} />
       <Button title="Invite friends" variant="secondary" onPress={invite} />
+      <LeaderboardSection groupId={group.id} currency={group.currency} version={pastSessions.length} />
       <SectionTitle>{`Members (${members.length})`}</SectionTitle>
       <Card>
         {members.map((m) => (

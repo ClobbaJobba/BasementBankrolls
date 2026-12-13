@@ -430,6 +430,11 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"group_leaderboard":
+{ Args: { "p_from"?: string,"p_group": string,"p_to"?: string }; Returns: {
+              "display_name": string,"game_kind": string,"result_cents": number,"sessions_played": number,"user_id": string
+            }[]
+                           },
 "join_group":
 { Args: { "p_token": string }; Returns: {
               "created_at": string,
@@ -470,6 +475,11 @@ isOneToOne: false
 "my_live_session":
 { Args: Record<PropertyKey, never>; Returns: {
               "group_id": string,"group_name": string,"session_id": string,"started_at": string
+            }[]
+                           },
+"my_totals":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "currency": string,"game_kind": string,"group_id": string,"group_name": string,"result_cents": number
             }[]
                            },
 "record_flip":

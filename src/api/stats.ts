@@ -1,0 +1,35 @@
+import { supabase } from '../lib/supabase';
+import type { DateWindow } from '../lib/time';
+import { unwrap } from './rpc';
+
+/** One row per player per game type, straight from the database. */
+export interface LeaderboardDbRow {
+  user_id: string | null;
+  display_name: string;
+  sessions_played: number;
+  game_kind: string;
+  result_cents: number;
+}
+
+export async function getGroupLeaderboard(groupId: string, window: DateWindow): Promise<LeaderboardDbRow[]> {
+  return unwrap(
+    await supabase.rpc('group_leaderboard', {
+      p_group: groupId,
+      ...(window.from ? { p_from: window.from.toISOString() } : {}),
+      ...(window.to ? { p_to: window.to.toISOString() } : {}),
+    }),
+  );
+}
+
+export interface MyTotalsDbRow {
+  group_id: string;
+  group_name: string;
+  currency: string;
+  game_kind: string;
+  result_cents: number;
+}
+
+/** The signed-in user's results per group and game type. */
+export async function getMyTotals(): Promise<MyTotalsDbRow[]> {
+  return unwrap(await supabase.rpc('my_totals'));
+}
