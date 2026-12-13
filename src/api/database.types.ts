@@ -403,14 +403,14 @@ isOneToOne: false
                   ]
                 },"session_players": {
                   Row: {
-                    "cash_out_cents": number | null,"created_at": string,"display_name": string,"hidden_from_profile": boolean,"id": string,"is_live": boolean,"log": string | null,"session_id": string,"user_id": string | null
+                    "cash_out_approved": boolean,"cash_out_cents": number | null,"created_at": string,"display_name": string,"hidden_from_profile": boolean,"id": string,"is_live": boolean,"log": string | null,"session_id": string,"user_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "cash_out_cents"?: number | null,"created_at"?: string,"display_name": string,"hidden_from_profile"?: boolean,"id"?: string,"is_live"?: boolean,"log"?: string | null,"session_id": string,"user_id"?: string | null
+                    "cash_out_approved"?: boolean,"cash_out_cents"?: number | null,"created_at"?: string,"display_name": string,"hidden_from_profile"?: boolean,"id"?: string,"is_live"?: boolean,"log"?: string | null,"session_id": string,"user_id"?: string | null
                   }
                   Update: {
-                    "cash_out_cents"?: number | null,"created_at"?: string,"display_name"?: string,"hidden_from_profile"?: boolean,"id"?: string,"is_live"?: boolean,"log"?: string | null,"session_id"?: string,"user_id"?: string | null
+                    "cash_out_approved"?: boolean,"cash_out_cents"?: number | null,"created_at"?: string,"display_name"?: string,"hidden_from_profile"?: boolean,"id"?: string,"is_live"?: boolean,"log"?: string | null,"session_id"?: string,"user_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -545,6 +545,25 @@ isOneToOne: false
 "anonymize_user":
 { Args: { "p_user": string }; Returns: undefined
                            },
+"approve_cash_out":
+{ Args: { "p_player": string }; Returns: {
+              "cash_out_approved": boolean,
+"cash_out_cents": number | null,
+"created_at": string,
+"display_name": string,
+"hidden_from_profile": boolean,
+"id": string,
+"is_live": boolean,
+"log": string | null,
+"session_id": string,
+"user_id": string | null
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "session_players"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
 "approve_join_request":
 { Args: { "p_group": string,"p_user": string }; Returns: undefined
                            },
@@ -648,7 +667,8 @@ isOneToOne: false
                            },
 "join_session":
 { Args: { "p_session": string }; Returns: {
-              "cash_out_cents": number | null,
+              "cash_out_approved": boolean,
+"cash_out_cents": number | null,
 "created_at": string,
 "display_name": string,
 "hidden_from_profile": boolean,
@@ -666,6 +686,9 @@ isOneToOne: false
       } },
 "leave_group":
 { Args: { "p_group": string }; Returns: undefined
+                           },
+"leave_session":
+{ Args: { "p_session": string }; Returns: undefined
                            },
 "my_live_session":
 { Args: Record<PropertyKey, never>; Returns: {
@@ -764,7 +787,8 @@ isOneToOne: false
                            },
 "set_cash_out":
 { Args: { "p_amount_cents": number,"p_player": string }; Returns: {
-              "cash_out_cents": number | null,
+              "cash_out_approved": boolean,
+"cash_out_cents": number | null,
 "created_at": string,
 "display_name": string,
 "hidden_from_profile": boolean,

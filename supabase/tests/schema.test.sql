@@ -27,8 +27,8 @@ select is(
 -- The two v1 game types are registered.
 select results_eq(
   $$ select key, label, is_side_game from public.game_kinds order by key $$,
-  $$ values ('flips'::text, 'Flips'::text, true), ('poker_cash', 'Poker', false) $$,
-  'game_kinds is seeded with poker_cash and flips'
+  $$ values ('flips'::text, 'Flips'::text, false), ('poker_cash', 'Poker', false) $$,
+  'game_kinds has poker_cash and flips, each its own kind of session'
 );
 
 -- Test users (auth.users is managed by Supabase Auth; we insert directly for tests).

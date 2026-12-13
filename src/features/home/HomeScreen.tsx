@@ -41,7 +41,7 @@ export function HomeScreen() {
       ) : null}
       {(groups.data ?? []).map((g) => (
         <Card key={g.id} onPress={() => router.push(`/group/${g.id}`)} label={g.name}>
-          <Row left={g.name} sub={g.currency} />
+          <Row left={g.name} />
         </Card>
       ))}
       <Button title="New group" variant="secondary" onPress={() => router.push('/group/new')} />

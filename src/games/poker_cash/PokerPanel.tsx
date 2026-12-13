@@ -8,7 +8,7 @@ import { Card, SectionTitle } from '../../ui/Card';
 import { promptMoney } from '../../ui/promptMoney';
 import { colors, space } from '../../ui/theme';
 import type { SessionView } from '../types';
-import { addBuyIn, removeBuyIn, setCashOut } from './api';
+import { addBuyIn, approveCashOut, removeBuyIn, setCashOut } from './api';
 import { describePokerSettings, type PokerSettings } from './settings';
 import { summarizePoker } from './summary';
 
@@ -47,8 +47,11 @@ export function PokerPanel(view: SessionView) {
             <Text style={styles.detail}>
               {`In for ${money(line.buyInTotal)}`}
               {line.buyIns.length > 1 ? ` (${line.buyIns.length} buy-ins)` : ''}
-              {line.cashOut !== null ? ` · chip stack ${money(line.cashOut)}` : live ? ' · playing' : ' · no chip stack yet'}
+              {line.cashOut !== null ? ` · cashed out ${money(line.cashOut)}` : live ? ' · playing' : ' · not cashed out'}
             </Text>
+            {line.cashOut !== null && !line.approved ? (
+              <Text style={styles.pending}>{isOwner ? 'Check and approve this cash-out.' : 'Waiting for the host to approve.'}</Text>
+            ) : null}
             {canEdit ? (
               <View style={styles.actions}>
                 <View style={styles.action}>
@@ -63,18 +66,26 @@ export function PokerPanel(view: SessionView) {
                 </View>
                 <View style={styles.action}>
                   <Button
-                    title="Chip stack"
+                    title={line.cashOut === null ? 'Cash out' : 'Change cash-out'}
                     variant="secondary"
                     onPress={async () => {
+                      const self = line.player.id === me?.id && !isOwner;
                       const cents = await promptMoney(
-                        `Final chip stack for ${line.player.display_name}`,
-                        'How much are their chips worth?',
+                        `Cash out ${line.player.display_name}`,
+                        self
+                          ? "What were your chips worth when you left? The host approves it, and you're free to join another session now."
+                          : 'What were their chips worth when they left? (0 if they busted)',
                         line.cashOut ?? undefined,
                       );
                       if (cents !== null) await act(() => setCashOut(line.player.id, cents));
                     }}
                   />
                 </View>
+                {isOwner && line.cashOut !== null && !line.approved ? (
+                  <View style={styles.action}>
+                    <Button title="Approve" onPress={() => void act(() => approveCashOut(line.player.id))} />
+                  </View>
+                ) : null}
                 {line.buyIns.length > 0 ? (
                   <View style={styles.action}>
                     <Button
@@ -98,7 +109,7 @@ export function PokerPanel(view: SessionView) {
       {summary.difference !== null && summary.difference !== 0 ? (
         <Card>
           <Text style={styles.warning} accessibilityRole="alert">
-            {`Chip stacks are ${money(Math.abs(summary.difference))} ${summary.difference > 0 ? 'over' : 'under'} the buy-ins. Someone's numbers may be off.`}
+            {`Cash-outs are ${money(Math.abs(summary.difference))} ${summary.difference > 0 ? 'over' : 'under'} the buy-ins. Someone's numbers may be off.`}
           </Text>
         </Card>
       ) : null}
@@ -114,6 +125,8 @@ function messageFor(code: string): string {
       return 'This session has ended. Only its owner can fix numbers now.';
     case 'invalid_amount':
       return 'That amount is not allowed.';
+    case 'no_cash_out':
+      return 'There is no cash-out to approve yet.';
     default:
       return 'Check your connection and try again.';
   }
@@ -130,4 +143,5 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' },
   action: { flexGrow: 1 },
   warning: { color: colors.accent, fontSize: 15, fontWeight: '600' },
+  pending: { color: colors.accent, fontSize: 14 },
 });

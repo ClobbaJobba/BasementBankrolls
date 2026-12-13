@@ -15,7 +15,7 @@ import {
 import { listFriends } from '../../api/people';
 import { listPresets } from '../../api/presets';
 import { toApiError } from '../../api/rpc';
-import { listGroupSessions, startSession } from '../../api/sessions';
+import { listGroupSessions } from '../../api/sessions';
 import type { GroupMember } from '../../api/types';
 import { useAuth } from '../../lib/auth';
 import { sessionTitle } from '../../lib/sessionTitle';
@@ -61,36 +61,6 @@ export function GroupScreen() {
   const canManage = myRole === 'owner' || myRole === 'admin';
   const liveSessions = sessions.filter((s) => s.status === 'live');
   const pastSessions = sessions.filter((s) => s.status === 'ended');
-
-  /** With presets saved, asks which one to play (or a custom game); otherwise starts straight away. */
-  function chooseAndStart() {
-    if (presets.length === 0) return void start();
-    const options = [...presets.map((p) => p.name), 'Custom game', 'Cancel'];
-    ActionSheetIOS.showActionSheetWithOptions(
-      { title: 'What are you playing?', options, cancelButtonIndex: options.length - 1 },
-      (index) => {
-        if (index < presets.length) void start(presets[index].id);
-        else if (index === presets.length) void start();
-      },
-    );
-  }
-
-  async function start(presetId?: string) {
-    try {
-      const session = await startSession(group.id, { presetId });
-      router.push(`/session/${session.id}`);
-    } catch (e) {
-      const code = toApiError(e).code;
-      Alert.alert(
-        "Couldn't start a session",
-        code === 'already_in_live_session'
-          ? "You're already playing in a session. Submit your chip stack there first."
-          : code === 'not_allowed'
-            ? 'In this group, only the owner and admins can start sessions.'
-            : 'Check your connection and try again.',
-      );
-    }
-  }
 
   /** Block, unblock or report another member (App Store rules require both). */
   function memberActions(m: GroupMember) {
@@ -180,7 +150,7 @@ export function GroupScreen() {
           <Row left="Live session" sub="Tap to open or join" right={formatElapsed(new Date(s.started_at), new Date())} />
         </Card>
       ))}
-      <Button title="Start a session" onPress={chooseAndStart} />
+      <Button title="Start a session" onPress={() => router.push(`/group/${group.id}/new-session`)} />
       {canManage ? <Button title="Add people" variant="secondary" onPress={() => void addPeople()} /> : null}
       {canManage ? <Button title="Share invite link" variant="secondary" onPress={invite} /> : null}
       {canManage && requests.length > 0 ? <SectionTitle>{`Join requests (${requests.length})`}</SectionTitle> : null}

@@ -4,7 +4,7 @@ import { addKnownErrors, unwrap } from './rpc';
 import type { Json } from './database.types';
 import type { Session, SessionPlayer, SessionResult } from './types';
 
-addKnownErrors(['already_in_live_session', 'session_ended', 'unknown_game', 'players_not_cashed_out', 'ledger_mismatch', 'invalid_new_owner', 'text_too_long']);
+addKnownErrors(['already_in_live_session', 'session_ended', 'unknown_game', 'players_not_cashed_out', 'cash_outs_not_approved', 'ledger_mismatch', 'invalid_new_owner', 'text_too_long']);
 
 /** Starts a session. With a preset, the game type and settings come from the preset. */
 export async function startSession(
@@ -23,7 +23,7 @@ export async function startSession(
 
 /**
  * Ends a session (owner only) and saves everyone's results. Can fail with
- * players_not_cashed_out (detail: their names) or ledger_mismatch (detail: chip stacks
+ * players_not_cashed_out or cash_outs_not_approved (detail: their names) or ledger_mismatch (detail: cash-outs
  * minus buy-ins, in cents); pass confirmMismatch to end anyway.
  */
 export async function endSession(sessionId: string, confirmMismatch = false): Promise<Session> {

@@ -6,9 +6,11 @@ export interface PokerPlayerLine {
   player: SessionPlayer;
   buyIns: BuyIn[];
   buyInTotal: number;
-  /** Final chip stack, or null if not submitted yet. */
+  /** The cash-out (what their chips were worth when they left), or null if not submitted yet. */
   cashOut: number | null;
-  /** Result once the chip stack is in, else null. */
+  /** True once the session's host has approved the cash-out. */
+  approved: boolean;
+  /** Result once the cash-out is in, else null. */
   result: number | null;
 }
 
@@ -16,9 +18,9 @@ export interface PokerSummary {
   lines: PokerPlayerLine[];
   /** Total of every buy-in: the money on the table. */
   pot: number;
-  /** Everyone has submitted a chip stack. */
+  /** Everyone has submitted a cash-out. */
   allCashedOut: boolean;
-  /** Chip stacks minus buy-ins, once everyone has cashed out (else null). 0 means it adds up. */
+  /** Cash-outs minus buy-ins, once everyone has cashed out (else null). 0 means it adds up. */
   difference: number | null;
 }
 
@@ -32,6 +34,7 @@ export function summarizePoker(players: SessionPlayer[], buyIns: BuyIn[]): Poker
       buyIns: mine,
       buyInTotal: amounts.reduce((s, a) => s + a, 0),
       cashOut,
+      approved: cashOut !== null && player.cash_out_approved,
       result: cashOut === null ? null : pokerResult(amounts, cashOut),
     };
   });
