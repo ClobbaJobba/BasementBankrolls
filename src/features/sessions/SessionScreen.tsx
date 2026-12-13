@@ -1,10 +1,12 @@
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { ActionSheetIOS, Alert, StyleSheet, Text, View } from 'react-native';
 
 import { getMyGroupRole } from '../../api/groups';
 import { setHiddenFromProfile } from '../../api/people';
+import { removePhotoFiles } from '../../api/photos';
 import {
+  deleteSession,
   endSession,
   gamesForSession,
   joinSession,
@@ -44,6 +46,8 @@ export function SessionScreen() {
   const isOwner = session.owner_id === profile?.id;
   const isLive = session.status === 'live';
   const canHandOver = isLive && (isOwner || myRole.data === 'owner' || myRole.data === 'admin');
+  // The person who made the session (even after handing it over) or the group owner.
+  const canDelete = session.created_by === profile?.id || myRole.data === 'owner';
   const candidates = players.filter((p) => p.is_live && p.user_id && p.user_id !== session.owner_id);
   const ownerName = players.find((p) => p.user_id === session.owner_id)?.display_name;
   const view: SessionView = { session, players, gameData, currency, me, isOwner, refresh: live.refresh };
@@ -112,6 +116,28 @@ export function SessionScreen() {
     );
   }
 
+  function confirmDelete() {
+    Alert.alert(
+      'Delete this session?',
+      "Everyone's buy-ins, cash-outs, logs and photos for it are removed, and it comes off the stats and the feed. This can't be undone.",
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete session',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await removePhotoFiles(await deleteSession(session.id));
+              router.back();
+            } catch {
+              Alert.alert("Couldn't delete the session", 'Only the person who made it, or the group owner, can delete it.');
+            }
+          },
+        },
+      ],
+    );
+  }
+
   function rename() {
     Alert.prompt(
       'Name this session',
@@ -173,6 +199,7 @@ export function SessionScreen() {
       ) : null}
       {canHandOver ? <Button title="Hand over session" variant="secondary" onPress={handOver} /> : null}
       {isLive && isOwner ? <Button title="End session" variant="danger" onPress={confirmEnd} busy={ending} /> : null}
+      {canDelete ? <Button title="Delete session" variant="danger" onPress={confirmDelete} /> : null}
     </Screen>
   );
 }

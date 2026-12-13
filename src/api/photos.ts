@@ -57,3 +57,13 @@ export async function removePhoto(photo: { id: string; path: string }): Promise<
   if (error) throw toApiError(error);
   unwrap(await supabase.rpc('remove_session_photo', { p_photo: photo.id }));
 }
+
+/** Best-effort removal of photo files (e.g. after deleting a session). Failures are ignored. */
+export async function removePhotoFiles(paths: string[]): Promise<void> {
+  if (paths.length === 0) return;
+  try {
+    await supabase.storage.from(BUCKET).remove(paths);
+  } catch {
+    // The files are unreadable once their session is gone, so a leftover file is harmless.
+  }
+}

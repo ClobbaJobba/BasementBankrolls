@@ -15,9 +15,9 @@ export default function TabsLayout() {
       }}
     >
       <Tabs.Screen name="feed" options={{ title: 'Feed' }} />
-      <Tabs.Screen name="index" options={{ title: 'Groups' }} />
-      <Tabs.Screen name="people" options={{ title: 'People' }} />
       <Tabs.Screen name="stats" options={{ title: 'Stats' }} />
+      <Tabs.Screen name="index" options={{ title: 'Groups' }} />
+      <Tabs.Screen name="account" options={{ title: 'Account' }} />
     </Tabs>
   );
 }

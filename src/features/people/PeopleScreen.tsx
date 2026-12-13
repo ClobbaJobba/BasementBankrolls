@@ -17,11 +17,15 @@ import { Card, Row, SectionTitle } from '../../ui/Card';
 import { Screen } from '../../ui/Screen';
 import { TextField } from '../../ui/TextField';
 import { Body } from '../../ui/Title';
+import { FeedList } from '../feed/FeedList';
 import { colors, space } from '../../ui/theme';
 
 const openProfile = (id: string) => router.push(`/user/${id}`);
 
-/** The People tab: your profile, finding people, requests waiting for you, and your friends. */
+/**
+ * The Account tab: your profile (and Settings), finding people, requests waiting for you,
+ * your friends, and your own posts from the sessions you've played.
+ */
 export function PeopleScreen() {
   const { profile } = useAuth();
   const [query, setQuery] = useState('');
@@ -103,6 +107,13 @@ export function PeopleScreen() {
           <Row left={p.displayName} sub={`@${p.username}`} />
         </Card>
       ))}
+
+      {profile ? (
+        <>
+          <SectionTitle>Your posts</SectionTitle>
+          <FeedList view="people" userId={profile.id} emptyText="Your posts appear here after each session you play." />
+        </>
+      ) : null}
     </Screen>
   );
 }

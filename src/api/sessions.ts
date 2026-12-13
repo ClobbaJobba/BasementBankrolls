@@ -31,6 +31,14 @@ export async function endSession(sessionId: string): Promise<Session> {
 }
 
 /**
+ * Deletes a session and everything in it. Only the person who made it, or the group owner.
+ * Returns the paths of its photo files so they can be removed too.
+ */
+export async function deleteSession(sessionId: string): Promise<string[]> {
+  return unwrap(await supabase.rpc('delete_session', { p_session: sessionId })) ?? [];
+}
+
+/**
  * Hands a live session to another player who's still playing (e.g. the owner cashed out
  * early). The session owner or a group owner/admin can do this.
  */

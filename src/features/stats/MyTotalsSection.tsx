@@ -1,7 +1,7 @@
 import { getMyTotals } from '../../api/stats';
 import { formatMoney } from '../../lib/money';
 import { pickResult } from '../../lib/results';
-import { Card, Row, SectionTitle } from '../../ui/Card';
+import { Card, Row } from '../../ui/Card';
 import type { AsyncState } from '../../lib/useAsync';
 import type { MyTotalsDbRow } from '../../api/stats';
 import { totalsByCurrency } from './leaderboard';
@@ -9,13 +9,12 @@ import { viewLabel } from './viewLabel';
 
 export const loadMyTotals = getMyTotals;
 
-/** Your overall up/down on Home: one line per currency, with each game underneath. */
+/** Your overall up/down: one line per currency, with each game underneath. */
 export function MyTotalsSection({ state }: { state: AsyncState<MyTotalsDbRow[]> }) {
   const totals = totalsByCurrency(state.data ?? []);
   if (totals.length === 0) return null;
   return (
     <>
-      <SectionTitle>Your up/down</SectionTitle>
       <Card>
         {totals.map((t) => (
           <Row
