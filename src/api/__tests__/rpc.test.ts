@@ -1,4 +1,4 @@
-import { ApiError, toApiError } from '../rpc';
+import { addKnownErrors, ApiError, toApiError } from '../rpc';
 
 describe('toApiError', () => {
   test('keeps a known error code raised by the database', () => {
@@ -16,4 +16,10 @@ describe('toApiError', () => {
   test('a permission error becomes "not_allowed"', () => {
     expect(toApiError({ message: 'permission denied for function x', code: '42501' }).code).toBe('not_allowed');
   });
+});
+
+test('known errors keep the database detail', () => {
+  addKnownErrors(['players_not_cashed_out']);
+  const e = toApiError({ message: 'players_not_cashed_out', details: 'Alice, Bob' });
+  expect(e).toMatchObject({ code: 'players_not_cashed_out', detail: 'Alice, Bob' });
 });

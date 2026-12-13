@@ -2,9 +2,9 @@ import { allGames, getGame } from '../games/registry';
 import { supabase } from '../lib/supabase';
 import { addKnownErrors, unwrap } from './rpc';
 import type { Json } from './database.types';
-import type { Session, SessionPlayer } from './types';
+import type { Session, SessionPlayer, SessionResult } from './types';
 
-addKnownErrors(['already_in_live_session', 'session_ended', 'unknown_game']);
+addKnownErrors(['already_in_live_session', 'session_ended', 'unknown_game', 'players_not_cashed_out', 'ledger_mismatch']);
 
 /** Starts a session. With a preset, the game type and settings come from the preset. */
 export async function startSession(
@@ -19,6 +19,15 @@ export async function startSession(
       ...(opts.presetId ? { p_preset: opts.presetId } : {}),
     }),
   );
+}
+
+/**
+ * Ends a session (owner only) and saves everyone's results. Can fail with
+ * players_not_cashed_out (detail: their names) or ledger_mismatch (detail: chip stacks
+ * minus buy-ins, in cents); pass confirmMismatch to end anyway.
+ */
+export async function endSession(sessionId: string, confirmMismatch = false): Promise<Session> {
+  return unwrap(await supabase.rpc('end_session', { p_session: sessionId, p_confirm_mismatch: confirmMismatch }));
 }
 
 export async function joinSession(sessionId: string): Promise<SessionPlayer> {
@@ -51,6 +60,8 @@ export interface SessionData {
   players: SessionPlayer[];
   currency: string;
   gameData: Record<string, unknown>;
+  /** Saved results, once the session has ended (empty while live). */
+  results: SessionResult[];
 }
 
 /** The game types a session uses: its main game plus every side game. */
@@ -66,6 +77,11 @@ export async function loadSession(sessionId: string): Promise<SessionData> {
   ]);
   const { groups, ...plain } = session as Session & { groups: { currency: string } | null };
   const games = gamesForSession(plain);
-  const loaded = await Promise.all(games.map(async (g) => [g.key, g.load ? await g.load(sessionId) : null] as const));
-  return { session: plain, players, currency: groups?.currency ?? 'USD', gameData: Object.fromEntries(loaded) };
+  const [loaded, results] = await Promise.all([
+    Promise.all(games.map(async (g) => [g.key, g.load ? await g.load(sessionId) : null] as const)),
+    plain.status === 'ended'
+      ? unwrap(await supabase.from('session_results').select('*').eq('session_id', sessionId))
+      : Promise.resolve([] as SessionResult[]),
+  ]);
+  return { session: plain, players, currency: groups?.currency ?? 'USD', gameData: Object.fromEntries(loaded), results };
 }

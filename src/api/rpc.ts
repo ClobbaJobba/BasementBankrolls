@@ -20,6 +20,8 @@ export class ApiError extends Error {
   constructor(
     public readonly code: ApiErrorCode,
     message?: string,
+    /** Extra information some errors carry, e.g. which players still need a chip stack. */
+    public readonly detail?: string,
   ) {
     super(message ?? code);
     this.name = 'ApiError';
@@ -33,10 +35,10 @@ export function addKnownErrors(codes: readonly string[]): void {
 
 export function toApiError(error: unknown): ApiError {
   if (error instanceof ApiError) return error;
-  const e = (error ?? {}) as { message?: string; code?: string };
+  const e = (error ?? {}) as { message?: string; code?: string; details?: string | null };
   const message = typeof e.message === 'string' ? e.message : '';
   const first = message.split(/[:\s]/)[0];
-  if (knownErrors.has(first)) return new ApiError(first, message);
+  if (knownErrors.has(first)) return new ApiError(first, message, e.details ?? undefined);
   if (e.code === '42501') return new ApiError('not_allowed', message);
   return new ApiError('unexpected', message || String(error));
 }

@@ -49,7 +49,7 @@ iPhone app (src/)  ──supabase-js──>  Supabase: Auth + Postgres (+RLS, RP
 - **`src/lib/results.ts`**: `pickResult(byGame, view)` picks Poker, Flips or Combined; `ledgerDifference` checks whether chip stacks add up to buy-ins.
 - **`src/lib/money.ts`**: `parseMoney("$1,000.50")` gives 100050 cents (built from the digits as text, so floating point can't round it wrong); `formatMoney(3000, 'USD', {sign: true})` gives "+$30.00".
 - **`src/lib/time.ts`**: `formatElapsed` for the live timer; `dateWindow` for "this month/year" in the user's own time zone.
-- **`supabase/migrations/`**: `..._schema.sql` (tables), `..._rls.sql` (who can see what), `..._profile_rpc.sql` (`claim_username`), `..._group_rpcs.sql` (create/join/manage groups), `..._session_rpcs.sql` (start, join, buy-ins, chip stacks, flips), `..._presets.sql` (game presets and settings checks).
+- **`supabase/migrations/`**: `..._schema.sql` (tables), `..._rls.sql` (who can see what), `..._profile_rpc.sql` (`claim_username`), `..._group_rpcs.sql` (create/join/manage groups), `..._session_rpcs.sql` (start, join, buy-ins, chip stacks, flips), `..._presets.sql` (game presets and settings checks), `..._end_session.sql` (ending a session and saving results).
 
 ## The database, table by table
 Money is always **integer cents** (`bigint`), never decimals, so $0.10 + $0.20 is exactly 30.
@@ -90,6 +90,8 @@ Every feature follows the same path, so once you've traced one you can read them
 - `src/games/poker_cash/PokerPanel.tsx`: buy-ins, rebuys and chip stacks; `summary.ts` adds them up and checks the ledger.
 - `src/games/flips/FlipsPanel.tsx`: recording flips between two players.
 - `src/features/presets/`: the presets list and form (`presetForm.ts` turns the text boxes into cents).
+
+**Ending a session** (`end_session` in `..._end_session.sql`): only the person who started it can end it. Each game type gets a say through functions found by name: `private.ready_to_end_<game>` can refuse (poker refuses while anyone lacks a chip stack, and asks for confirmation when chip stacks don't add up to the buy-ins), and `private.compute_results_<game>` works out each player's result. `private.recompute_results` wipes and rewrites that session's rows in `session_results`, so it's safe to run again; that's what happens when the owner fixes a number after the session ended. The app's side is the *End session* button in `SessionScreen.tsx` and the results card built by `sessionResults.ts`. Step-by-step instructions for a new game type are in `docs/adding-a-game-type.md`.
 
 ## How to run things (on your laptop, inside `Documents\BasementBankrolls`)
 | Command | What it does |

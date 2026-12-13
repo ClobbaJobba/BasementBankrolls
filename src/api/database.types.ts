@@ -411,6 +411,25 @@ isOneToOne: false
 "delete_preset":
 { Args: { "p_preset": string }; Returns: undefined
                            },
+"end_session":
+{ Args: { "p_confirm_mismatch"?: boolean,"p_session": string }; Returns: {
+              "created_at": string,
+"ended_at": string | null,
+"game_kind": string,
+"group_id": string,
+"id": string,
+"owner_id": string | null,
+"preset_id": string | null,
+"settings": NonNullable<Json>,
+"started_at": string,
+"status": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "sessions"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
 "join_group":
 { Args: { "p_token": string }; Returns: {
               "created_at": string,
