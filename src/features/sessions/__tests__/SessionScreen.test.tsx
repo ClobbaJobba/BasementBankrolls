@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { ActionSheetIOS, Alert } from 'react-native';
 
 import { SessionScreen } from '../SessionScreen';
@@ -147,13 +147,42 @@ describe('handing over a session', () => {
   });
 });
 
-test('players write their own log', async () => {
-  mockData = sessionData('live');
-  await render(<SessionScreen />);
-  expect(screen.queryByLabelText('Group log')).toBeNull();
-  await fireEvent.changeText(screen.getByLabelText('Your log'), 'Ran hot');
-  await fireEvent.press(screen.getByRole('button', { name: 'Save log' }));
-  await waitFor(() => expect(setMyLog).toHaveBeenCalledWith('s1', 'Ran hot'));
+describe('your log', () => {
+  test('saves itself a moment after you stop typing, with no save button', async () => {
+    jest.useFakeTimers();
+    try {
+      (setMyLog as jest.Mock).mockClear();
+      mockData = sessionData('live'); // Alice (you) has cashed out
+      await render(<SessionScreen />);
+      expect(screen.queryByLabelText('Group log')).toBeNull();
+      await fireEvent.changeText(screen.getByLabelText('Your log'), 'Ran hot');
+      expect(screen.queryByRole('button', { name: 'Save log' })).toBeNull();
+      expect(setMyLog).not.toHaveBeenCalled();
+      await act(() => jest.advanceTimersByTime(1000));
+      expect(setMyLog).toHaveBeenCalledWith('s1', 'Ran hot');
+      expect(await screen.findByText('Saved')).toBeTruthy();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test('saves when you tap away from the box', async () => {
+    (setMyLog as jest.Mock).mockClear();
+    mockData = sessionData('live');
+    await render(<SessionScreen />);
+    await fireEvent.changeText(screen.getByLabelText('Your log'), 'Ran cold');
+    await fireEvent(screen.getByLabelText('Your log'), 'blur');
+    await waitFor(() => expect(setMyLog).toHaveBeenCalledWith('s1', 'Ran cold'));
+  });
+
+  test('is hidden until you cash out', async () => {
+    const d = sessionData('live');
+    d.players[0] = player('p1', 'Alice', null); // still playing
+    mockData = d;
+    await render(<SessionScreen />);
+    expect(screen.queryByLabelText('Your log')).toBeNull();
+    expect(screen.getByText('After you cash out, you can add your note and photos.')).toBeTruthy();
+  });
 });
 
 describe('deleting a session', () => {
@@ -175,6 +204,15 @@ describe('deleting a session', () => {
     (d.session as Record<string, unknown>).created_by = 'someone-else';
     mockData = d;
     mockRole = 'member';
+    await render(<SessionScreen />);
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Delete session' })).toBeNull());
+  });
+
+  test('nobody can delete a session while it is live', async () => {
+    const d = sessionData('live');
+    (d.session as Record<string, unknown>).created_by = 'u1';
+    mockData = d;
+    mockRole = 'owner';
     await render(<SessionScreen />);
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Delete session' })).toBeNull());
   });

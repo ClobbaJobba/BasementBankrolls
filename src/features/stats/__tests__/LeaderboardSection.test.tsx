@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
+import { colors } from '../../../ui/theme';
 import { LeaderboardSection } from '../LeaderboardSection';
 import { getGroupLeaderboard } from '../../../api/stats';
 
@@ -33,4 +34,12 @@ test('all time asks without a start date', async () => {
   expect(await screen.findByText('No finished sessions in this period yet.')).toBeTruthy();
   await fireEvent.press(screen.getByRole('radio', { name: 'All time' }));
   await waitFor(() => expect(load).toHaveBeenLastCalledWith('g1', { from: null, to: null }));
+});
+
+test('wins are green with a plus, losses are red', async () => {
+  load.mockResolvedValue(rows);
+  await render(<LeaderboardSection groupId="g1" currency="USD" />);
+  await fireEvent.press(await screen.findByRole('radio', { name: 'Flips' }));
+  expect(screen.getByText('+$3.00')).toHaveStyle({ color: colors.win });
+  expect(screen.getByText('-$3.00')).toHaveStyle({ color: colors.loss });
 });

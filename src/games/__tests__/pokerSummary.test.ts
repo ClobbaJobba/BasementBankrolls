@@ -1,5 +1,6 @@
 import type { BuyIn, SessionPlayer } from '../../api/types';
-import { summarizePoker } from '../poker_cash/summary';
+import { potMessage } from '../poker_cash/PokerPanel';
+import { summarizePoker, unaccountedFor } from '../poker_cash/summary';
 
 const player = (id: string, cash: number | null): SessionPlayer =>
   ({ id, session_id: 's', user_id: id, display_name: id, is_live: cash === null, cash_out_cents: cash, hidden_from_profile: false, created_at: '' }) as SessionPlayer;
@@ -20,4 +21,22 @@ test('once everyone has a chip stack, shows results and whether it adds up', () 
   expect(s.lines.map((l) => l.result)).toEqual([1000, -1100]);
   expect(s.allCashedOut).toBe(true);
   expect(s.difference).toBe(-100);
+});
+
+describe('what is still unaccounted for in the pot', () => {
+  const s = summarizePoker(
+    [player('a', 3000), player('b', null), player('c', null)],
+    [buyIn('a', 2000), buyIn('b', 2000), buyIn('c', 2000)],
+  );
+  test('is the pot minus everyone else\'s cash-outs', () => {
+    expect(unaccountedFor(s, 'b')).toBe(3000);
+  });
+  test('leaves out your own cash-out when you change it', () => {
+    expect(unaccountedFor(s, 'a')).toBe(6000);
+  });
+  test('reads as money left, or as an overshoot', () => {
+    const money = (c: number) => `$${c / 100}`;
+    expect(potMessage(3000, money)).toBe('$30 still unaccounted for in the pot.');
+    expect(potMessage(-500, money)).toBe('The other cash-outs are already $5 more than the pot.');
+  });
 });

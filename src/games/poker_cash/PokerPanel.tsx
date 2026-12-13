@@ -1,4 +1,4 @@
-import { Alert, StyleSheet, Text, View } from "react-native";
+import { ActionSheetIOS, Alert, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { toApiError } from "../../api/rpc";
 import type { BuyIn } from "../../api/types";
@@ -6,7 +6,7 @@ import { formatMoney } from "../../lib/money";
 import { Button } from "../../ui/Button";
 import { Card, SectionTitle } from "../../ui/Card";
 import { promptMoney } from "../../ui/promptMoney";
-import { colors, space } from "../../ui/theme";
+import { colors, radius, space } from "../../ui/theme";
 import type { SessionView } from "../types";
 import {
   addBuyIn,
@@ -16,7 +16,21 @@ import {
   setCashOut,
 } from "./api";
 import { describePokerSettings, type PokerSettings } from "./settings";
-import { summarizePoker } from "./summary";
+import { summarizePoker, unaccountedFor } from "./summary";
+
+interface MenuItem {
+  label: string;
+  run(): void;
+  destructive?: boolean;
+}
+
+/** The cash-out prompt's message: what's left in the pot for this player to claim. */
+export function potMessage(unaccounted: number, money: (cents: number) => string): string {
+  if (unaccounted < 0) {
+    return `The other cash-outs are already ${money(-unaccounted)} more than the pot.`;
+  }
+  return `${money(unaccounted)} still unaccounted for in the pot.`;
+}
 
 export function PokerPanel(view: SessionView) {
   const { players, gameData, currency, me, isOwner, session, refresh } = view;
@@ -42,133 +56,117 @@ export function PokerPanel(view: SessionView) {
         {describePokerSettings(settings, currency)}
       </Text>
       {summary.lines.map((line) => {
-        const canEdit =
-          (isOwner || line.player.id === me?.id) && (live || isOwner);
-        const name =
-          line.player.id === me?.id
-            ? `${line.player.display_name} (you)`
-            : line.player.display_name;
+        const isMe = line.player.id === me?.id;
+        const canEdit = (isOwner || isMe) && (live || isOwner);
+        const name = isMe ? `${line.player.display_name} (you)` : line.player.display_name;
         const pendingBuyIns = line.buyIns.filter((b) => !b.approved);
+        const pendingCents = pendingBuyIns.reduce((sum, b) => sum + b.amount_cents, 0);
+        const cashOutPending = line.cashOut !== null && !line.approved;
         // Once the host approves a number, only the host can change it.
         const lastBuyIn = line.buyIns[line.buyIns.length - 1];
         const canUndoBuyIn = !!lastBuyIn && (isOwner || !lastBuyIn.approved);
         const canCashOut = isOwner || !line.approved;
+        const cashOutTitle = line.cashOut === null ? "Cash out" : "Change cash-out";
+
+        const buyInAction = async () => {
+          const cents = await promptMoney(`Buy-in for ${line.player.display_name}`, undefined, settings.defaultBuyInCents);
+          if (cents !== null) await act(() => addBuyIn(line.player.id, cents));
+        };
+        const cashOutAction = async () => {
+          const cents = await promptMoney(
+            `Cash out ${line.player.display_name}`,
+            potMessage(unaccountedFor(summary, line.player.id), money),
+            line.cashOut ?? undefined,
+          );
+          if (cents !== null) await act(() => setCashOut(line.player.id, cents));
+        };
+        const undoAction = () =>
+          Alert.alert("Remove last buy-in?", money(lastBuyIn.amount_cents), [
+            { text: "Cancel", style: "cancel" },
+            { text: "Remove", style: "destructive", onPress: () => void act(() => removeBuyIn(lastBuyIn.id)) },
+          ]);
+
+        // The host runs everyone else from a "..." menu, so the screen stays calm.
+        const menu: MenuItem[] = [];
+        if (isOwner && canEdit && !isMe) {
+          if (pendingBuyIns.length > 0)
+            menu.push({ label: `Approve buy-ins (${money(pendingCents)})`, run: () => void act(() => approveBuyIns(line.player.id)) });
+          if (cashOutPending)
+            menu.push({ label: `Approve cash-out (${money(line.cashOut ?? 0)})`, run: () => void act(() => approveCashOut(line.player.id)) });
+          menu.push({ label: "Add buy-in", run: () => void buyInAction() });
+          menu.push({ label: line.cashOut === null ? "Cash out" : "Edit cash-out", run: () => void cashOutAction() });
+          if (canUndoBuyIn) menu.push({ label: "Undo last buy-in", run: undoAction, destructive: true });
+        } else if (isOwner && canEdit && canUndoBuyIn) {
+          menu.push({ label: "Undo last buy-in", run: undoAction, destructive: true });
+        }
+        const showMenu = () => {
+          const options = [...menu.map((m) => m.label), "Cancel"];
+          const destructive = menu.findIndex((m) => m.destructive);
+          ActionSheetIOS.showActionSheetWithOptions(
+            {
+              title: line.player.display_name,
+              options,
+              cancelButtonIndex: menu.length,
+              destructiveButtonIndex: destructive >= 0 ? destructive : undefined,
+            },
+            (index) => menu[index]?.run(),
+          );
+        };
+
+        // What's waiting on the host, in one short line.
+        const waiting = [
+          pendingBuyIns.length > 0 ? `${money(pendingCents)} buy-in` : null,
+          cashOutPending ? "cash-out" : null,
+        ].filter((w): w is string => w !== null);
+
         return (
           <Card key={line.player.id}>
             <View style={styles.row}>
               <Text style={styles.name}>{name}</Text>
-              {line.result !== null ? (
-                <Text
-                  style={[
-                    styles.result,
-                    line.result >= 0 ? styles.win : styles.loss,
-                  ]}
-                >
-                  {money(line.result, true)}
-                </Text>
-              ) : null}
+              <View style={styles.rowEnd}>
+                {line.result !== null ? (
+                  <Text style={[styles.result, line.result >= 0 ? styles.win : styles.loss]}>
+                    {money(line.result, true)}
+                  </Text>
+                ) : null}
+                {menu.length > 0 ? (
+                  <Pressable
+                    onPress={showMenu}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Options for ${line.player.display_name}`}
+                    hitSlop={12}
+                    style={({ pressed }) => [styles.more, waiting.length > 0 && styles.moreAlert, pressed && styles.pressed]}
+                  >
+                    <Text style={[styles.moreText, waiting.length > 0 && styles.moreTextAlert]}>•••</Text>
+                  </Pressable>
+                ) : null}
+              </View>
             </View>
             <Text style={styles.detail}>
               {`In for ${money(line.buyInTotal)}`}
               {line.buyIns.length > 1 ? ` (${line.buyIns.length} buy-ins)` : ""}
-              {line.cashOut !== null
-                ? ` · cashed out ${money(line.cashOut)}`
-                : live
-                  ? " · playing"
-                  : " · not cashed out"}
+              {line.cashOut !== null ? ` · cashed out ${money(line.cashOut)}` : live ? " · playing" : " · not cashed out"}
             </Text>
-            {pendingBuyIns.length > 0 ? (
+            {waiting.length > 0 ? (
               <Text style={styles.pending}>
-                {`${money(pendingBuyIns.reduce((sum, b) => sum + b.amount_cents, 0))} in buy-ins ${isOwner ? "to approve." : "waiting for the host to approve."}`}
+                {isOwner && !isMe
+                  ? `To approve: ${waiting.join(" and ")}`
+                  : `Waiting for the host to approve: ${waiting.join(" and ")}`}
               </Text>
             ) : null}
-            {line.cashOut !== null && !line.approved ? (
-              <Text style={styles.pending}>
-                {isOwner
-                  ? "Check and approve this cash-out."
-                  : "Cash-out waiting for the host to approve."}
-              </Text>
-            ) : null}
-            {canEdit ? (
+            {canEdit && (isMe || !isOwner) ? (
               <View style={styles.actions}>
                 <View style={styles.action}>
-                  <Button
-                    title="Buy in"
-                    variant="secondary"
-                    onPress={async () => {
-                      const cents = await promptMoney(
-                        `Buy-in for ${line.player.display_name}`,
-                        undefined,
-                        settings.defaultBuyInCents,
-                      );
-                      if (cents !== null)
-                        await act(() => addBuyIn(line.player.id, cents));
-                    }}
-                  />
+                  <Button title="Buy in" variant="secondary" onPress={buyInAction} />
                 </View>
                 {canCashOut ? (
                   <View style={styles.action}>
-                    <Button
-                      title={
-                        line.cashOut === null ? "Cash out" : "Change cash-out"
-                      }
-                      variant="secondary"
-                      onPress={async () => {
-                        const self = line.player.id === me?.id && !isOwner;
-                        const cents = await promptMoney(
-                          `Cash out ${line.player.display_name}`,
-                          self
-                            ? "What were your chips worth when you left? The host approves it, and you're free to join another session now."
-                            : "What were their chips worth when they left? (0 if they busted)",
-                          line.cashOut ?? undefined,
-                        );
-                        if (cents !== null)
-                          await act(() => setCashOut(line.player.id, cents));
-                      }}
-                    />
+                    <Button title={cashOutTitle} variant="secondary" onPress={cashOutAction} />
                   </View>
                 ) : null}
-                {isOwner && pendingBuyIns.length > 0 ? (
+                {!isOwner && canUndoBuyIn ? (
                   <View style={styles.action}>
-                    <Button
-                      title="Approve buy-ins"
-                      onPress={() =>
-                        void act(() => approveBuyIns(line.player.id))
-                      }
-                    />
-                  </View>
-                ) : null}
-                {isOwner && line.cashOut !== null && !line.approved ? (
-                  <View style={styles.action}>
-                    <Button
-                      title="Approve cash-out"
-                      onPress={() =>
-                        void act(() => approveCashOut(line.player.id))
-                      }
-                    />
-                  </View>
-                ) : null}
-                {canUndoBuyIn ? (
-                  <View style={styles.action}>
-                    <Button
-                      title="Undo buy-in"
-                      variant="secondary"
-                      onPress={() => {
-                        Alert.alert(
-                          "Remove last buy-in?",
-                          money(lastBuyIn.amount_cents),
-                          [
-                            { text: "Cancel", style: "cancel" },
-                            {
-                              text: "Remove",
-                              style: "destructive",
-                              onPress: () =>
-                                void act(() => removeBuyIn(lastBuyIn.id)),
-                            },
-                          ],
-                        );
-                      }}
-                    />
+                    <Button title="Undo buy-in" variant="secondary" onPress={undoAction} />
                   </View>
                 ) : null}
               </View>
@@ -220,4 +218,16 @@ const styles = StyleSheet.create({
   action: { flexGrow: 1 },
   warning: { color: colors.accent, fontSize: 15, fontWeight: "600" },
   pending: { color: colors.accent, fontSize: 14 },
+  rowEnd: { flexDirection: "row", alignItems: "center", gap: space.sm },
+  more: {
+    paddingHorizontal: space.sm,
+    paddingVertical: 2,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  moreAlert: { borderColor: colors.accent },
+  moreText: { color: colors.muted, fontSize: 16, fontWeight: "800", letterSpacing: 1 },
+  moreTextAlert: { color: colors.accent },
+  pressed: { opacity: 0.6 },
 });

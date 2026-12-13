@@ -1,8 +1,8 @@
--- Deleting sessions: only the person who made it, or the group owner.
+-- Deleting sessions: only the person who made it, or the group owner, and only once it has ended.
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(8);
+select plan(10);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'a@test.local'),
@@ -39,6 +39,12 @@ select public.add_buy_in((select id from public.session_players where user_id = 
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000b');
 select public.transfer_session_owner((select id from s1), '00000000-0000-0000-0000-00000000000c');
 
+-- Nobody can delete it while it's live, not even the person who made it.
+select throws_ok($$ select public.delete_session((select id from s1)) $$, 'P0001', 'session_live',
+  'a live session cannot be deleted');
+reset role;
+update public.sessions set status = 'ended', ended_at = now() where id = (select id from s1);
+
 -- Carol runs it now, but didn't make it, and isn't the group owner.
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000c');
 select throws_ok($$ select public.delete_session((select id from s1)) $$, 'P0001', 'not_allowed',
@@ -56,6 +62,11 @@ select is((select count(*)::int from public.session_players), 0, 'and its player
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000c');
 create temp table s2 as select * from public.start_session('10000000-0000-0000-0000-000000000001');
 grant select on s2 to authenticated;
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000a');
+select throws_ok($$ select public.delete_session((select id from s2)) $$, 'P0001', 'session_live',
+  'the group owner cannot delete a live session either');
+reset role;
+update public.sessions set status = 'ended', ended_at = now() where id = (select id from s2);
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000b');
 select throws_ok($$ select public.delete_session((select id from s2)) $$, 'P0001', 'not_allowed', 'other members cannot delete it');
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000a');

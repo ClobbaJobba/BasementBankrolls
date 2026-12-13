@@ -48,3 +48,15 @@ export function summarizePoker(players: SessionPlayer[], buyIns: BuyIn[]): Poker
       : null,
   };
 }
+
+/**
+ * Money in the pot that no cash-out has claimed yet, leaving out this player's own
+ * cash-out (so changing a cash-out shows what's free for them). Negative means the
+ * other cash-outs already add up to more than everyone put in.
+ */
+export function unaccountedFor(summary: PokerSummary, playerId: string): number {
+  const claimed = summary.lines
+    .filter((l) => l.player.id !== playerId)
+    .reduce((sum, l) => sum + (l.cashOut ?? 0), 0);
+  return summary.pot - claimed;
+}

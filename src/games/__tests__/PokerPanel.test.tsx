@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { ActionSheetIOS } from 'react-native';
 
 import type { SessionPlayer } from '../../api/types';
 import { approveBuyIns, approveCashOut, removeBuyIn } from '../poker_cash/api';
@@ -55,16 +56,39 @@ test('cash-outs are called cash-outs, not chip stacks', async () => {
   expect(screen.queryByText(/chip stack/i)).toBeNull();
 });
 
-test('the host approves a cash-out a player submitted', async () => {
+/** Opens a player's "..." menu and picks the option that starts with this text. */
+async function pickFromMenu(player: string, option: string) {
+  const sheet = jest.spyOn(ActionSheetIOS, 'showActionSheetWithOptions').mockImplementation(() => undefined);
+  await fireEvent.press(screen.getByRole('button', { name: `Options for ${player}` }));
+  const [opts, callback] = sheet.mock.calls[sheet.mock.calls.length - 1];
+  const index = opts.options.findIndex((o) => o.startsWith(option));
+  sheet.mockRestore();
+  expect(index).toBeGreaterThanOrEqual(0);
+  callback(index);
+  return opts.options;
+}
+
+test('the host sees Buy in and Cash out only on their own row, and a menu for everyone else', async () => {
   await render(<PokerPanel {...view(true, 'p1')} />);
-  expect(screen.getByText('Check and approve this cash-out.')).toBeTruthy();
-  await fireEvent.press(screen.getByRole('button', { name: 'Approve cash-out' }));
+  expect(screen.getAllByRole('button', { name: 'Buy in' })).toHaveLength(1);
+  expect(screen.getAllByRole('button', { name: 'Cash out' })).toHaveLength(1);
+  expect(screen.queryByRole('button', { name: 'Approve cash-out' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Options for Carol' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Options for Alice' })).toBeNull();
+});
+
+test('the host approves a cash-out a player submitted, from their menu', async () => {
+  await render(<PokerPanel {...view(true, 'p1')} />);
+  expect(screen.getByText('To approve: cash-out')).toBeTruthy();
+  const options = await pickFromMenu('Carol', 'Approve cash-out');
+  expect(options).toEqual(['Approve cash-out ($30.00)', 'Add buy-in', 'Edit cash-out', 'Cancel']);
   await waitFor(() => expect(approveCashOut).toHaveBeenCalledWith('p2'));
 });
 
 test('the player sees their cash-out waiting for the host, with no Approve button', async () => {
   await render(<PokerPanel {...view(false, 'p2')} />);
-  expect(screen.getByText('Cash-out waiting for the host to approve.')).toBeTruthy();
+  expect(screen.getByText('Waiting for the host to approve: cash-out')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Options for Alice' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Approve cash-out' })).toBeNull();
   expect(screen.getByRole('button', { name: 'Change cash-out' })).toBeTruthy();
 });
@@ -76,14 +100,14 @@ test('once the host approves a cash-out, the player can no longer change it', as
 
 test('the host approves a player\'s pending buy-ins', async () => {
   await render(<PokerPanel {...view(true, 'p1', true, [buyIn('b1', 'p1', 2000, true), buyIn('b2', 'p2', 1000, false)])} />);
-  expect(screen.getByText('$10.00 in buy-ins to approve.')).toBeTruthy();
-  await fireEvent.press(screen.getByRole('button', { name: 'Approve buy-ins' }));
+  expect(screen.getByText('To approve: $10.00 buy-in')).toBeTruthy();
+  await pickFromMenu('Carol', 'Approve buy-ins');
   await waitFor(() => expect(approveBuyIns).toHaveBeenCalledWith('p2'));
 });
 
 test('a player can undo their own pending buy-in but not an approved one', async () => {
   await render(<PokerPanel {...view(false, 'p2', false, [buyIn('b2', 'p2', 1000, false)])} />);
-  expect(screen.getByText('$10.00 in buy-ins waiting for the host to approve.')).toBeTruthy();
+  expect(screen.getByText('Waiting for the host to approve: $10.00 buy-in and cash-out')).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Undo buy-in' })).toBeTruthy();
   await render(<PokerPanel {...view(false, 'p2', false, [buyIn('b2', 'p2', 1000, true)])} />);
   expect(screen.queryByRole('button', { name: 'Undo buy-in' })).toBeNull();

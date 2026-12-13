@@ -21,14 +21,27 @@ export function Card({ children, onPress, label }: { children: ReactNode; onPres
 }
 
 /** A label on the left and a value on the right, inside a card. */
-export function Row({ left, right, sub }: { left: string; right?: string; sub?: string }) {
+export function Row({
+  left,
+  right,
+  sub,
+  rightTone,
+}: {
+  left: string;
+  right?: string;
+  sub?: string;
+  /** Colours the right-hand text green (win) or red (loss). */
+  rightTone?: 'win' | 'loss';
+}) {
   return (
     <View style={styles.row}>
       <View style={styles.rowLeft}>
         <Text style={styles.rowTitle}>{left}</Text>
         {sub ? <Text style={styles.rowSub}>{sub}</Text> : null}
       </View>
-      {right ? <Text style={styles.rowRight}>{right}</Text> : null}
+      {right ? (
+        <Text style={[styles.rowRight, rightTone && styles.rowTone, rightTone && { color: colors[rightTone] }]}>{right}</Text>
+      ) : null}
     </View>
   );
 }
@@ -52,5 +65,6 @@ const styles = StyleSheet.create({
   rowTitle: { color: colors.text, fontSize: 17, fontWeight: '600' },
   rowSub: { color: colors.muted, fontSize: 14 },
   rowRight: { color: colors.text, fontSize: 17, fontVariant: ['tabular-nums'] },
+  rowTone: { fontWeight: '700' },
   section: { color: colors.muted, fontSize: 13, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.8 },
 });
