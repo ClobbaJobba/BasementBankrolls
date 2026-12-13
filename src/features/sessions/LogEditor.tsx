@@ -29,9 +29,7 @@ export function LogEditor({
       const code = toApiError(e).code;
       Alert.alert(
         "Couldn't save your log",
-        code === 'log_closed'
-          ? 'Logs close 48 hours after the session ends.'
-          : code === 'text_too_long'
+        code === 'text_too_long'
             ? 'Keep it under 2,000 characters.'
             : 'Check your connection and try again.',
       );

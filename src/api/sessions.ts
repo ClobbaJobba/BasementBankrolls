@@ -4,7 +4,7 @@ import { addKnownErrors, unwrap } from './rpc';
 import type { Json } from './database.types';
 import type { Session, SessionPlayer, SessionResult } from './types';
 
-addKnownErrors(['already_in_live_session', 'session_ended', 'unknown_game', 'players_not_cashed_out', 'ledger_mismatch', 'invalid_new_owner', 'log_closed', 'text_too_long']);
+addKnownErrors(['already_in_live_session', 'session_ended', 'unknown_game', 'players_not_cashed_out', 'ledger_mismatch', 'invalid_new_owner', 'text_too_long']);
 
 /** Starts a session. With a preset, the game type and settings come from the preset. */
 export async function startSession(
@@ -109,11 +109,6 @@ export async function loadSession(sessionId: string): Promise<SessionData> {
 /** Renames a session (host only). A blank name goes back to the automatic one. */
 export async function renameSession(sessionId: string, name: string): Promise<Session> {
   return unwrap(await supabase.rpc('rename_session', { p_session: sessionId, p_name: name }));
-}
-
-/** The host's log for the whole session. Logs close 48 hours after the session ends. */
-export async function setGroupLog(sessionId: string, text: string): Promise<void> {
-  unwrap(await supabase.rpc('set_group_log', { p_session: sessionId, p_text: text }));
 }
 
 /** Your own log for a session you played. */

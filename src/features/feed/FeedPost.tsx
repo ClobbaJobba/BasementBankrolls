@@ -1,0 +1,79 @@
+import { router } from 'expo-router';
+import { StyleSheet, Text, View } from 'react-native';
+
+import type { FeedPost as Post } from '../../api/feed';
+import { formatMoney } from '../../lib/money';
+import { pickResult } from '../../lib/results';
+import { sessionTitle } from '../../lib/sessionTitle';
+import { Card } from '../../ui/Card';
+import { colors, space } from '../../ui/theme';
+import { PhotoCarousel } from './PhotoCarousel';
+import { photoOptions } from './photoActions';
+
+/** One feed post: the session's name, each player's result and log, and everyone's photos. */
+export function FeedPost({
+  post,
+  urls,
+  myUserId,
+  onChange,
+}: {
+  post: Post;
+  urls: Record<string, string>;
+  myUserId: string | null;
+  onChange(): void;
+}) {
+  const money = (c: number) => formatMoney(c, post.currency, { sign: true });
+  const title = sessionTitle({ name: post.name, started_at: post.startedAt }, post.fallbackName);
+  const players = [...post.players].sort((a, b) => pickResult(b.results, 'combined') - pickResult(a.results, 'combined'));
+  const photos = post.players.flatMap((p) =>
+    p.photos.flatMap((ph) =>
+      urls[ph.path]
+        ? [
+            {
+              key: ph.id,
+              url: urls[ph.path],
+              label: p.username ? `@${p.username}` : p.name,
+              onLongPress: photoOptions({ ...ph, userId: p.userId }, { userId: myUserId, isHost: false }, onChange),
+            },
+          ]
+        : [],
+    ),
+  );
+
+  return (
+    <Card onPress={post.sessionId ? () => router.push(`/session/${post.sessionId}`) : undefined} label={post.sessionId ? `Open ${title}` : undefined}>
+      <Text style={styles.title}>{title}</Text>
+      <Text style={styles.sub}>
+        {post.kind === 'group' ? `${post.groupName ?? ''} · ${post.playerCount} players` : `${post.playerCount} players`}
+      </Text>
+      <PhotoCarousel photos={photos} />
+      {players.map((p) => {
+        const poker = p.details.poker_cash;
+        return (
+          <View key={p.userId ?? p.name} style={styles.player}>
+            <View style={styles.line}>
+              <Text style={styles.name}>{p.username ? `${p.name} @${p.username}` : p.name}</Text>
+              <Text style={styles.result}>{money(pickResult(p.results, 'combined'))}</Text>
+            </View>
+            {poker ? (
+              <Text style={styles.sub}>
+                {`In ${formatMoney(poker.buyInCents ?? 0, post.currency)} · out ${poker.cashOutCents === null || poker.cashOutCents === undefined ? '–' : formatMoney(poker.cashOutCents, post.currency)}`}
+              </Text>
+            ) : null}
+            {p.log ? <Text style={styles.log}>{p.log}</Text> : null}
+          </View>
+        );
+      })}
+    </Card>
+  );
+}
+
+const styles = StyleSheet.create({
+  title: { color: colors.text, fontSize: 18, fontWeight: '700' },
+  sub: { color: colors.muted, fontSize: 13 },
+  player: { paddingTop: space.sm, gap: 2 },
+  line: { flexDirection: 'row', justifyContent: 'space-between' },
+  name: { color: colors.text, fontWeight: '600' },
+  result: { color: colors.accent, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  log: { color: colors.text, fontStyle: 'italic' },
+});

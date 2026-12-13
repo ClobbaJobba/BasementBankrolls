@@ -237,6 +237,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"group_follows": {
+                  Row: {
+                    "created_at": string,"group_id": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"group_id": string,"user_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"group_id"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "group_follows_group_id_fkey"
+      columns: ["group_id"]
+isOneToOne: false
+      referencedRelation: "groups"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "group_follows_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"group_join_requests": {
                   Row: {
                     "created_at": string,"group_id": string,"user_id": string
@@ -349,6 +375,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"session_photos": {
+                  Row: {
+                    "created_at": string,"id": string,"path": string,"session_id": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"id"?: string,"path": string,"session_id": string,"user_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: string,"path"?: string,"session_id"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "session_photos_session_id_fkey"
+      columns: ["session_id"]
+isOneToOne: false
+      referencedRelation: "sessions"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "session_photos_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"session_players": {
                   Row: {
                     "cash_out_cents": number | null,"created_at": string,"display_name": string,"hidden_from_profile": boolean,"id": string,"is_live": boolean,"log": string | null,"session_id": string,"user_id": string | null
@@ -403,14 +455,14 @@ isOneToOne: false
                   ]
                 },"sessions": {
                   Row: {
-                    "created_at": string,"ended_at": string | null,"game_kind": string,"group_id": string,"group_log": string | null,"id": string,"name": string | null,"owner_id": string | null,"preset_id": string | null,"settings": NonNullable<Json>,"started_at": string,"status": string
+                    "created_at": string,"ended_at": string | null,"game_kind": string,"group_id": string,"id": string,"name": string | null,"owner_id": string | null,"preset_id": string | null,"settings": NonNullable<Json>,"started_at": string,"status": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"ended_at"?: string | null,"game_kind"?: string,"group_id": string,"group_log"?: string | null,"id"?: string,"name"?: string | null,"owner_id"?: string | null,"preset_id"?: string | null,"settings"?: NonNullable<Json>,"started_at"?: string,"status"?: string
+                    "created_at"?: string,"ended_at"?: string | null,"game_kind"?: string,"group_id": string,"id"?: string,"name"?: string | null,"owner_id"?: string | null,"preset_id"?: string | null,"settings"?: NonNullable<Json>,"started_at"?: string,"status"?: string
                   }
                   Update: {
-                    "created_at"?: string,"ended_at"?: string | null,"game_kind"?: string,"group_id"?: string,"group_log"?: string | null,"id"?: string,"name"?: string | null,"owner_id"?: string | null,"preset_id"?: string | null,"settings"?: NonNullable<Json>,"started_at"?: string,"status"?: string
+                    "created_at"?: string,"ended_at"?: string | null,"game_kind"?: string,"group_id"?: string,"id"?: string,"name"?: string | null,"owner_id"?: string | null,"preset_id"?: string | null,"settings"?: NonNullable<Json>,"started_at"?: string,"status"?: string
                   }
                   Relationships: [
                     {
@@ -473,6 +525,20 @@ isOneToOne: false
                           SetofOptions: {
         from: "*"
         to: "profiles"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"add_session_photo":
+{ Args: { "p_path": string }; Returns: {
+              "created_at": string,
+"id": string,
+"path": string,
+"session_id": string,
+"user_id": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "session_photos"
         isOneToOne: true
         isSetofReturn: false
       } },
@@ -555,7 +621,6 @@ isOneToOne: false
 "ended_at": string | null,
 "game_kind": string,
 "group_id": string,
-"group_log": string | null,
 "id": string,
 "name": string | null,
 "owner_id": string | null,
@@ -570,6 +635,9 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"feed":
+{ Args: { "p_before"?: string,"p_limit"?: number }; Returns: Json
+                           },
 "follow_user":
 { Args: { "p_user": string }; Returns: string
                            },
@@ -646,13 +714,15 @@ isOneToOne: false
 "remove_friend":
 { Args: { "p_user": string }; Returns: undefined
                            },
+"remove_session_photo":
+{ Args: { "p_photo": string }; Returns: undefined
+                           },
 "rename_session":
 { Args: { "p_name": string,"p_session": string }; Returns: {
               "created_at": string,
 "ended_at": string | null,
 "game_kind": string,
 "group_id": string,
-"group_log": string | null,
 "id": string,
 "name": string | null,
 "owner_id": string | null,
@@ -710,9 +780,6 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
-"set_group_log":
-{ Args: { "p_session": string,"p_text": string }; Returns: undefined
-                           },
 "set_hidden_from_profile":
 { Args: { "p_hidden": boolean,"p_session": string }; Returns: undefined
                            },
@@ -731,7 +798,6 @@ isOneToOne: false
 "ended_at": string | null,
 "game_kind": string,
 "group_id": string,
-"group_log": string | null,
 "id": string,
 "name": string | null,
 "owner_id": string | null,
@@ -752,7 +818,6 @@ isOneToOne: false
 "ended_at": string | null,
 "game_kind": string,
 "group_id": string,
-"group_log": string | null,
 "id": string,
 "name": string | null,
 "owner_id": string | null,

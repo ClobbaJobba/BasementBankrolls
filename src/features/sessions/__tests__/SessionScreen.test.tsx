@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 import { ActionSheetIOS, Alert } from 'react-native';
 
 import { SessionScreen } from '../SessionScreen';
-import { endSession, setGroupLog, setMyLog, transferSessionOwner } from '../../../api/sessions';
+import { endSession, setMyLog, transferSessionOwner } from '../../../api/sessions';
 import { ApiError } from '../../../api/rpc';
 
 jest.mock('expo-router', () => ({ Stack: { Screen: () => null }, useLocalSearchParams: () => ({ id: 's1' }) }));
@@ -13,11 +13,11 @@ jest.mock('../../../api/sessions', () => ({
   endSession: jest.fn(),
   joinSession: jest.fn(),
   transferSessionOwner: jest.fn(),
-  setGroupLog: jest.fn().mockResolvedValue(undefined),
   setMyLog: jest.fn().mockResolvedValue(undefined),
   renameSession: jest.fn(),
 }));
 let mockRole: string | null = 'member';
+jest.mock('../SessionPhotos', () => ({ SessionPhotos: () => null }));
 jest.mock('../../../api/groups', () => ({ getMyGroupRole: () => Promise.resolve(mockRole) }));
 
 const mockRefresh = jest.fn().mockResolvedValue(undefined);
@@ -139,13 +139,11 @@ describe('handing over a session', () => {
   });
 });
 
-test('the host writes the group log and everyone writes their own', async () => {
+test('players write their own log', async () => {
   mockData = sessionData('live');
   await render(<SessionScreen />);
-  await fireEvent.changeText(screen.getByLabelText('Group log'), 'Big night');
-  await fireEvent.press(screen.getAllByRole('button', { name: 'Save log' })[0]);
-  await waitFor(() => expect(setGroupLog).toHaveBeenCalledWith('s1', 'Big night'));
+  expect(screen.queryByLabelText('Group log')).toBeNull();
   await fireEvent.changeText(screen.getByLabelText('Your log'), 'Ran hot');
-  await fireEvent.press(screen.getAllByRole('button', { name: 'Save log' }).slice(-1)[0]);
+  await fireEvent.press(screen.getByRole('button', { name: 'Save log' }));
   await waitFor(() => expect(setMyLog).toHaveBeenCalledWith('s1', 'Ran hot'));
 });

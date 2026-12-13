@@ -9,7 +9,6 @@ import {
   gamesForSession,
   joinSession,
   renameSession,
-  setGroupLog,
   setMyLog,
   transferSessionOwner,
 } from '../../api/sessions';
@@ -26,6 +25,7 @@ import { Screen } from '../../ui/Screen';
 import { ErrorView, Loading } from '../../ui/StateViews';
 import { colors, space } from '../../ui/theme';
 import { LogEditor } from './LogEditor';
+import { SessionPhotos } from './SessionPhotos';
 import { endErrorMessage } from './messages';
 import { resultsByPlayer } from './sessionResults';
 import { useLiveSession } from './useLiveSession';
@@ -44,7 +44,6 @@ export function SessionScreen() {
 
   const { session, players, gameData, currency, fallbackName } = live.data;
   const title = sessionTitle(session, fallbackName);
-  const logsOpen = isLogWindowOpen(session);
   const me = players.find((p) => p.user_id === profile?.id) ?? null;
   const isOwner = session.owner_id === profile?.id;
   const isLive = session.status === 'live';
@@ -183,26 +182,16 @@ export function SessionScreen() {
         game.Panel ? <game.Panel key={game.key} {...view} /> : null,
       )}
       {isOwner ? <Button title="Rename session" variant="secondary" onPress={rename} /> : null}
-      {isOwner && logsOpen ? (
-        <LogEditor
-          key={`group:${session.group_log ?? ''}`}
-          label="Group log"
-          placeholder="How did the night go? This goes on the feed with the results."
-          initial={session.group_log}
-          onSave={(t) => setGroupLog(session.id, t).then(live.refresh)}
-        />
-      ) : session.group_log ? (
-        <Text style={styles.log}>{session.group_log}</Text>
-      ) : null}
-      {me && logsOpen ? (
+      {me ? (
         <LogEditor
           key={`me:${me.log ?? ''}`}
           label="Your log"
-          placeholder="Your own notes from the night (shown with your result)."
+          placeholder="Your notes from the night. They go on the feed with your result."
           initial={me.log}
           onSave={(t) => setMyLog(session.id, t).then(live.refresh)}
         />
       ) : null}
+      <SessionPhotos sessionId={session.id} players={players} myUserId={profile?.id ?? null} isHost={isOwner} canAdd={!!me} />
       {!isLive && me ? (
         <Button
           title={me.hidden_from_profile ? 'Show on my profile' : 'Hide from my profile'}
@@ -221,14 +210,6 @@ export function SessionScreen() {
       {isLive && isOwner ? <Button title="End session" variant="danger" onPress={confirmEnd} busy={ending} /> : null}
     </Screen>
   );
-}
-
-const LOG_HOURS = 48;
-
-/** Logs can be written while the session runs and for 48 hours after it ends. */
-function isLogWindowOpen(session: { status: string; ended_at: string | null }, now = Date.now()): boolean {
-  if (session.status === 'live' || !session.ended_at) return true;
-  return now - new Date(session.ended_at).getTime() < LOG_HOURS * 3_600_000;
 }
 
 const styles = StyleSheet.create({
