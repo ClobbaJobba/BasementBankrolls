@@ -356,6 +356,12 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"anonymize_user":
+{ Args: { "p_user": string }; Returns: undefined
+                           },
+"block_user":
+{ Args: { "p_user": string }; Returns: undefined
+                           },
 "claim_username":
 { Args: { "p_display_name": string,"p_username": string }; Returns: {
               "avatar_url": string | null,
@@ -502,6 +508,9 @@ isOneToOne: false
 "remove_buy_in":
 { Args: { "p_buy_in": string }; Returns: undefined
                            },
+"report_user":
+{ Args: { "p_reason": string,"p_user": string }; Returns: undefined
+                           },
 "reset_invite_token":
 { Args: { "p_group": string }; Returns: string
                            },
@@ -544,6 +553,9 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"unblock_user":
+{ Args: { "p_user": string }; Returns: undefined
+                           },
 "update_group_settings":
 { Args: { "p_currency": string,"p_group": string,"p_name": string,"p_session_starters": string }; Returns: {
               "created_at": string,

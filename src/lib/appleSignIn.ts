@@ -46,3 +46,20 @@ export async function signInWithApple(): Promise<AppleSignInResult> {
   const name = [credential.fullName?.givenName, credential.fullName?.familyName].filter(Boolean).join(' ');
   return { status: 'signed_in', suggestedName: name || null };
 }
+
+export type AppleReauthResult = { status: 'ok'; authorizationCode: string } | { status: 'cancelled' } | { status: 'failed' };
+
+/**
+ * Asks Apple to confirm it's really you, and returns a fresh one-time authorization code.
+ * Deleting an account needs this: the server swaps the code for a token and revokes it,
+ * which disconnects the app from your Apple ID (an App Store rule).
+ */
+export async function reauthenticateWithApple(): Promise<AppleReauthResult> {
+  try {
+    const credential = await AppleAuthentication.signInAsync({ requestedScopes: [] });
+    return credential.authorizationCode ? { status: 'ok', authorizationCode: credential.authorizationCode } : { status: 'failed' };
+  } catch (e) {
+    if ((e as { code?: string }).code === 'ERR_REQUEST_CANCELED') return { status: 'cancelled' };
+    return { status: 'failed' };
+  }
+}

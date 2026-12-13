@@ -2,10 +2,13 @@ import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router
 import { useCallback } from 'react';
 import { ActionSheetIOS, Alert, Share } from 'react-native';
 
+import { blockUser, listBlockedIds, reportUser, unblockUser } from '../../api/account';
 import { getGroup, inviteLink, listGroupMembers } from '../../api/groups';
 import { listPresets } from '../../api/presets';
 import { toApiError } from '../../api/rpc';
 import { listGroupSessions, startSession } from '../../api/sessions';
+import type { GroupMember } from '../../api/types';
+import { useAuth } from '../../lib/auth';
 import { formatElapsed } from '../../lib/time';
 import { LeaderboardSection } from '../stats/LeaderboardSection';
 import { useAsync } from '../../lib/useAsync';
@@ -18,14 +21,16 @@ const roleLabel = { owner: 'Owner', admin: 'Admin', member: '' } as const;
 
 export function GroupScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const { profile } = useAuth();
   const state = useAsync(async () => {
-    const [group, members, sessions, presets] = await Promise.all([
+    const [group, members, sessions, presets, blocked] = await Promise.all([
       getGroup(id),
       listGroupMembers(id),
       listGroupSessions(id),
       listPresets(id),
+      listBlockedIds(),
     ]);
-    return { group, members, sessions, presets };
+    return { group, members, sessions, presets, blocked };
   }, [id]);
 
   useFocusEffect(
@@ -38,7 +43,7 @@ export function GroupScreen() {
   if (state.loading && !state.data) return <Loading />;
   if (!state.data) return <ErrorView onRetry={state.reload} />;
 
-  const { group, members, sessions, presets } = state.data;
+  const { group, members, sessions, presets, blocked } = state.data;
   const liveSessions = sessions.filter((s) => s.status === 'live');
   const pastSessions = sessions.filter((s) => s.status === 'ended');
 
@@ -72,6 +77,36 @@ export function GroupScreen() {
     }
   }
 
+  /** Block, unblock or report another member (App Store rules require both). */
+  function memberActions(m: GroupMember) {
+    const isBlocked = blocked.includes(m.userId);
+    const options = [isBlocked ? 'Unblock' : 'Block', 'Report', 'Cancel'];
+    ActionSheetIOS.showActionSheetWithOptions(
+      { title: m.displayName, options, cancelButtonIndex: 2, destructiveButtonIndex: isBlocked ? undefined : 0 },
+      (index) => {
+        if (index === 0) {
+          void (isBlocked ? unblockUser(m.userId) : blockUser(m.userId)).then(state.reload, () =>
+            Alert.alert('Something went wrong', 'Check your connection and try again.'),
+          );
+        } else if (index === 1) {
+          Alert.prompt(`Report ${m.displayName}`, "What happened? We'll review it.", [
+            { text: 'Cancel', style: 'cancel' },
+            {
+              text: 'Send report',
+              onPress: (reason?: string) => {
+                if (!reason?.trim()) return;
+                reportUser(m.userId, reason).then(
+                  () => Alert.alert('Thanks', 'Your report was sent.'),
+                  () => Alert.alert("Couldn't send the report", 'Check your connection and try again.'),
+                );
+              },
+            },
+          ]);
+        }
+      },
+    );
+  }
+
   async function invite() {
     await Share.share({ message: `Join ${group.name} on Basement Bankrolls: ${inviteLink(group.invite_token)}` });
   }
@@ -88,11 +123,21 @@ export function GroupScreen() {
       <Button title="Invite friends" variant="secondary" onPress={invite} />
       <LeaderboardSection groupId={group.id} currency={group.currency} version={pastSessions.length} />
       <SectionTitle>{`Members (${members.length})`}</SectionTitle>
-      <Card>
-        {members.map((m) => (
-          <Row key={m.userId} left={m.displayName} sub={`@${m.username}`} right={roleLabel[m.role]} />
-        ))}
-      </Card>
+      {members.map((m) =>
+        m.userId === profile?.id ? (
+          <Card key={m.userId}>
+            <Row left={`${m.displayName} (you)`} sub={`@${m.username}`} right={roleLabel[m.role]} />
+          </Card>
+        ) : (
+          <Card key={m.userId} onPress={() => memberActions(m)} label={`Options for ${m.displayName}`}>
+            <Row
+              left={m.displayName}
+              sub={`@${m.username}`}
+              right={blocked.includes(m.userId) ? 'Blocked' : roleLabel[m.role]}
+            />
+          </Card>
+        ),
+      )}
       {pastSessions.length > 0 ? <SectionTitle>Past sessions</SectionTitle> : null}
       {pastSessions.map((s) => (
         <Card key={s.id} onPress={() => router.push(`/session/${s.id}`)} label="Open session">
