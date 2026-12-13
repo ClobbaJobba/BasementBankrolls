@@ -20,6 +20,7 @@ import {
 import { toApiError } from '../../api/rpc';
 import { formatMoney, moneyTone } from '../../lib/money';
 import { formatSessionTimes } from '../../lib/time';
+import { inOutText } from '../feed/inOut';
 import { pickResult } from '../../lib/results';
 import { useAsync } from '../../lib/useAsync';
 import { Button } from '../../ui/Button';
@@ -175,26 +176,27 @@ function ConnectionButtons({
   );
 }
 
-/** One played session: their own result, and (for friends) the rest of the table. */
+/** One played session: the group (or "Personal"), their numbers, and everyone else's. */
 function SessionCard({ s }: { s: ProfileSession }) {
   const money = (c: number) => formatMoney(c, s.currency, { sign: true });
   const total = pickResult(s.results, 'combined');
-  const poker = s.details.poker_cash;
+  const where = s.isPersonal ? 'Personal' : s.groupName;
   const detail = [
+    s.name && where ? where : null,
     formatSessionTimes(s.startedAt, s.endedAt),
-    poker ? `In ${formatMoney(poker.buyInCents ?? 0, s.currency)} · out ${poker.cashOutCents === null ? '–' : formatMoney(poker.cashOutCents ?? 0, s.currency)}` : null,
-    `${s.playerCount} players`,
-    s.hidden ? 'Hidden from followers' : null,
+    inOutText(s.details, s.currency),
+    s.isPersonal ? null : `${s.playerCount} players`,
   ]
     .filter(Boolean)
     .join(' · ');
   return (
     <Card onPress={s.sessionId ? () => router.push(`/session/${s.sessionId}`) : undefined} label={s.sessionId ? 'Open session' : undefined}>
-      <Row left={s.groupName ?? 'Home game'} sub={detail} right={money(total)} rightTone={moneyTone(total)} />
+      <Row left={s.name ?? where ?? 'Game'} sub={detail} right={money(total)} rightTone={moneyTone(total)} />
       {s.others.map((o) => (
         <Row
           key={o.name}
           left={`   ${o.name}`}
+          sub={inOutText(o.details, s.currency) ?? undefined}
           right={money(pickResult(o.results, 'combined'))}
           rightTone={moneyTone(pickResult(o.results, 'combined'))}
         />

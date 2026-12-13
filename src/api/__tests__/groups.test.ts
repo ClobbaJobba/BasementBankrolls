@@ -1,4 +1,4 @@
-import { addGroupMember, createGroup, inviteLink, listGroupMembers, requestToJoin } from '../groups';
+import { addGroupMember, createGroup, listGroupMembers, requestToJoin } from '../groups';
 import { supabase } from '../../lib/supabase';
 
 jest.mock('../../lib/supabase', () => ({ supabase: { rpc: jest.fn(), from: jest.fn(), auth: { getUser: jest.fn() } } }));
@@ -17,7 +17,7 @@ test('a bad invite becomes an invalid_invite error', async () => {
   await expect(requestToJoin('nope')).rejects.toMatchObject({ code: 'invalid_invite' });
 });
 
-test('opening an invite link sends a request', async () => {
+test('entering an invite code sends a request', async () => {
   rpc.mockResolvedValue({ data: [{ group_id: 'g1', group_name: 'Friday', status: 'requested' }], error: null });
   expect(await requestToJoin('tok')).toEqual({ groupId: 'g1', groupName: 'Friday', status: 'requested' });
   expect(rpc).toHaveBeenCalledWith('request_to_join', { p_token: 'tok' });
@@ -43,6 +43,3 @@ test('members are listed owner first, then admins, then members', async () => {
   expect(members.map((m) => m.role)).toEqual(['owner', 'admin', 'member']);
 });
 
-test('invite links open the app join screen', () => {
-  expect(inviteLink('abc123')).toBe('basementbankrolls://join/abc123');
-});

@@ -53,19 +53,17 @@ create function pg_temp.first_session() returns jsonb language sql as $$
   select public.profile_sessions('00000000-0000-0000-0000-00000000000a') -> -1;  -- oldest = the Dec 1 game
 $$;
 
--- Alice hides the Dec 5 session.
-select pg_temp.act_as('00000000-0000-0000-0000-00000000000a');
-select lives_ok($$ select public.set_hidden_from_profile('20000000-0000-0000-0000-000000000002', true) $$, 'you can hide a session');
-select throws_ok($$ select public.set_hidden_from_profile('99999999-0000-0000-0000-000000000000', true) $$, 'P0001', 'not_allowed', 'only sessions you played');
+-- Nothing can be hidden any more.
+select is(to_regprocedure('public.set_hidden_from_profile(uuid, boolean)'), null, 'there is no hide option');
 
 -- Dave (friend, not in the group): everything, with non-friends redacted.
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000d');
 select is(public.profile_view('00000000-0000-0000-0000-00000000000a') ->> 'access', 'full', 'friends get full access');
-select is(jsonb_array_length(public.profile_sessions('00000000-0000-0000-0000-00000000000a')), 2, 'friends see hidden sessions too');
+select is(jsonb_array_length(public.profile_sessions('00000000-0000-0000-0000-00000000000a')), 2, 'friends see every session');
 select is((select sum(result_cents)::int from public.profile_totals('00000000-0000-0000-0000-00000000000a')), 500, 'friends see full totals');
 select is(pg_temp.first_session() -> 'others' -> 0 ->> 'name', 'Bob', 'a mutual friend is shown by name');
 select is(pg_temp.first_session() -> 'others' -> 1 ->> 'name', 'Unknown Player 1', 'non-friends are Unknown Player 1');
-select is(pg_temp.first_session() ->> 'groupName', null, 'the group name stays private to members');
+select is(pg_temp.first_session() ->> 'groupName', 'Friday', 'with the group''s name');
 select is(pg_temp.first_session() -> 'details' -> 'poker_cash' ->> 'buyInCents', '2000', 'Alice''s buy-in is shown');
 
 -- Erin (stranger) and a private profile: nothing.
@@ -74,17 +72,18 @@ select is(public.profile_view('00000000-0000-0000-0000-00000000000a') ->> 'acces
 select is(jsonb_array_length(public.profile_sessions('00000000-0000-0000-0000-00000000000a')), 0, 'and no sessions');
 select is((select count(*)::int from public.profile_totals('00000000-0000-0000-0000-00000000000a')), 0, 'and no totals');
 
--- Frank follows; Alice approves. Followers see her own numbers only, minus hidden sessions.
+-- Frank follows; Alice approves. Followers see every session, with other players redacted.
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000f');
 select public.follow_user('00000000-0000-0000-0000-00000000000a');
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000a');
 select public.respond_follow_request('00000000-0000-0000-0000-00000000000f', true);
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000f');
 select is(public.profile_view('00000000-0000-0000-0000-00000000000a') ->> 'access', 'follower', 'approved followers get follower access');
-select is(jsonb_array_length(public.profile_sessions('00000000-0000-0000-0000-00000000000a')), 1, 'hidden sessions are left out for followers');
-select is(pg_temp.first_session() -> 'others', '[]'::jsonb, 'followers see nobody else at the table');
+select is(jsonb_array_length(public.profile_sessions('00000000-0000-0000-0000-00000000000a')), 2, 'followers see every session');
+select is(pg_temp.first_session() -> 'others' -> 0 ->> 'name', 'Unknown Player 1', 'other players are unknown to followers');
+select is(pg_temp.first_session() -> 'others' -> 0 -> 'details' -> 'poker_cash' ->> 'buyInCents', '2000', 'but their buy-ins show');
 select is(pg_temp.first_session() -> 'details' -> 'poker_cash' ->> 'cashOutCents', '3000', 'followers see her chip stack');
-select is((select sum(result_cents)::int from public.profile_totals('00000000-0000-0000-0000-00000000000a')), 1000, 'follower totals leave out hidden sessions');
+select is((select sum(result_cents)::int from public.profile_totals('00000000-0000-0000-0000-00000000000a')), 500, 'follower totals include every session');
 
 -- Bob (group member and friend of Dave, not Alice's friend): Alice is private, Bob doesn't follow.
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000b');
@@ -95,7 +94,7 @@ select pg_temp.act_as('00000000-0000-0000-0000-00000000000a');
 select public.set_profile_visibility('public');
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000e');
 select is(public.profile_view('00000000-0000-0000-0000-00000000000a') ->> 'access', 'follower', 'anyone sees a public profile like a follower');
-select is(jsonb_array_length(public.profile_sessions('00000000-0000-0000-0000-00000000000a')), 1, 'including its sessions');
+select is(jsonb_array_length(public.profile_sessions('00000000-0000-0000-0000-00000000000a')), 2, 'including its sessions');
 
 select * from finish();
 rollback;

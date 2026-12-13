@@ -32,7 +32,7 @@ Run these in `Documents\BasementBankrolls`:
 
 ```
 npm run test-players -- create 2
-npm run test-players -- join-group <your group's invite link>
+npm run test-players -- join-group <your group's invite code>
 ```
 
 On your phone, approve the two join requests in the group. Then start a poker session and run:
@@ -56,7 +56,7 @@ Approve the cash-outs on your phone, enter your own, and end the session.
 | Command | What it does |
 |---|---|
 | `create [how many]` | Makes test players (default 3, up to 9), named Test Player 1, 2, ... with usernames `testplayer1`, ... |
-| `join-group <invite link>` | Each test player asks to join. You approve them in the app. |
+| `join-group <invite code>` | Each test player asks to join. You approve them in the app. |
 | `join-session [player]` | They join the newest live session in their groups. |
 | `buyin <player> <amount>` | A buy-in in dollars, like `buyin 1 20` or `buyin all 20`. |
 | `cashout <player> <amount>` | A cash-out, like `cashout 2 35.50`. |

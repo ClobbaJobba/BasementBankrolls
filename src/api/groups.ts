@@ -27,7 +27,8 @@ export async function listMyGroups(): Promise<MyGroup[]> {
       .order('created_at', { ascending: false }),
   );
   return rows.flatMap((r) => {
-    if (!r.groups) return [];
+    // Your hidden personal group (for personal logs) isn't a real group.
+    if (!r.groups || r.groups.is_personal) return [];
     const { group_members: members, ...group } = r.groups;
     const memberNames = [...(members ?? [])]
       .sort((a, b) => a.created_at.localeCompare(b.created_at))
@@ -80,7 +81,7 @@ export interface JoinResult {
   status: 'requested' | 'member';
 }
 
-/** Opening an invite link sends a join request (or says you're already in). */
+/** Entering an invite code sends a join request (or says you're already in). */
 export async function requestToJoin(token: string): Promise<JoinResult> {
   const rows = unwrap(await supabase.rpc('request_to_join', { p_token: token }));
   const r = rows[0];
@@ -150,18 +151,14 @@ export async function leaveGroup(groupId: string): Promise<void> {
   unwrap(await supabase.rpc('leave_group', { p_group: groupId }));
 }
 
-/** The link friends tap to join. Opens the app at the join screen. */
-export function inviteLink(token: string): string {
-  return `basementbankrolls://join/${token}`;
-}
+/** Invite codes are 6 characters; letters and numbers that are hard to mix up. */
+export const INVITE_CODE_LENGTH = 6;
 
 /**
- * Pulls the invite code out of whatever someone pasted: a full invite link, or just the code.
- * Returns null if there's nothing usable.
+ * Tidies a typed invite code: upper case, without spaces or dashes ("k7q-m3p" is K7QM3P).
+ * Returns null if it can't be a code.
  */
-export function inviteTokenFrom(text: string): string | null {
-  const trimmed = text.trim();
-  const match = /join\/([A-Za-z0-9_-]+)/.exec(trimmed);
-  if (match) return match[1];
-  return /^[A-Za-z0-9_-]+$/.test(trimmed) ? trimmed : null;
+export function cleanInviteCode(text: string): string | null {
+  const code = text.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return code.length === INVITE_CODE_LENGTH ? code : null;
 }

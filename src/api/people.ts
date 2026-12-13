@@ -1,4 +1,5 @@
 import { supabase } from '../lib/supabase';
+import type { OtherPlayer } from './feed';
 import { addKnownErrors, toApiError, unwrap } from './rpc';
 
 addKnownErrors(['invalid_user', 'no_request', 'invalid_setting']);
@@ -30,20 +31,22 @@ export interface ProfileView extends PersonSummary {
 
 /** One session on a profile. Fields the viewer isn't allowed to see are null or empty. */
 export interface ProfileSession {
-  /** Only set if you're in that group (so you can open it). */
+  /** Only set if you're in that group, or it's your own log (so you can open it). */
   sessionId: string | null;
+  /** The session's (or personal log's) name. */
+  name: string | null;
+  /** The group it was played in; null for a personal log. */
   groupName: string | null;
+  isPersonal: boolean;
   currency: string;
   startedAt: string;
   endedAt: string | null;
-  /** Only set on your own profile. */
-  hidden: boolean | null;
   /** Their result per game type, in cents. */
   results: Record<string, number>;
   /** Each game's extra details, e.g. poker's { buyInCents, cashOutCents }. */
   details: Record<string, Record<string, number | null>>;
-  /** Other players (friends' view only); non-friends are named "Unknown Player N". */
-  others: { name: string; results: Record<string, number> }[];
+  /** Everyone else at the table; named only for group members and friends, else "Unknown Player N". */
+  others: OtherPlayer[];
   playerCount: number;
 }
 
@@ -115,9 +118,6 @@ export async function setProfileVisibility(visibility: 'private' | 'public'): Pr
   unwrap(await supabase.rpc('set_profile_visibility', { p_visibility: visibility }));
 }
 
-export async function setHiddenFromProfile(sessionId: string, hidden: boolean): Promise<void> {
-  unwrap(await supabase.rpc('set_hidden_from_profile', { p_session: sessionId, p_hidden: hidden }));
-}
 
 type ProfileJoin = { id: string; username: string; display_name: string } | null;
 const person = (p: ProfileJoin): PersonSummary[] => (p ? [{ id: p.id, username: p.username, displayName: p.display_name }] : []);

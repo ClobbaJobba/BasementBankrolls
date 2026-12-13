@@ -5,7 +5,7 @@ export function groupErrorText(code: string): string {
     case 'invalid_currency':
       return 'Pick a currency.';
     case 'invalid_invite':
-      return "That invite link doesn't work any more. Ask for a new one.";
+      return "That code doesn't match a group. Check it, or ask for the group's current code.";
     case 'invalid_user':
       return "We couldn't find anyone you can add with that username.";
     case 'not_allowed':

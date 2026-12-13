@@ -8,7 +8,6 @@ import {
   approveJoinRequest,
   declineJoinRequest,
   getGroup,
-  inviteLink,
   listGroupMembers,
   listJoinRequests,
 } from '../../api/groups';
@@ -139,7 +138,9 @@ export function GroupScreen() {
   }
 
   async function invite() {
-    await Share.share({ message: `Join ${group.name} on Basement Bankrolls: ${inviteLink(group.invite_token)}` });
+    await Share.share({
+      message: `Join ${group.name} on Basement Bankrolls: open the Groups tab, tap Join a group and enter ${group.invite_token}`,
+    });
   }
 
   return (
@@ -156,7 +157,11 @@ export function GroupScreen() {
       ))}
       <Button title="Start a session" onPress={() => router.push(`/group/${group.id}/new-session`)} />
       {canManage ? <Button title="Add people" variant="secondary" onPress={() => void addPeople()} /> : null}
-      {canManage ? <Button title="Share invite link" variant="secondary" onPress={invite} /> : null}
+      {canManage ? (
+        <Card onPress={invite} label={`Share invite code ${group.invite_token}`}>
+          <Row left="Invite code" sub="Tap to share. New people still need your approval." right={group.invite_token} />
+        </Card>
+      ) : null}
       {canManage && requests.length > 0 ? <SectionTitle>{`Join requests (${requests.length})`}</SectionTitle> : null}
       {canManage
         ? requests.map((r) => (

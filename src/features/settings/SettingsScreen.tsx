@@ -55,7 +55,7 @@ export function SettingsScreen() {
           if (v === 'public') {
             Alert.alert(
               'Make your profile public?',
-              "Anyone can follow you without asking and see your overall up/down and your own numbers from sessions you haven't hidden. Other players stay private.",
+              "Anyone can follow you without asking and see your overall up/down and every session you've played. Other players show as Unknown unless they're in that group or friends with the viewer.",
               [
                 { text: 'Cancel', style: 'cancel' },
                 { text: 'Make public', onPress: () => void changeVisibility('public') },

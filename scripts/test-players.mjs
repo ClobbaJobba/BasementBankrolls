@@ -86,11 +86,10 @@ export function parsePlayers(text, existing) {
   return [n];
 }
 
-export function inviteTokenFrom(text) {
-  const trimmed = String(text ?? '').trim();
-  const match = /join\/([A-Za-z0-9_-]+)/.exec(trimmed);
-  if (match) return match[1];
-  return /^[A-Za-z0-9_-]+$/.test(trimmed) ? trimmed : null;
+// "k7q-m3p" -> "K7QM3P". The database ignores case, spaces and dashes too.
+export function cleanInviteCode(text) {
+  const code = String(text ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return code.length === 6 ? code : null;
 }
 
 const money = (cents) => `$${(cents / 100).toFixed(2)}`;
@@ -165,8 +164,8 @@ async function create(settings, admin, args) {
 }
 
 async function joinGroup(settings, admin, args) {
-  const token = inviteTokenFrom(args[0]);
-  if (!token) throw new UsageError('Paste the group\'s invite link, like: join-group https://.../join/abc123');
+  const token = cleanInviteCode(args[0]);
+  if (!token) throw new UsageError('Give the group\'s 6-character invite code, like: join-group K7QM3P');
   const players = [...(await listTestPlayers(admin)).keys()].sort((a, b) => a - b);
   if (!players.length) throw new UsageError('There are no test players yet. Run: create');
   for (const n of players) {
@@ -312,7 +311,7 @@ async function remove(settings, admin) {
 const HELP = `Test players: fake accounts for trying sessions on your own. Testing only.
 
   npm run test-players -- create [how many]          Make test players (default 3, up to ${MAX_PLAYERS})
-  npm run test-players -- join-group <invite link>   They ask to join your group (approve in the app)
+  npm run test-players -- join-group <invite code>   They ask to join your group (approve in the app)
   npm run test-players -- join-session [player]      They join the newest live session in their groups
   npm run test-players -- buyin <player> <amount>    A buy-in, like: buyin 1 20   or   buyin all 20
   npm run test-players -- cashout <player> <amount>  A cash-out, like: cashout 2 35.50

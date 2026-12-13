@@ -22,7 +22,7 @@ test('a group post shows the preset name, everyone winners first, and their logs
     <FeedPost
       post={{
         kind: 'group', sessionId: 's1', name: null, fallbackName: 'Friday 10/20', groupName: 'Friday', currency: 'USD',
-        startedAt: '2026-12-13T20:00:00', endedAt: '2026-12-14T01:00:00', playerCount: 2,
+        startedAt: '2026-12-13T20:00:00', endedAt: '2026-12-14T01:00:00', playerCount: 2, isPersonal: false, others: [],
         players: [player('Bob', 'bob', -1000, 'Card dead'), player('Alice', 'alice', 1000, 'Ran hot', ['s1/a/1.jpg'])],
       }}
       urls={{ 's1/a/1.jpg': 'https://x/1.jpg' }}
@@ -39,4 +39,24 @@ test('a group post shows the preset name, everyone winners first, and their logs
   expect(screen.getByText('+$10.00')).toHaveStyle({ color: colors.win });
   expect(screen.getByText('-$10.00')).toHaveStyle({ color: colors.loss });
   expect(screen.getByText(/ – /)).toBeTruthy(); // when it started and ended
+});
+
+test('a person post shows the group, their numbers, and everyone else as unknown', async () => {
+  await render(
+    <FeedPost
+      post={{
+        kind: 'person', sessionId: null, name: 'Big Friday', fallbackName: 'Friday', groupName: 'Friday', currency: 'USD',
+        startedAt: '2026-12-13T20:00:00', endedAt: '2026-12-14T01:00:00', playerCount: 2, isPersonal: false,
+        players: [player('Alice', 'alice', 1000, null)],
+        others: [{ name: 'Unknown Player 1', results: { poker_cash: -1000 }, details: { poker_cash: { buyInCents: 2000, cashOutCents: 1000 } } }],
+      }}
+      urls={{}}
+      myUserId="me"
+      onChange={jest.fn()}
+    />,
+  );
+  expect(screen.getByText('Friday · 2 players')).toBeTruthy();
+  expect(screen.getByText('Unknown Player 1')).toBeTruthy();
+  expect(screen.getByText('In $20.00 · out $10.00')).toBeTruthy();
+  expect(screen.getByText('-$10.00')).toHaveStyle({ color: colors.loss });
 });

@@ -19,7 +19,7 @@ export interface FeedPlayer {
  */
 export interface FeedPost {
   kind: 'group' | 'person';
-  /** Set when you're in the session's group, so you can open the session. */
+  /** Set when you're in the session's group (or it's your own log), so you can open it. */
   sessionId: string | null;
   name: string | null;
   fallbackName: string;
@@ -29,6 +29,17 @@ export interface FeedPost {
   endedAt: string;
   playerCount: number;
   players: FeedPlayer[];
+  /** A personal log (a game outside the app's groups). */
+  isPersonal: boolean;
+  /** On a person post: everyone else at the table, named only for group members and friends. */
+  others: OtherPlayer[];
+}
+
+/** Someone else at the table: "Unknown Player 1" unless you're in the group or friends with them. */
+export interface OtherPlayer {
+  name: string;
+  results: Record<string, number>;
+  details: Record<string, Record<string, number | null>>;
 }
 
 /**

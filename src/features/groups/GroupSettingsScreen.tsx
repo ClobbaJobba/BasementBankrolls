@@ -110,9 +110,9 @@ function SettingsForm({
             }
           />
           <Button
-            title="Make a new invite link"
+            title="Make a new invite code"
             variant="secondary"
-            onPress={() => void run(() => resetInviteToken(group.id), 'New invite link made. The old one no longer works.')}
+            onPress={() => void run(() => resetInviteToken(group.id), 'New invite code made. The old one no longer works.')}
           />
         </>
       ) : (
