@@ -23,12 +23,15 @@ export function Card({ children, onPress, label }: { children: ReactNode; onPres
 /** A label on the left and a value on the right, inside a card. */
 export function Row({
   left,
+  aside,
   right,
   sub,
   rightTone,
   leftTone,
 }: {
   left: string;
+  /** Small grey text right after the title, on the same line (e.g. when a session ran). */
+  aside?: string;
   right?: string;
   sub?: string;
   /** Colours the right-hand text green (win) or red (loss). */
@@ -39,7 +42,10 @@ export function Row({
   return (
     <View style={styles.row}>
       <View style={styles.rowLeft}>
-        <Text style={[styles.rowTitle, leftTone && { color: colors[leftTone] }]}>{left}</Text>
+        <Text style={[styles.rowTitle, leftTone && { color: colors[leftTone] }]}>
+          {left}
+          {aside ? <Text style={styles.rowAside}>{`  ${aside}`}</Text> : null}
+        </Text>
         {sub ? <Text style={styles.rowSub}>{sub}</Text> : null}
       </View>
       {right ? (
@@ -67,6 +73,7 @@ const styles = StyleSheet.create({
   rowLeft: { flex: 1, gap: 2 },
   rowTitle: { color: colors.text, fontSize: 17, fontWeight: '600' },
   rowSub: { color: colors.muted, fontSize: 14 },
+  rowAside: { color: colors.muted, fontSize: 14, fontWeight: '400' },
   rowRight: { color: colors.text, fontSize: 17, fontVariant: ['tabular-nums'] },
   rowTone: { fontWeight: '700' },
   section: { color: colors.muted, fontSize: 13, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.8 },
