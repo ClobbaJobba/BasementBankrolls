@@ -14,7 +14,8 @@ interface AuthState {
   /** Name Apple shared at first sign-in, used to pre-fill the display name. */
   suggestedName: string | null;
   setSuggestedName(name: string | null): void;
-  refreshProfile(): Promise<void>;
+  /** Reloads the profile. Resolves false if it couldn't be loaded, so screens can say so. */
+  refreshProfile(): Promise<boolean>;
   signOut(): Promise<void>;
 }
 
@@ -30,8 +31,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const refreshProfile = useCallback(async () => {
     try {
       setProfile(await getMyProfile());
+      return true;
     } catch {
       setProfile(null);
+      return false;
     }
   }, []);
 

@@ -45,8 +45,8 @@ way into the app, so the account you make now keeps working later.
    <p>It expires in 1 hour. If you didn't ask for it, you can ignore this email.</p>
    ```
 
-   Codes can be 6 to 10 digits (Authentication > Sign In / Providers > Email > Email OTP
-   length); the app accepts any of those.
+   Then Authentication > Sign In / Providers > Email: set **Email OTP length** to `6`
+   (hosted projects start at 8, and the app expects 6).
 
 ## 2. Each time you want to test
 

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { cleanCode, EMAIL_CODE_MAX, isCompleteCode, sendEmailCode, verifyEmailCode } from '../../lib/emailSignIn';
+import { cleanCode, EMAIL_CODE_LENGTH, sendEmailCode, verifyEmailCode } from '../../lib/emailSignIn';
 import { Button } from '../../ui/Button';
 import { TextField } from '../../ui/TextField';
 import { Body } from '../../ui/Title';
@@ -19,7 +19,7 @@ const verifyErrors = {
 } as const;
 
 /**
- * Two steps: type your email and get a 6- to 10-digit code, then type the code.
+ * Two steps: type your email and get a 6-digit code, then type the code.
  * The first time an email is used, an account is made for it.
  */
 export function EmailSignIn() {
@@ -74,7 +74,7 @@ export function EmailSignIn() {
 
   return (
     <View style={styles.wrap}>
-      <Body muted>{`We sent a sign-in code to ${email.trim()}.`}</Body>
+      <Body muted>{`We sent a ${EMAIL_CODE_LENGTH}-digit code to ${email.trim()}.`}</Body>
       <TextField
         label="Code"
         value={code}
@@ -83,10 +83,10 @@ export function EmailSignIn() {
         keyboardType="number-pad"
         autoComplete="one-time-code"
         textContentType="oneTimeCode"
-        maxLength={EMAIL_CODE_MAX}
+        maxLength={EMAIL_CODE_LENGTH}
         onSubmitEditing={checkCode}
       />
-      <Button title="Sign in" onPress={checkCode} busy={busy} disabled={!isCompleteCode(code)} />
+      <Button title="Sign in" onPress={checkCode} busy={busy} disabled={code.length !== EMAIL_CODE_LENGTH} />
       <Button
         title="Use a different email"
         variant="secondary"

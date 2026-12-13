@@ -10,7 +10,7 @@ import { TextField } from '../../ui/TextField';
 import { Body, Title } from '../../ui/Title';
 import { apiErrorText, usernameErrorText } from './messages';
 
-/** Shown once after the first Sign in with Apple: pick a unique username and a display name. */
+/** Shown once after the first sign-in (Apple or email): pick a unique username and a display name. */
 export function ChooseUsernameScreen() {
   const { suggestedName, refreshProfile } = useAuth();
   const [username, setUsername] = useState('');
@@ -31,7 +31,9 @@ export function ChooseUsernameScreen() {
     setBusy(true);
     try {
       await claimUsername(check.username, displayName.trim());
-      await refreshProfile();
+      // Saved, but if the profile can't be read back the app can't move on: say so
+      // instead of leaving the button looking like it did nothing.
+      if (!(await refreshProfile())) setServerError(apiErrorText('profile_load_failed'));
     } catch (e) {
       setServerError(apiErrorText(toApiError(e).code));
     } finally {

@@ -36,8 +36,8 @@ values ('00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-0000000
 
 -- Signed out (anon role): sees nothing at all.
 set local role anon;
-select is((select count(*)::int from public.profiles), 0, 'signed-out users see no profiles');
-select is((select count(*)::int from public.groups), 0, 'signed-out users see no groups');
+select throws_ok('select count(*) from public.profiles', '42501', null, 'signed-out users cannot read profiles');
+select throws_ok('select count(*) from public.groups', '42501', null, 'signed-out users cannot read groups');
 reset role;
 
 -- Carol is signed in but in no group.
@@ -75,12 +75,14 @@ select throws_ok(
   '42501', null,
   'a member cannot insert a buy-in directly'
 );
-select is_empty(
+select throws_ok(
   $$ update public.session_players set cash_out_cents = 999999 returning id $$,
+  '42501', null,
   'a member cannot change chip stacks directly'
 );
-select is_empty(
+select throws_ok(
   $$ delete from public.groups returning id $$,
+  '42501', null,
   'a member cannot delete the group directly'
 );
 reset role;
