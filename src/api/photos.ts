@@ -33,22 +33,37 @@ export async function signPhotoUrls(paths: string[]): Promise<Record<string, str
   return Object.fromEntries((data ?? []).flatMap((d) => (d.path && d.signedUrl ? [[d.path, d.signedUrl]] : [])));
 }
 
+/** A photo picked from the library that hasn't been uploaded yet. */
+export interface PickedPhoto {
+  uri: string;
+  contentType: 'image/png' | 'image/jpeg';
+}
+
+/** Lets you pick one photo from your library. Returns null if you cancel. */
+export async function pickPhoto(): Promise<PickedPhoto | null> {
+  const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.7, allowsMultipleSelection: false });
+  if (picked.canceled || !picked.assets[0]) return null;
+  const asset = picked.assets[0];
+  return { uri: asset.uri, contentType: asset.mimeType === 'image/png' ? 'image/png' : 'image/jpeg' };
+}
+
+/** Uploads a picked photo and adds it to your log for this session. */
+export async function uploadPhoto(sessionId: string, userId: string, photo: PickedPhoto): Promise<SessionPhoto> {
+  const path = `${sessionId}/${userId}/${Crypto.randomUUID()}.${photo.contentType === 'image/png' ? 'png' : 'jpg'}`;
+  const body = await (await fetch(photo.uri)).arrayBuffer();
+  const { error } = await supabase.storage.from(BUCKET).upload(path, body, { contentType: photo.contentType });
+  if (error) throw new ApiError('upload_failed', error.message);
+  const row = unwrap(await supabase.rpc('add_session_photo', { p_path: path }));
+  return { id: row.id, userId: row.user_id, path: row.path };
+}
+
 /**
  * Lets you pick a photo from your library and adds it to your log for this session.
  * Returns null if you cancel.
  */
 export async function pickAndAddPhoto(sessionId: string, userId: string): Promise<SessionPhoto | null> {
-  const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.7, allowsMultipleSelection: false });
-  if (picked.canceled || !picked.assets[0]) return null;
-  const asset = picked.assets[0];
-  const contentType = asset.mimeType === 'image/png' ? 'image/png' : 'image/jpeg';
-  const path = `${sessionId}/${userId}/${Crypto.randomUUID()}.${contentType === 'image/png' ? 'png' : 'jpg'}`;
-
-  const body = await (await fetch(asset.uri)).arrayBuffer();
-  const { error } = await supabase.storage.from(BUCKET).upload(path, body, { contentType });
-  if (error) throw new ApiError('upload_failed', error.message);
-  const row = unwrap(await supabase.rpc('add_session_photo', { p_path: path }));
-  return { id: row.id, userId: row.user_id, path: row.path };
+  const picked = await pickPhoto();
+  return picked ? uploadPhoto(sessionId, userId, picked) : null;
 }
 
 /** Removes a photo: yours, or any in a session you run. */

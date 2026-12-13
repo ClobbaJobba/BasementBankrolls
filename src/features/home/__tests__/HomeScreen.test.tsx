@@ -11,7 +11,10 @@ jest.mock('../../../api/groups', () => ({
   ...jest.requireActual('../../../api/groups'),
   requestToJoin: jest.fn(),
   listMyGroups: () =>
-    Promise.resolve([{ id: 'g1', name: 'Friday crew', currency: 'USD', myRole: 'owner', memberNames: ['Lucas', 'Sam', 'Jo'] }]),
+    Promise.resolve([
+      { id: 'g1', name: 'Friday crew', currency: 'USD', myRole: 'owner', memberNames: ['Lucas', 'Sam', 'Jo'], hasLiveSession: false },
+      { id: 'g2', name: 'Sunday game', currency: 'USD', myRole: 'member', memberNames: ['Lucas', 'Ana'], hasLiveSession: true },
+    ]),
 }));
 
 test('shows "Your groups" with join and create at the top, and each group\'s people', async () => {
@@ -23,6 +26,13 @@ test('shows "Your groups" with join and create at the top, and each group\'s peo
   expect(await screen.findByText('3 people')).toBeTruthy();
   expect(screen.getByText('Lucas, Sam, Jo')).toBeTruthy();
   expect(screen.queryByText('USD')).toBeNull();
+});
+
+test('a group with a session going shows LIVE', async () => {
+  await render(<HomeScreen />);
+  expect(await screen.findByLabelText('Sunday game, live session now')).toBeTruthy();
+  expect(screen.getByLabelText('Friday crew')).toBeTruthy();
+  expect(screen.getAllByText('LIVE')).toHaveLength(1);
 });
 
 test('people counts read naturally', () => {

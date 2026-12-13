@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Alert, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { savePersonalLog } from '../../api/logs';
-import { removePhotoFiles } from '../../api/photos';
+import { MAX_PHOTOS_PER_PLAYER, pickPhoto, removePhotoFiles, uploadPhoto, type PickedPhoto } from '../../api/photos';
 import { toApiError } from '../../api/rpc';
 import { deleteSession, loadSession, type SessionData } from '../../api/sessions';
 import { useAuth } from '../../lib/auth';
@@ -15,6 +15,7 @@ import { Screen } from '../../ui/Screen';
 import { ErrorView, Loading } from '../../ui/StateViews';
 import { TextField } from '../../ui/TextField';
 import { colors, space } from '../../ui/theme';
+import { PhotoCarousel } from '../feed/PhotoCarousel';
 import { SessionPhotos } from '../sessions/SessionPhotos';
 import { hasTimes, logTimes } from './logTimes';
 
@@ -51,6 +52,8 @@ function LogForm({ id, existing }: { id: string | null; existing: SessionData | 
   const [cashOut, setCashOut] = useState(cents(me?.cash_out_cents));
   const [note, setNote] = useState(me?.log ?? '');
   const [busy, setBusy] = useState(false);
+  // Photos for a new log wait on the phone until the log is posted.
+  const [photos, setPhotos] = useState<PickedPhoto[]>([]);
   const [errors, setErrors] = useState<{ name?: string; buyIn?: string; cashOut?: string }>({});
 
   const buyInParsed = parseMoney(buyIn);
@@ -74,9 +77,17 @@ function LogForm({ id, existing }: { id: string | null; existing: SessionData | 
         cashOutCents: cashOutParsed.cents,
         note,
       });
-      // A new log opens as an edit, so photos can be added.
-      if (!id) router.replace(`/log/${savedId}`);
-      else router.back();
+      if (!id && photos.length > 0 && profile) {
+        try {
+          for (const photo of photos) await uploadPhoto(savedId, profile.id, photo);
+        } catch {
+          // The log is saved; open it so the missing photo can be added again.
+          Alert.alert('Your log is posted', "A photo didn't upload. You can add it again here.");
+          router.replace(`/log/${savedId}`);
+          return;
+        }
+      }
+      router.back();
     } catch (e) {
       const code = toApiError(e).code;
       Alert.alert(
@@ -88,9 +99,18 @@ function LogForm({ id, existing }: { id: string | null; existing: SessionData | 
     }
   }
 
+  async function addPhoto() {
+    try {
+      const picked = await pickPhoto();
+      if (picked) setPhotos((p) => [...p, picked]);
+    } catch {
+      Alert.alert("Couldn't open your photos", 'Check that the app is allowed to use your photo library.');
+    }
+  }
+
   function confirmDelete() {
     if (!id) return;
-    Alert.alert('Delete this log?', 'It comes off your Bankroll and your posts. This can\'t be undone.', [
+    Alert.alert('Delete this log?', 'It comes off your Bankroll and your logs. This can\'t be undone.', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete log',
@@ -148,16 +168,30 @@ function LogForm({ id, existing }: { id: string | null; existing: SessionData | 
         multiline
         maxLength={2000}
       />
-      <Text style={styles.hint}>Your friends and followers see this log on their feed.</Text>
-      <Button title={id ? 'Save changes' : 'Save log'} onPress={save} busy={busy} />
       {id && existing ? (
-        <>
-          <SessionPhotos sessionId={id} players={existing.players} myUserId={profile?.id ?? null} isHost canAdd />
-          <Button title="Delete log" variant="danger" onPress={confirmDelete} />
-        </>
+        <SessionPhotos sessionId={id} players={existing.players} myUserId={profile?.id ?? null} isHost canAdd />
       ) : (
-        <Text style={styles.hint}>You can add photos after saving.</Text>
+        <>
+          <PhotoCarousel
+            photos={photos.map((p, i) => ({
+              key: p.uri,
+              url: p.uri,
+              label: null,
+              onLongPress: () =>
+                Alert.alert('Remove this photo?', undefined, [
+                  { text: 'Cancel', style: 'cancel' },
+                  { text: 'Remove', style: 'destructive', onPress: () => setPhotos((all) => all.filter((_, j) => j !== i)) },
+                ]),
+            }))}
+          />
+          {photos.length < MAX_PHOTOS_PER_PLAYER ? (
+            <Button title={`Add a photo (${photos.length}/${MAX_PHOTOS_PER_PLAYER})`} variant="secondary" onPress={addPhoto} />
+          ) : null}
+        </>
       )}
+      <Text style={styles.hint}>Your friends and followers see this log on their feed.</Text>
+      <Button title={id ? 'Save changes' : 'Post'} onPress={save} busy={busy} />
+      {id && existing ? <Button title="Delete log" variant="danger" onPress={confirmDelete} /> : null}
     </Screen>
   );
 }

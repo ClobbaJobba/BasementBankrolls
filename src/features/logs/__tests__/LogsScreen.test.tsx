@@ -9,8 +9,9 @@ jest.mock('../../../lib/auth', () => ({ useAuth: () => ({ profile: { id: 'me' } 
 const mockFeedList = jest.fn((_props: unknown) => null);
 jest.mock('../../feed/FeedList', () => ({ FeedList: (props: unknown) => mockFeedList(props) }));
 
-test('shows your posts and a New log button', async () => {
+test('shows your logs and a New log button', async () => {
   await render(<LogsScreen />);
+  expect(screen.getByText('Your logs')).toBeTruthy();
   expect(mockFeedList).toHaveBeenCalledWith(expect.objectContaining({ view: 'people', userId: 'me' }));
   await fireEvent.press(screen.getByRole('button', { name: 'New log' }));
   expect(mockPush).toHaveBeenCalledWith('/log/new');
