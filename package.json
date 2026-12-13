@@ -55,7 +55,8 @@
     "lint": "expo lint",
     "test:db": "supabase test db",
     "db:reset": "supabase db reset",
-    "db:types": "supabase gen types typescript > src/api/database.types.ts"
+    "db:types": "supabase gen types typescript > src/api/database.types.ts",
+    "test-players": "node scripts/test-players.mjs"
   },
   "private": true,
   "jest": {

@@ -48,3 +48,6 @@ example
 # Supabase local files
 supabase/.branches
 supabase/.temp
+
+# test players tool secret key (scripts/test-players.env.example)
+scripts/test-players.env
