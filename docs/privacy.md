@@ -22,8 +22,7 @@ We don't collect your location, contacts, device identifiers for advertising, or
 ## Who can see it
 
 - **Members of a group** can see that group's sessions and results, including yours.
-- **Friends** can see your overall results and the sessions you've played. Other players in those sessions are only named if they're also the viewer's friend or in the group; otherwise they show as "Unknown Player".
-- **Followers** (and anyone, if you make your profile public) can see your overall results and your own buy-in and chip stack from each session, except sessions you hide. They never see other players. Profiles start private.
+- **Friends and followers** (and anyone, if you make your profile public) can see your overall results and every session you've played, including personal logs: the group's name, your buy-in and cash-out, your note and photos, and the other players' buy-ins and cash-outs. Other players are only named if they're the viewer's friend or the viewer is in that group; otherwise they show as "Unknown Player". Profiles start private.
 - **Signed-in users** can see your username, display name and friend/follower counts (so people can find you).
 - Nobody can see your email address or reports you've filed in the app.
 - We don't sell or share your data with advertisers or data brokers.

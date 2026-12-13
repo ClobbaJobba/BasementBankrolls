@@ -12,8 +12,6 @@ export interface PersonalLogInput {
   buyInCents: number;
   cashOutCents: number;
   note: string;
-  /** Hidden from followers (friends still see it), like a group session hidden from your profile. */
-  hidden: boolean;
 }
 
 /** Creates a log (id null) or updates one of yours. Returns its id. */
@@ -28,7 +26,6 @@ export async function savePersonalLog(id: string | null, log: PersonalLogInput):
       p_buy_in_cents: log.buyInCents,
       p_cash_out_cents: log.cashOutCents,
       p_note: log.note,
-      p_hidden: log.hidden,
     }),
   );
 }

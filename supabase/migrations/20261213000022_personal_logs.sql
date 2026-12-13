@@ -4,7 +4,7 @@
 -- Each person gets one hidden "personal" group, made the first time they save a log.
 -- A personal log is an ended poker session in that group with one player (you), so it
 -- reuses everything sessions already have: your Bankroll totals, your player post on the
--- feed for friends and followers, photos, and "hide from followers". Personal groups never
+-- feed for friends and followers, and photos. Personal groups never
 -- show in the Groups tab, can't be joined, and never make group posts.
 --
 -- Start and end times are optional. Without them, the log is stored with started_at equal
@@ -47,8 +47,7 @@ create function public.save_personal_log(
   p_ended_at timestamptz,
   p_buy_in_cents bigint,
   p_cash_out_cents bigint,
-  p_note text,
-  p_hidden boolean default false
+  p_note text
 )
 returns uuid
 language plpgsql
@@ -80,8 +79,8 @@ begin
     values (v_group, v_me, 'poker_cash', 'ended', p_started_at, p_ended_at, v_name)
     returning id into v_session;
     insert into public.session_players
-      (session_id, user_id, display_name, is_live, cash_out_cents, cash_out_approved, log, hidden_from_profile)
-    values (v_session, v_me, v_display, false, p_cash_out_cents, true, v_note, coalesce(p_hidden, false))
+      (session_id, user_id, display_name, is_live, cash_out_cents, cash_out_approved, log)
+    values (v_session, v_me, v_display, false, p_cash_out_cents, true, v_note)
     returning id into v_player;
   else
     perform 1 from public.sessions where id = v_session and group_id = v_group for update;
@@ -92,7 +91,7 @@ begin
        set name = v_name, started_at = p_started_at, ended_at = p_ended_at
      where id = v_session;
     update public.session_players
-       set cash_out_cents = p_cash_out_cents, log = v_note, hidden_from_profile = coalesce(p_hidden, false)
+       set cash_out_cents = p_cash_out_cents, log = v_note
      where session_id = v_session and user_id = v_me
     returning id into v_player;
     delete from public.buy_ins where player_id = v_player;
@@ -158,7 +157,7 @@ $$;
 
 revoke all on function private.my_personal_group() from public;
 grant execute on function private.my_personal_group() to authenticated;
-revoke all on function public.save_personal_log(uuid, text, timestamptz, timestamptz, bigint, bigint, text, boolean) from public, anon;
-grant execute on function public.save_personal_log(uuid, text, timestamptz, timestamptz, bigint, bigint, text, boolean) to authenticated;
+revoke all on function public.save_personal_log(uuid, text, timestamptz, timestamptz, bigint, bigint, text) from public, anon;
+grant execute on function public.save_personal_log(uuid, text, timestamptz, timestamptz, bigint, bigint, text) to authenticated;
 revoke all on function public.my_totals(timestamptz, timestamptz) from public, anon;
 grant execute on function public.my_totals(timestamptz, timestamptz) to authenticated;

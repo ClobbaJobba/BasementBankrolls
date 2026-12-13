@@ -2,7 +2,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(29);
+select plan(28);
 
 -- Alice and Bob are in Friday. Dave is Alice's friend (not in Friday). Erin follows Alice
 -- (private, approved). Frank is a stranger.
@@ -76,20 +76,16 @@ select pg_temp.act_as('00000000-0000-0000-0000-00000000000d');
 select is(jsonb_array_length(public.feed()), 0, 'non-members get no session summary');
 select is(public.feed(null, 20, 'people') -> 0 ->> 'kind', 'person', 'friends get a person post');
 select is(jsonb_array_length(public.feed(null, 20, 'people') -> 0 -> 'players'), 1, 'about just that person');
-select is(public.feed(null, 20, 'people') -> 0 ->> 'groupName', null, 'without the private group''s name');
+select is(public.feed(null, 20, 'people') -> 0 ->> 'groupName', 'Friday', 'with the group''s name, since every session is public');
+select ok(jsonb_array_length(public.feed(null, 20, 'people') -> 0 -> 'others') > 0, 'and everyone else''s numbers');
 select is(public.feed(null, 20, 'people') -> 0 -> 'players' -> 0 -> 'details' -> 'poker_cash' ->> 'cashOutCents', '3000', 'with her cash-out');
 select is(jsonb_array_length(public.feed(null, 20, 'people', '00000000-0000-0000-0000-00000000000b')), 0, 'filtering to someone you cannot see returns nothing');
 
--- Erin (approved follower) sees it; once Alice hides the session, she doesn't.
+-- Erin (approved follower) sees it too.
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000e');
 select is(jsonb_array_length(public.feed(null, 20, 'people')), 1, 'followers get the person post');
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000a');
-select is(jsonb_array_length(public.feed(null, 20, 'people', '00000000-0000-0000-0000-00000000000a')), 1, 'your own posts, for the Account tab');
-select public.set_hidden_from_profile('20000000-0000-0000-0000-000000000001', true);
-select pg_temp.act_as('00000000-0000-0000-0000-00000000000e');
-select is(jsonb_array_length(public.feed(null, 20, 'people')), 0, 'hidden sessions drop out of followers'' feeds');
-select pg_temp.act_as('00000000-0000-0000-0000-00000000000d');
-select is(jsonb_array_length(public.feed(null, 20, 'people')), 1, 'but friends still see them');
+select is(jsonb_array_length(public.feed(null, 20, 'people', '00000000-0000-0000-0000-00000000000a')), 1, 'your own posts, for the Logs tab');
 
 -- Leaving a group unfollows it.
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000b');

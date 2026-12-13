@@ -42,7 +42,7 @@ test('saving a new log shows the result, then opens it for photos', async () => 
   await waitFor(() => expect(save).toHaveBeenCalled());
   const [id, log] = save.mock.calls[0];
   expect(id).toBeNull();
-  expect(log).toMatchObject({ name: 'Bellagio 1/2', buyInCents: 20000, cashOutCents: 35000, hidden: false });
+  expect(log).toMatchObject({ name: 'Bellagio 1/2', buyInCents: 20000, cashOutCents: 35000 });
   expect(log.startedAt).toBe(log.endedAt); // no times entered
   expect(mockReplace).toHaveBeenCalledWith('/log/log1');
 });
@@ -51,7 +51,7 @@ test('an existing log opens filled in, and saves changes to the same log', async
   mockId = 'log1';
   (loadSession as jest.Mock).mockResolvedValue({
     session: { id: 'log1', name: 'Casino', started_at: '2026-12-12T20:00:00Z', ended_at: '2026-12-13T01:00:00Z' },
-    players: [{ id: 'p1', user_id: 'me', cash_out_cents: 5000, log: 'Rough', hidden_from_profile: true }],
+    players: [{ id: 'p1', user_id: 'me', cash_out_cents: 5000, log: 'Rough' }],
     gameData: { poker_cash: [{ amount_cents: 10000 }] },
     isPersonal: true,
   });
@@ -63,6 +63,6 @@ test('an existing log opens filled in, and saves changes to the same log', async
   await fireEvent.press(screen.getByRole('button', { name: 'Save changes' }));
   await waitFor(() => expect(save).toHaveBeenCalled());
   expect(save.mock.calls[0][0]).toBe('log1');
-  expect(save.mock.calls[0][1]).toMatchObject({ note: 'Rough', hidden: true });
+  expect(save.mock.calls[0][1]).toMatchObject({ note: 'Rough' });
   expect(save.mock.calls[0][1].startedAt).not.toBe(save.mock.calls[0][1].endedAt); // keeps its times
 });

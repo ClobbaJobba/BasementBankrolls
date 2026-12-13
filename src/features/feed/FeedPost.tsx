@@ -8,6 +8,7 @@ import { sessionTitle } from '../../lib/sessionTitle';
 import { formatSessionTimes } from '../../lib/time';
 import { Card } from '../../ui/Card';
 import { colors, space } from '../../ui/theme';
+import { inOutText } from './inOut';
 import { PhotoCarousel } from './PhotoCarousel';
 import { photoOptions } from './photoActions';
 
@@ -45,7 +46,7 @@ export function FeedPost({
     <Card onPress={post.sessionId ? () => router.push(`/session/${post.sessionId}`) : undefined} label={post.sessionId ? `Open ${title}` : undefined}>
       <Text style={styles.title}>{title}</Text>
       <Text style={styles.sub}>
-        {post.kind === 'group' ? `${post.groupName ?? ''} · ${post.playerCount} players` : `${post.playerCount} players`}
+        {post.isPersonal ? 'Personal' : [post.groupName, `${post.playerCount} players`].filter(Boolean).join(' · ')}
       </Text>
       <Text style={styles.sub}>{formatSessionTimes(post.startedAt, post.endedAt)}</Text>
       <PhotoCarousel photos={photos} />
@@ -59,12 +60,21 @@ export function FeedPost({
               <Text style={styles.name}>{p.username ? `${p.name} @${p.username}` : p.name}</Text>
               <Text style={[styles.result, tone && { color: colors[tone] }]}>{money(result)}</Text>
             </View>
-            {poker ? (
-              <Text style={styles.sub}>
-                {`In ${formatMoney(poker.buyInCents ?? 0, post.currency)} · out ${poker.cashOutCents === null || poker.cashOutCents === undefined ? '–' : formatMoney(poker.cashOutCents, post.currency)}`}
-              </Text>
-            ) : null}
+            {poker ? <Text style={styles.sub}>{inOutText(p.details, post.currency)}</Text> : null}
             {p.log ? <Text style={styles.log}>{p.log}</Text> : null}
+          </View>
+        );
+      })}
+      {(post.others ?? []).map((o) => {
+        const result = pickResult(o.results, 'combined');
+        const tone = moneyTone(result);
+        return (
+          <View key={o.name} style={styles.other}>
+            <View style={styles.line}>
+              <Text style={styles.otherName}>{o.name}</Text>
+              <Text style={[styles.otherResult, tone && { color: colors[tone] }]}>{money(result)}</Text>
+            </View>
+            {inOutText(o.details, post.currency) ? <Text style={styles.sub}>{inOutText(o.details, post.currency)}</Text> : null}
           </View>
         );
       })}
@@ -80,4 +90,7 @@ const styles = StyleSheet.create({
   name: { color: colors.text, fontWeight: '600' },
   result: { color: colors.text, fontWeight: '700', fontVariant: ['tabular-nums'] },
   log: { color: colors.text, fontStyle: 'italic' },
+  other: { paddingTop: space.xs, gap: 2 },
+  otherName: { color: colors.muted, fontWeight: '600' },
+  otherResult: { color: colors.muted, fontVariant: ['tabular-nums'] },
 });

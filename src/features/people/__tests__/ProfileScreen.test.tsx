@@ -49,12 +49,16 @@ test('followers see totals and the profile owner’s own numbers', async () => {
   (getProfileTotals as jest.Mock).mockResolvedValue([{ currency: 'USD', game_kind: 'poker_cash', result_cents: 1500 }]);
   (getProfileSessions as jest.Mock).mockResolvedValue([
     {
-      sessionId: null, groupName: null, currency: 'USD', startedAt: '2026-12-01T20:00:00Z', endedAt: null, hidden: null,
-      results: { poker_cash: 1000 }, details: { poker_cash: { buyInCents: 2000, cashOutCents: 3000 } }, others: [], playerCount: 3,
+      sessionId: null, name: null, groupName: 'Friday', isPersonal: false, currency: 'USD', startedAt: '2026-12-01T20:00:00Z', endedAt: null,
+      results: { poker_cash: 1000 }, details: { poker_cash: { buyInCents: 2000, cashOutCents: 3000 } }, playerCount: 3,
+      others: [{ name: 'Unknown Player 1', results: { poker_cash: -1000 }, details: { poker_cash: { buyInCents: 2000, cashOutCents: 1000 } } }],
     },
   ]);
   await render(<ProfileScreen />);
   expect(await screen.findByText('+$15.00')).toBeTruthy();
+  expect(screen.getByText(/Friday/)).toBeTruthy();
   expect(screen.getByText(/In \$20\.00 · out \$30\.00 · 3 players/)).toBeTruthy();
+  expect(screen.getByText(/Unknown Player 1/)).toBeTruthy();
+  expect(screen.getByText('In $20.00 · out $10.00')).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Following ✓' })).toBeTruthy();
 });

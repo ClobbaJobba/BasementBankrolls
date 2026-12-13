@@ -3,7 +3,7 @@ import { potMessage } from '../poker_cash/PokerPanel';
 import { summarizePoker, unaccountedFor } from '../poker_cash/summary';
 
 const player = (id: string, cash: number | null): SessionPlayer =>
-  ({ id, session_id: 's', user_id: id, display_name: id, is_live: cash === null, cash_out_cents: cash, hidden_from_profile: false, created_at: '' }) as SessionPlayer;
+  ({ id, session_id: 's', user_id: id, display_name: id, is_live: cash === null, cash_out_cents: cash, cash_out_approved: false, log: null, created_at: '' }) as SessionPlayer;
 const buyIn = (playerId: string, amount: number): BuyIn =>
   ({ id: `${playerId}-${amount}`, session_id: 's', player_id: playerId, amount_cents: amount, entered_by: null, created_at: '' }) as BuyIn;
 

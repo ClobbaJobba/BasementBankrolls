@@ -2,7 +2,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(17);
+select plan(16);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'a@test.local'),
@@ -45,14 +45,12 @@ select pg_temp.act_as('00000000-0000-0000-0000-00000000000a');
 select is((select sum(result_cents)::bigint from public.my_totals() where is_personal), 9000::bigint, 'personal logs add up in my_totals');
 
 -- Editing replaces the numbers and the result.
-select public.save_personal_log((select id from log1), 'Bellagio 1/2', '2026-12-12T20:00:00Z', '2026-12-13T01:00:00Z', 30000, 35000, null, true);
+select public.save_personal_log((select id from log1), 'Bellagio 1/2', '2026-12-12T20:00:00Z', '2026-12-13T01:00:00Z', 30000, 35000, null);
 reset role;
 select is((select sum(amount_cents)::bigint from public.buy_ins b join public.session_players sp on sp.id = b.player_id
             where sp.session_id = (select id from log1)), 30000::bigint, 'an edit replaces the buy-in');
 select is((select result_cents from public.session_results r join public.session_players sp on sp.id = r.player_id
             where sp.session_id = (select id from log1)), 5000::bigint, 'and the result');
-select is((select hidden_from_profile from public.session_players where session_id = (select id from log1)), true,
-  'and can hide it from followers');
 select is((select log from public.session_players where session_id = (select id from log1)), null, 'a blank note clears it');
 
 -- The rules.

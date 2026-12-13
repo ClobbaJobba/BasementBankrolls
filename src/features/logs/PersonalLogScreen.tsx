@@ -50,7 +50,6 @@ function LogForm({ id, existing }: { id: string | null; existing: SessionData | 
   const [buyIn, setBuyIn] = useState(cents(buyIns.reduce((s, b) => s + b.amount_cents, 0) || null));
   const [cashOut, setCashOut] = useState(cents(me?.cash_out_cents));
   const [note, setNote] = useState(me?.log ?? '');
-  const [hidden, setHidden] = useState(me?.hidden_from_profile ?? false);
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<{ name?: string; buyIn?: string; cashOut?: string }>({});
 
@@ -74,7 +73,6 @@ function LogForm({ id, existing }: { id: string | null; existing: SessionData | 
         buyInCents: buyInParsed.cents,
         cashOutCents: cashOutParsed.cents,
         note,
-        hidden,
       });
       // A new log opens as an edit, so photos can be added.
       if (!id) router.replace(`/log/${savedId}`);
@@ -150,11 +148,7 @@ function LogForm({ id, existing }: { id: string | null; existing: SessionData | 
         multiline
         maxLength={2000}
       />
-      <View style={styles.line}>
-        <Text style={styles.label}>Hide from followers</Text>
-        <Switch value={hidden} onValueChange={setHidden} accessibilityLabel="Hide from followers" />
-      </View>
-      <Text style={styles.hint}>{hidden ? 'Only your friends will see this log.' : 'Your friends and followers see this log on their feed.'}</Text>
+      <Text style={styles.hint}>Your friends and followers see this log on their feed.</Text>
       <Button title={id ? 'Save changes' : 'Save log'} onPress={save} busy={busy} />
       {id && existing ? (
         <>
