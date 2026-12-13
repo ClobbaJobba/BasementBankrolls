@@ -42,6 +42,6 @@ Docs: https://docs.expo.dev/eas/index.md
 
 ## This project
 
-- Product plan, v1 build plan and build log live in Lucas's Obsidian vault (`Basement Bankrolls/`), not in this repo.
+- Product plan, v1 build plan and build log live in Lucas's Obsidian vault (`Basement Bankrolls/`), not in this repo. `docs/codebase-guide.md` explains the code layout; keep it updated when structure changes.
 - Game types are plug-ins: no shared code may mention a specific game type outside `src/games/<kind>/` and that game's SQL.
 - Money is always integer cents. Run `npm test`, `npm run typecheck` and `npm run lint` before calling a task done.
