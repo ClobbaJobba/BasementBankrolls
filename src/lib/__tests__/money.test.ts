@@ -1,4 +1,4 @@
-import { formatMoney, parseMoney } from '../money';
+import { formatMoney, formatStakes, parseMoney } from '../money';
 
 describe('parseMoney', () => {
   test.each([
@@ -47,5 +47,12 @@ describe('formatMoney', () => {
   });
   test('uses the group currency', () => {
     expect(formatMoney(1000, 'EUR')).toContain('€');
+  });
+});
+
+describe('formatStakes', () => {
+  test('shows small and big blind', () => {
+    expect(formatStakes(10, 20, 'USD')).toBe('$0.10/$0.20');
+    expect(formatStakes(100, 200, 'GBP')).toBe('£1.00/£2.00');
   });
 });

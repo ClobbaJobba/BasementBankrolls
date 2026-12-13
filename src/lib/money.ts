@@ -43,3 +43,8 @@ export function formatMoney(cents: number, currency: string, opts: { sign?: bool
     signDisplay: opts.sign ? 'exceptZero' : 'auto',
   }).format(cents / 100);
 }
+
+/** Shows blinds as stakes, e.g. formatStakes(10, 20, 'USD') is "$0.10/$0.20". */
+export function formatStakes(smallBlindCents: number, bigBlindCents: number, currency: string): string {
+  return `${formatMoney(smallBlindCents, currency)}/${formatMoney(bigBlindCents, currency)}`;
+}

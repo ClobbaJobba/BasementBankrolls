@@ -9,6 +9,7 @@ import { promptMoney } from '../../ui/promptMoney';
 import { colors, space } from '../../ui/theme';
 import type { SessionView } from '../types';
 import { addBuyIn, removeBuyIn, setCashOut } from './api';
+import { describePokerSettings, type PokerSettings } from './settings';
 import { summarizePoker } from './summary';
 
 export function PokerPanel(view: SessionView) {
@@ -16,7 +17,7 @@ export function PokerPanel(view: SessionView) {
   const buyIns = (gameData.poker_cash as BuyIn[] | undefined) ?? [];
   const summary = summarizePoker(players, buyIns);
   const live = session.status === 'live';
-  const settings = session.settings as { defaultBuyInCents?: number } | null;
+  const settings = (session.settings ?? {}) as PokerSettings;
   const money = (c: number, sign = false) => formatMoney(c, currency, { sign });
 
   async function act(action: () => Promise<unknown>) {
@@ -31,6 +32,7 @@ export function PokerPanel(view: SessionView) {
   return (
     <View style={styles.wrap}>
       <SectionTitle>{`Poker · pot ${money(summary.pot)}`}</SectionTitle>
+      <Text style={styles.detail}>{describePokerSettings(settings, currency)}</Text>
       {summary.lines.map((line) => {
         const canEdit = (isOwner || line.player.id === me?.id) && (live || isOwner);
         const name = line.player.id === me?.id ? `${line.player.display_name} (you)` : line.player.display_name;
@@ -54,7 +56,7 @@ export function PokerPanel(view: SessionView) {
                     title="Buy in"
                     variant="secondary"
                     onPress={async () => {
-                      const cents = await promptMoney(`Buy-in for ${line.player.display_name}`, undefined, settings?.defaultBuyInCents);
+                      const cents = await promptMoney(`Buy-in for ${line.player.display_name}`, undefined, settings.defaultBuyInCents);
                       if (cents !== null) await act(() => addBuyIn(line.player.id, cents));
                     }}
                   />

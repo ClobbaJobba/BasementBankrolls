@@ -6,8 +6,19 @@ import type { Session, SessionPlayer } from './types';
 
 addKnownErrors(['already_in_live_session', 'session_ended', 'unknown_game']);
 
-export async function startSession(groupId: string, gameKind = 'poker_cash', settings: Json = {}): Promise<Session> {
-  return unwrap(await supabase.rpc('start_session', { p_group: groupId, p_game_kind: gameKind, p_settings: settings }));
+/** Starts a session. With a preset, the game type and settings come from the preset. */
+export async function startSession(
+  groupId: string,
+  opts: { presetId?: string; gameKind?: string; settings?: Json } = {},
+): Promise<Session> {
+  return unwrap(
+    await supabase.rpc('start_session', {
+      p_group: groupId,
+      p_game_kind: opts.gameKind ?? 'poker_cash',
+      p_settings: opts.settings ?? {},
+      ...(opts.presetId ? { p_preset: opts.presetId } : {}),
+    }),
+  );
 }
 
 export async function joinSession(sessionId: string): Promise<SessionPlayer> {

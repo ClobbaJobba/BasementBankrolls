@@ -1,8 +1,9 @@
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback } from 'react';
-import { Alert, Share } from 'react-native';
+import { ActionSheetIOS, Alert, Share } from 'react-native';
 
 import { getGroup, inviteLink, listGroupMembers } from '../../api/groups';
+import { listPresets } from '../../api/presets';
 import { toApiError } from '../../api/rpc';
 import { listGroupSessions, startSession } from '../../api/sessions';
 import { formatElapsed } from '../../lib/time';
@@ -17,8 +18,13 @@ const roleLabel = { owner: 'Owner', admin: 'Admin', member: '' } as const;
 export function GroupScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const state = useAsync(async () => {
-    const [group, members, sessions] = await Promise.all([getGroup(id), listGroupMembers(id), listGroupSessions(id)]);
-    return { group, members, sessions };
+    const [group, members, sessions, presets] = await Promise.all([
+      getGroup(id),
+      listGroupMembers(id),
+      listGroupSessions(id),
+      listPresets(id),
+    ]);
+    return { group, members, sessions, presets };
   }, [id]);
 
   useFocusEffect(
@@ -31,13 +37,26 @@ export function GroupScreen() {
   if (state.loading && !state.data) return <Loading />;
   if (!state.data) return <ErrorView onRetry={state.reload} />;
 
-  const { group, members, sessions } = state.data;
+  const { group, members, sessions, presets } = state.data;
   const liveSessions = sessions.filter((s) => s.status === 'live');
   const pastSessions = sessions.filter((s) => s.status === 'ended');
 
-  async function start() {
+  /** With presets saved, asks which one to play (or a custom game); otherwise starts straight away. */
+  function chooseAndStart() {
+    if (presets.length === 0) return void start();
+    const options = [...presets.map((p) => p.name), 'Custom game', 'Cancel'];
+    ActionSheetIOS.showActionSheetWithOptions(
+      { title: 'What are you playing?', options, cancelButtonIndex: options.length - 1 },
+      (index) => {
+        if (index < presets.length) void start(presets[index].id);
+        else if (index === presets.length) void start();
+      },
+    );
+  }
+
+  async function start(presetId?: string) {
     try {
-      const session = await startSession(group.id);
+      const session = await startSession(group.id, { presetId });
       router.push(`/session/${session.id}`);
     } catch (e) {
       const code = toApiError(e).code;
@@ -64,7 +83,7 @@ export function GroupScreen() {
           <Row left="Live session" sub="Tap to open or join" right={formatElapsed(new Date(s.started_at), new Date())} />
         </Card>
       ))}
-      <Button title="Start a session" onPress={start} />
+      <Button title="Start a session" onPress={chooseAndStart} />
       <Button title="Invite friends" variant="secondary" onPress={invite} />
       <SectionTitle>{`Members (${members.length})`}</SectionTitle>
       <Card>
@@ -78,6 +97,7 @@ export function GroupScreen() {
           <Row left={new Date(s.started_at).toLocaleDateString()} sub={s.ended_at ? `Played ${formatElapsed(new Date(s.started_at), new Date(s.ended_at))}` : undefined} />
         </Card>
       ))}
+      <Button title="Game presets" variant="secondary" onPress={() => router.push(`/group/${group.id}/presets`)} />
       <Button title="Group settings" variant="secondary" onPress={() => router.push(`/group/${group.id}/settings`)} />
     </Screen>
   );

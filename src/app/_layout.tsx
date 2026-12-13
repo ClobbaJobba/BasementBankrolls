@@ -43,6 +43,7 @@ function RootNavigator() {
         <Stack.Screen name="group/new" options={{ headerShown: true, title: 'New group', presentation: 'modal' }} />
         <Stack.Screen name="group/[id]/index" options={{ headerShown: true, title: '' }} />
         <Stack.Screen name="group/[id]/settings" options={{ headerShown: true, title: 'Group settings' }} />
+        <Stack.Screen name="group/[id]/presets" options={{ headerShown: true, title: 'Game presets' }} />
         <Stack.Screen name="join/[token]" />
         <Stack.Screen name="session/[id]" options={{ headerShown: true, title: 'Session' }} />
       </Stack.Protected>

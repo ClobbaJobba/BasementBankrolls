@@ -127,6 +127,38 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"game_presets": {
+                  Row: {
+                    "created_at": string,"created_by": string | null,"game_kind": string,"group_id": string,"id": string,"name": string,"settings": NonNullable<Json>
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by"?: string | null,"game_kind"?: string,"group_id": string,"id"?: string,"name": string,"settings"?: NonNullable<Json>
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string | null,"game_kind"?: string,"group_id"?: string,"id"?: string,"name"?: string,"settings"?: NonNullable<Json>
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "game_presets_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "game_presets_game_kind_fkey"
+      columns: ["game_kind"]
+isOneToOne: false
+      referencedRelation: "game_kinds"
+      referencedColumns: ["key"]
+    },{
+      foreignKeyName: "game_presets_group_id_fkey"
+      columns: ["group_id"]
+isOneToOne: false
+      referencedRelation: "groups"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"group_members": {
                   Row: {
                     "created_at": string,"group_id": string,"role": string,"user_id": string
@@ -267,14 +299,14 @@ isOneToOne: false
                   ]
                 },"sessions": {
                   Row: {
-                    "created_at": string,"ended_at": string | null,"game_kind": string,"group_id": string,"id": string,"owner_id": string | null,"settings": NonNullable<Json>,"started_at": string,"status": string
+                    "created_at": string,"ended_at": string | null,"game_kind": string,"group_id": string,"id": string,"owner_id": string | null,"preset_id": string | null,"settings": NonNullable<Json>,"started_at": string,"status": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"ended_at"?: string | null,"game_kind"?: string,"group_id": string,"id"?: string,"owner_id"?: string | null,"settings"?: NonNullable<Json>,"started_at"?: string,"status"?: string
+                    "created_at"?: string,"ended_at"?: string | null,"game_kind"?: string,"group_id": string,"id"?: string,"owner_id"?: string | null,"preset_id"?: string | null,"settings"?: NonNullable<Json>,"started_at"?: string,"status"?: string
                   }
                   Update: {
-                    "created_at"?: string,"ended_at"?: string | null,"game_kind"?: string,"group_id"?: string,"id"?: string,"owner_id"?: string | null,"settings"?: NonNullable<Json>,"started_at"?: string,"status"?: string
+                    "created_at"?: string,"ended_at"?: string | null,"game_kind"?: string,"group_id"?: string,"id"?: string,"owner_id"?: string | null,"preset_id"?: string | null,"settings"?: NonNullable<Json>,"started_at"?: string,"status"?: string
                   }
                   Relationships: [
                     {
@@ -294,6 +326,12 @@ isOneToOne: false
       columns: ["owner_id"]
 isOneToOne: false
       referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "sessions_preset_id_fkey"
+      columns: ["preset_id"]
+isOneToOne: false
+      referencedRelation: "game_presets"
       referencedColumns: ["id"]
     }
                   ]
@@ -351,8 +389,27 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"create_preset":
+{ Args: { "p_game_kind": string,"p_group": string,"p_name": string,"p_settings": Json }; Returns: {
+              "created_at": string,
+"created_by": string | null,
+"game_kind": string,
+"group_id": string,
+"id": string,
+"name": string,
+"settings": NonNullable<Json>
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "game_presets"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
 "delete_flip":
 { Args: { "p_flip": string }; Returns: undefined
+                           },
+"delete_preset":
+{ Args: { "p_preset": string }; Returns: undefined
                            },
 "join_group":
 { Args: { "p_token": string }; Returns: {
@@ -440,13 +497,14 @@ isOneToOne: false
 { Args: { "p_group": string,"p_role": string,"p_user": string }; Returns: undefined
                            },
 "start_session":
-{ Args: { "p_game_kind"?: string,"p_group": string,"p_settings"?: Json }; Returns: {
+{ Args: { "p_game_kind"?: string,"p_group": string,"p_preset"?: string,"p_settings"?: Json }; Returns: {
               "created_at": string,
 "ended_at": string | null,
 "game_kind": string,
 "group_id": string,
 "id": string,
 "owner_id": string | null,
+"preset_id": string | null,
 "settings": NonNullable<Json>,
 "started_at": string,
 "status": string
@@ -471,6 +529,22 @@ isOneToOne: false
                           SetofOptions: {
         from: "*"
         to: "groups"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"update_preset":
+{ Args: { "p_name": string,"p_preset": string,"p_settings": Json }; Returns: {
+              "created_at": string,
+"created_by": string | null,
+"game_kind": string,
+"group_id": string,
+"id": string,
+"name": string,
+"settings": NonNullable<Json>
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "game_presets"
         isOneToOne: true
         isSetofReturn: false
       } }

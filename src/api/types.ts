@@ -21,3 +21,4 @@ export type Session = Tables['sessions']['Row'];
 export type SessionPlayer = Tables['session_players']['Row'];
 export type BuyIn = Tables['buy_ins']['Row'];
 export type FlipRow = Tables['flips']['Row'];
+export type GamePreset = Tables['game_presets']['Row'];

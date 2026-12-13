@@ -49,7 +49,7 @@ iPhone app (src/)  ──supabase-js──>  Supabase: Auth + Postgres (+RLS, RP
 - **`src/lib/results.ts`**: `pickResult(byGame, view)` picks Poker, Flips or Combined; `ledgerDifference` checks whether chip stacks add up to buy-ins.
 - **`src/lib/money.ts`**: `parseMoney("$1,000.50")` gives 100050 cents (built from the digits as text, so floating point can't round it wrong); `formatMoney(3000, 'USD', {sign: true})` gives "+$30.00".
 - **`src/lib/time.ts`**: `formatElapsed` for the live timer; `dateWindow` for "this month/year" in the user's own time zone.
-- **`supabase/migrations/`**: `..._schema.sql` (tables), `..._rls.sql` (who can see what), `..._profile_rpc.sql` (`claim_username`).
+- **`supabase/migrations/`**: `..._schema.sql` (tables), `..._rls.sql` (who can see what), `..._profile_rpc.sql` (`claim_username`), `..._group_rpcs.sql` (create/join/manage groups), `..._session_rpcs.sql` (start, join, buy-ins, chip stacks, flips), `..._presets.sql` (game presets and settings checks).
 
 ## The database, table by table
 Money is always **integer cents** (`bigint`), never decimals, so $0.10 + $0.20 is exactly 30.
@@ -65,6 +65,7 @@ Money is always **integer cents** (`bigint`), never decimals, so $0.10 + $0.20 i
 | `buy_ins` | one buy-in or rebuy | Append-only: adding a buy-in is a new row, never "update the total". That makes simultaneous edits safe. |
 | `flips` | one heads-up side bet | Two players, an amount and a winner. CHECK constraints stop you flipping yourself or naming a winner who wasn't in it. |
 | `session_results` | one player's result for one game type in one session | Written when a session ends. Everything that shows results (leaderboards, totals, graphs) reads only this table, which is why adding a game type doesn't touch those features. |
+| `game_presets` | a saved game setup for a group, like "Friday 10/20 NLH" | `settings` uses the same JSON shape as `sessions.settings`. Starting a session from a preset copies the settings in, so editing or deleting the preset later never changes past sessions. |
 | `blocks`, `reports` | a block or abuse report | Required by Apple for apps where users see each other's content. |
 
 **Database tricks worth knowing:**
@@ -72,6 +73,23 @@ Money is always **integer cents** (`bigint`), never decimals, so $0.10 + $0.20 i
 - **Composite foreign keys** like `(player_id, session_id) → session_players(id, session_id)` guarantee a buy-in's player really belongs to that same session.
 - **Row-level security (RLS)** is on for every table. A *policy* is a WHERE clause Postgres silently adds to every query. For example, `sessions` has `using (private.is_group_member(group_id))`, so `select * from sessions` only ever returns your own groups' sessions. There are no write policies, so the only way to change data is through database functions.
 - **`security definer` functions** (like `claim_username`) run with the function owner's rights instead of the caller's. That lets them write to locked tables, but only after checking the rules themselves. They always set `search_path = ''` so nobody can trick them into using a look-alike table.
+
+## How a feature flows, end to end
+Every feature follows the same path, so once you've traced one you can read them all. Take **starting a session from a preset**:
+
+1. **Screen** `src/features/groups/GroupScreen.tsx`: tapping *Start a session* shows an iPhone action sheet listing the group's presets (plus *Custom game*).
+2. **API function** `src/api/sessions.ts` → `startSession(groupId, { presetId })` calls the database function `start_session` through `supabase.rpc(...)`.
+3. **Database function** `start_session` in `..._presets.sql` checks you're allowed (`private.check_can_start`), copies the preset's game type and settings, inserts the `sessions` row and adds you as the first player.
+4. **Errors** come back as short codes (`not_allowed`, `already_in_live_session`); `src/api/rpc.ts` turns them into an `ApiError`, and the screen shows a friendly sentence.
+5. **Live updates**: the session screen (`src/features/sessions/useLiveSession.ts`) subscribes to Supabase *Realtime*, which pushes a message whenever a row in `sessions`, `session_players`, `buy_ins` or `flips` changes. The hook then reloads, so everyone's phone stays in sync. RLS still applies, so you only hear about your own groups.
+
+**Game settings are checked twice.** `src/games/poker_cash/settings.ts` (`validatePokerSettings`) explains problems in the form before saving; the database's `private.valid_settings_poker_cash` is the real gatekeeper. `private.check_settings` finds the right checker by name (`valid_settings_<game>`), so a new game type just adds its own function and nothing shared changes.
+
+**Where the live-session pieces live:**
+- `src/features/sessions/SessionScreen.tsx`: the timer (counted from the server's `started_at`, so every phone agrees), the player list, and one *panel* per game type.
+- `src/games/poker_cash/PokerPanel.tsx`: buy-ins, rebuys and chip stacks; `summary.ts` adds them up and checks the ledger.
+- `src/games/flips/FlipsPanel.tsx`: recording flips between two players.
+- `src/features/presets/`: the presets list and form (`presetForm.ts` turns the text boxes into cents).
 
 ## How to run things (on your laptop, inside `Documents\BasementBankrolls`)
 | Command | What it does |
