@@ -183,7 +183,6 @@ function SessionCard({ s }: { s: ProfileSession }) {
   const where = s.isPersonal ? 'Personal' : s.groupName;
   const detail = [
     s.name && where ? where : null,
-    formatSessionTimes(s.startedAt, s.endedAt),
     inOutText(s.details, s.currency),
     s.isPersonal ? null : `${s.playerCount} players`,
   ]
@@ -191,7 +190,7 @@ function SessionCard({ s }: { s: ProfileSession }) {
     .join(' · ');
   return (
     <Card onPress={s.sessionId ? () => router.push(`/session/${s.sessionId}`) : undefined} label={s.sessionId ? 'Open session' : undefined}>
-      <Row left={s.name ?? where ?? 'Game'} sub={detail} right={money(total)} rightTone={moneyTone(total)} />
+      <Row left={s.name ?? where ?? 'Game'} aside={formatSessionTimes(s.startedAt, s.endedAt)} sub={detail} right={money(total)} rightTone={moneyTone(total)} />
       {s.others.map((o) => (
         <Row
           key={o.name}

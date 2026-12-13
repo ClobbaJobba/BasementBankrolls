@@ -7,6 +7,16 @@ import { formatElapsed } from '../../lib/time';
 
 const TICK_MS = 30_000;
 
+// supabase.channel(name) hands back the existing channel when one with that name is already open,
+// and an open channel can't take new listeners. Two screens for the same session (the table and
+// the cash-out screen stacked on top of it) would otherwise share one name and crash, so every
+// listener gets its own channel name.
+let channelCount = 0;
+export function liveChannelName(sessionId: string): string {
+  channelCount += 1;
+  return `session:${sessionId}:${channelCount}`;
+}
+
 export interface LiveSession {
   data: SessionData | null;
   error: Error | null;
@@ -63,7 +73,7 @@ export function useLiveSession(sessionId: string, now: () => Date = () => new Da
       if (pending) clearTimeout(pending);
       pending = setTimeout(() => void refresh(), 250); // several changes at once -> one reload
     };
-    let channel = supabase.channel(`session:${sessionId}`);
+    let channel = supabase.channel(liveChannelName(sessionId));
     for (const table of [...tables, 'session_players']) {
       channel = channel.on('postgres_changes', { event: '*', schema: 'public', table, filter: `session_id=eq.${sessionId}` }, onChange);
     }

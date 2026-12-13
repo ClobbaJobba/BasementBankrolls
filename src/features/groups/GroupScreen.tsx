@@ -16,6 +16,7 @@ import { listGroupSessions } from '../../api/sessions';
 import type { GroupMember } from '../../api/types';
 import { useAuth } from '../../lib/auth';
 import { sessionTitle } from '../../lib/sessionTitle';
+import { getGame } from '../../games/registry';
 import { formatDuration, formatElapsed, formatSessionTimes } from '../../lib/time';
 import { LeaderboardSection } from '../stats/LeaderboardSection';
 import { useAsync } from '../../lib/useAsync';
@@ -110,7 +111,8 @@ export function GroupScreen() {
         <Card key={s.id} onPress={() => router.push(`/session/${s.id}`)} label="Open live session">
           <Row
             left={sessionTitle(s, presets.find((p) => p.id === s.preset_id)?.name ?? group.name)}
-            sub={s.hostName ? `Hosted by ${s.hostName}` : 'Live now'}
+            aside={sessionWhen(s)}
+            sub={[s.hostName ? `Hosted by ${s.hostName}` : 'Live now', gameLabel(s.game_kind)].join('\n')}
             right={formatElapsed(new Date(s.started_at), new Date())}
           />
         </Card>
@@ -157,7 +159,11 @@ export function GroupScreen() {
       {pastSessions.length > 0 ? <SectionTitle>Past sessions</SectionTitle> : null}
       {pastSessions.map((s) => (
         <Card key={s.id} onPress={() => router.push(`/session/${s.id}`)} label="Open session">
-          <Row left={sessionTitle(s, presets.find((p) => p.id === s.preset_id)?.name ?? group.name)} sub={pastSessionLine(s)} />
+          <Row
+            left={sessionTitle(s, presets.find((p) => p.id === s.preset_id)?.name ?? group.name)}
+            aside={sessionWhen(s)}
+            sub={pastSessionLine(s)}
+          />
         </Card>
       ))}
       <Button title="Game presets" variant="secondary" onPress={() => router.push(`/group/${group.id}/presets`)} />
@@ -171,16 +177,22 @@ const styles = StyleSheet.create({
   requestAction: { flex: 1 },
 });
 
-/** "Hosted by Alice" above when it ran and for how long, for a finished session. */
-export function pastSessionLine(
-  s: { hostName: string | null; started_at: string; ended_at: string | null },
-  timeZone?: string,
-): string | undefined {
-  const lines = [
-    s.hostName ? `Hosted by ${s.hostName}` : null,
-    s.ended_at
-      ? `${formatSessionTimes(s.started_at, s.ended_at, timeZone)} · ${formatDuration(s.started_at, s.ended_at)}`
-      : null,
-  ].filter((l): l is string => l !== null);
-  return lines.length ? lines.join('\n') : undefined;
+/** When a session ran, shown beside its name: "Dec 13, 8:00 PM – 10:15 PM · 2h 15m", or "Started …" while live. */
+export function sessionWhen(s: { started_at: string; ended_at: string | null }, timeZone?: string): string {
+  const times = formatSessionTimes(s.started_at, s.ended_at, timeZone);
+  return s.ended_at ? `${times} · ${formatDuration(s.started_at, s.ended_at)}` : times;
+}
+
+/** The name of a session's game type, e.g. "Poker". */
+export function gameLabel(kind: string): string {
+  try {
+    return getGame(kind).label;
+  } catch {
+    return kind;
+  }
+}
+
+/** "Hosted by Alice" above the game type, for a finished session. */
+export function pastSessionLine(s: { hostName: string | null; game_kind: string }): string {
+  return [s.hostName ? `Hosted by ${s.hostName}` : null, gameLabel(s.game_kind)].filter((l): l is string => l !== null).join('\n');
 }
