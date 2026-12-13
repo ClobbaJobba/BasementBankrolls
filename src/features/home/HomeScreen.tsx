@@ -82,11 +82,18 @@ export function HomeScreen() {
         <Body muted>No groups yet. Create one, or join with an invite code from a friend.</Body>
       ) : null}
       {(groups.data ?? []).map((g) => (
-        <Card key={g.id} onPress={() => router.push(`/group/${g.id}`)} label={g.name}>
+        <Card key={g.id} onPress={() => router.push(`/group/${g.id}`)} label={g.hasLiveSession ? `${g.name}, live session now` : g.name}>
           <View style={styles.groupTop}>
             <Text style={styles.groupName} numberOfLines={1}>
               {g.name}
             </Text>
+            {g.hasLiveSession ? (
+              <View style={styles.live}>
+                <View style={styles.liveDot} />
+                <Text style={styles.liveText}>LIVE</Text>
+              </View>
+            ) : null}
+            <View style={styles.flex} />
             <Text style={styles.count}>{peopleCount(g.memberNames.length)}</Text>
           </View>
           {/* As many names as fit on one line; the rest trail off with "…". */}
@@ -105,5 +112,8 @@ const styles = StyleSheet.create({
   groupTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: space.sm },
   groupName: { color: colors.text, fontSize: 17, fontWeight: '700', flexShrink: 1 },
   count: { color: colors.muted, fontSize: 14 },
+  live: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'center' },
+  liveDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.win },
+  liveText: { color: colors.win, fontSize: 12, fontWeight: '800', letterSpacing: 0.5 },
   names: { color: colors.muted, fontSize: 14, marginTop: space.xs },
 });

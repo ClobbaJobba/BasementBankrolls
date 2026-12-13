@@ -4,14 +4,12 @@ import { ActionSheetIOS, Alert, Share, StyleSheet, View } from 'react-native';
 
 import { blockUser, listBlockedIds, reportUser, unblockUser } from '../../api/account';
 import {
-  addGroupMember,
   approveJoinRequest,
   declineJoinRequest,
   getGroup,
   listGroupMembers,
   listJoinRequests,
 } from '../../api/groups';
-import { listFriends } from '../../api/people';
 import { listPresets } from '../../api/presets';
 import { toApiError } from '../../api/rpc';
 import { listGroupSessions } from '../../api/sessions';
@@ -99,44 +97,6 @@ export function GroupScreen() {
     );
   }
 
-  /** Pick a friend who isn't in the group yet, or type any username. */
-  async function addPeople() {
-    let friends: { username: string; displayName: string; id: string }[] = [];
-    try {
-      friends = (await listFriends()).filter((f) => !members.some((m) => m.userId === f.id));
-    } catch {
-      // No friends list (e.g. offline): fall back to typing a username.
-    }
-    if (friends.length === 0) return addByUsername();
-    const options = [...friends.map((f) => f.displayName), 'Enter a username', 'Cancel'];
-    ActionSheetIOS.showActionSheetWithOptions(
-      { title: 'Add to the group', message: "They'll be in straight away.", options, cancelButtonIndex: options.length - 1 },
-      (index) => {
-        if (index < friends.length) {
-          addGroupMember(group.id, friends[index].username).then(state.reload, (e: unknown) =>
-            Alert.alert("Couldn't add them", groupErrorText(toApiError(e).code)),
-          );
-        } else if (index === friends.length) addByUsername();
-      },
-    );
-  }
-
-  function addByUsername() {
-    Alert.prompt('Add someone', "Enter their username. They'll be in the group straight away.", [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Add',
-        onPress: (username?: string) => {
-          const name = username?.trim().replace(/^@/, '');
-          if (!name) return;
-          addGroupMember(group.id, name).then(state.reload, (e: unknown) =>
-            Alert.alert("Couldn't add them", groupErrorText(toApiError(e).code)),
-          );
-        },
-      },
-    ]);
-  }
-
   async function invite() {
     await Share.share({
       message: `Join ${group.name} on Basement Bankrolls: open the Groups tab, tap Join a group and enter ${group.invite_token}`,
@@ -156,7 +116,6 @@ export function GroupScreen() {
         </Card>
       ))}
       <Button title="Start a session" onPress={() => router.push(`/group/${group.id}/new-session`)} />
-      {canManage ? <Button title="Add people" variant="secondary" onPress={() => void addPeople()} /> : null}
       {canManage ? (
         <Card onPress={invite} label={`Share invite code ${group.invite_token}`}>
           <Row left="Invite code" sub="Tap to share. New people still need your approval." right={group.invite_token} />

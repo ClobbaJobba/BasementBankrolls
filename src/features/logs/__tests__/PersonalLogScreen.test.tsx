@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import { savePersonalLog } from '../../../api/logs';
+import { pickPhoto, uploadPhoto } from '../../../api/photos';
 import { loadSession } from '../../../api/sessions';
 import { PersonalLogScreen } from '../PersonalLogScreen';
 
@@ -16,35 +17,98 @@ jest.mock('@react-native-community/datetimepicker', () => () => null);
 jest.mock('../../../lib/supabase', () => ({ supabase: {} }));
 jest.mock('../../../lib/auth', () => ({ useAuth: () => ({ profile: { id: 'me' } }) }));
 jest.mock('../../../api/logs', () => ({ savePersonalLog: jest.fn().mockResolvedValue('log1') }));
-jest.mock('../../../api/photos', () => ({ removePhotoFiles: jest.fn() }));
+jest.mock('../../../api/photos', () => ({
+  MAX_PHOTOS_PER_PLAYER: 2,
+  removePhotoFiles: jest.fn(),
+  pickPhoto: jest.fn(),
+  uploadPhoto: jest.fn().mockResolvedValue({}),
+}));
 jest.mock('../../../api/sessions', () => ({ loadSession: jest.fn(), deleteSession: jest.fn() }));
 jest.mock('../../sessions/SessionPhotos', () => ({ SessionPhotos: () => null }));
 
 const save = savePersonalLog as jest.Mock;
-beforeEach(() => save.mockClear());
+const pick = pickPhoto as jest.Mock;
+const upload = uploadPhoto as jest.Mock;
+beforeEach(() => {
+  save.mockClear();
+  pick.mockReset();
+  upload.mockClear();
+  mockReplace.mockClear();
+  mockBack.mockClear();
+});
 
 test('a new log needs a name, a buy-in and a cash-out', async () => {
   mockId = 'new';
   await render(<PersonalLogScreen />);
-  await fireEvent.press(screen.getByRole('button', { name: 'Save log' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Post' }));
   expect(screen.getByText('Give the log a name, like "Bellagio 1/2".')).toBeTruthy();
   expect(save).not.toHaveBeenCalled();
 });
 
-test('saving a new log shows the result, then opens it for photos', async () => {
+test('posting a new log shows the result, saves it and goes back to the Logs tab', async () => {
   mockId = 'new';
   await render(<PersonalLogScreen />);
   await fireEvent.changeText(screen.getByLabelText('Name'), 'Bellagio 1/2');
   await fireEvent.changeText(screen.getByLabelText('Total buy-in'), '200');
   await fireEvent.changeText(screen.getByLabelText('Cash-out'), '350');
   expect(screen.getByText('Result +$150.00')).toBeTruthy();
-  await fireEvent.press(screen.getByRole('button', { name: 'Save log' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Post' }));
   await waitFor(() => expect(save).toHaveBeenCalled());
   const [id, log] = save.mock.calls[0];
   expect(id).toBeNull();
   expect(log).toMatchObject({ name: 'Bellagio 1/2', buyInCents: 20000, cashOutCents: 35000 });
   expect(log.startedAt).toBe(log.endedAt); // no times entered
-  expect(mockReplace).toHaveBeenCalledWith('/log/log1');
+  expect(upload).not.toHaveBeenCalled();
+  expect(mockBack).toHaveBeenCalled();
+});
+
+test('a $10 buy-in and $20 cash-out is +$10 and saves as $10', async () => {
+  mockId = 'new';
+  await render(<PersonalLogScreen />);
+  await fireEvent.changeText(screen.getByLabelText('Name'), 'Home game');
+  // Typed one key at a time, like on the phone.
+  await fireEvent.changeText(screen.getByLabelText('Total buy-in'), '1');
+  await fireEvent.changeText(screen.getByLabelText('Total buy-in'), '10');
+  await fireEvent.changeText(screen.getByLabelText('Cash-out'), '2');
+  await fireEvent.changeText(screen.getByLabelText('Cash-out'), '20');
+  expect(screen.getByText('Result +$10.00')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Post' }));
+  await waitFor(() => expect(save).toHaveBeenCalled());
+  expect(save.mock.calls[0][1]).toMatchObject({ buyInCents: 1000, cashOutCents: 2000 });
+});
+
+test('photos are picked before posting and upload once the log is saved', async () => {
+  mockId = 'new';
+  pick.mockResolvedValueOnce({ uri: 'file:///a.jpg', contentType: 'image/jpeg' }).mockResolvedValueOnce({ uri: 'file:///b.jpg', contentType: 'image/jpeg' });
+  await render(<PersonalLogScreen />);
+  await fireEvent.changeText(screen.getByLabelText('Name'), 'Home game');
+  await fireEvent.changeText(screen.getByLabelText('Total buy-in'), '50');
+  await fireEvent.changeText(screen.getByLabelText('Cash-out'), '0');
+  await fireEvent.press(screen.getByRole('button', { name: 'Add a photo (0/2)' }));
+  await fireEvent.press(await screen.findByRole('button', { name: 'Add a photo (1/2)' }));
+  await waitFor(() => expect(screen.queryByRole('button', { name: /Add a photo/ })).toBeNull()); // 2 is the most
+  expect(upload).not.toHaveBeenCalled();
+  await fireEvent.press(screen.getByRole('button', { name: 'Post' }));
+  await waitFor(() => expect(upload).toHaveBeenCalledTimes(2));
+  expect(upload.mock.calls.map((c) => [c[0], c[1], c[2].uri])).toEqual([
+    ['log1', 'me', 'file:///a.jpg'],
+    ['log1', 'me', 'file:///b.jpg'],
+  ]);
+  expect(mockBack).toHaveBeenCalled();
+});
+
+test('if a photo fails to upload, the posted log opens so it can be added again', async () => {
+  mockId = 'new';
+  pick.mockResolvedValueOnce({ uri: 'file:///a.jpg', contentType: 'image/jpeg' });
+  upload.mockRejectedValueOnce(new Error('offline'));
+  await render(<PersonalLogScreen />);
+  await fireEvent.changeText(screen.getByLabelText('Name'), 'Home game');
+  await fireEvent.changeText(screen.getByLabelText('Total buy-in'), '50');
+  await fireEvent.changeText(screen.getByLabelText('Cash-out'), '0');
+  await fireEvent.press(screen.getByRole('button', { name: 'Add a photo (0/2)' }));
+  await fireEvent.press(await screen.findByRole('button', { name: 'Add a photo (1/2)' }).then(() => screen.getByRole('button', { name: 'Post' })));
+  await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/log/log1'));
+  expect(mockBack).not.toHaveBeenCalled();
 });
 
 test('an existing log opens filled in, and saves changes to the same log', async () => {

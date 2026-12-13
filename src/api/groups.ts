@@ -8,6 +8,8 @@ export interface MyGroup extends Group {
   myRole: GroupRole;
   /** Everyone in the group's display names, oldest member first. */
   memberNames: string[];
+  /** True while a session is being played in the group. */
+  hasLiveSession: boolean;
 }
 
 async function myUserId(): Promise<string> {
@@ -22,18 +24,19 @@ export async function listMyGroups(): Promise<MyGroup[]> {
   const rows = unwrap(
     await supabase
       .from('group_members')
-      .select('role, groups(*, group_members(created_at, profiles(display_name)))')
+      .select('role, groups(*, group_members(created_at, profiles(display_name)), sessions(status))')
       .eq('user_id', uid)
       .order('created_at', { ascending: false }),
   );
   return rows.flatMap((r) => {
     // Your hidden personal group (for personal logs) isn't a real group.
     if (!r.groups || r.groups.is_personal) return [];
-    const { group_members: members, ...group } = r.groups;
+    const { group_members: members, sessions, ...group } = r.groups;
     const memberNames = [...(members ?? [])]
       .sort((a, b) => a.created_at.localeCompare(b.created_at))
       .map((m) => m.profiles?.display_name ?? 'Unknown');
-    return [{ ...group, myRole: r.role as GroupRole, memberNames }];
+    const hasLiveSession = (sessions ?? []).some((x) => x.status === 'live');
+    return [{ ...group, myRole: r.role as GroupRole, memberNames, hasLiveSession }];
   });
 }
 

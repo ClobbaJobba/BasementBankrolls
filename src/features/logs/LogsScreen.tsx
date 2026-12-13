@@ -17,7 +17,7 @@ export function LogsScreen() {
     <Screen scroll>
       <Title>Logs</Title>
       <Button title="New log" onPress={() => router.push('/log/new')} />
-      <SectionTitle>Your posts</SectionTitle>
+      <SectionTitle>Your logs</SectionTitle>
       {profile ? (
         <FeedList
           view="people"

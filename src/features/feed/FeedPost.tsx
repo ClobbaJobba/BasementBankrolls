@@ -44,11 +44,13 @@ export function FeedPost({
 
   return (
     <Card onPress={post.sessionId ? () => router.push(`/session/${post.sessionId}`) : undefined} label={post.sessionId ? `Open ${title}` : undefined}>
-      <Text style={styles.title}>{title}</Text>
+      <Text style={styles.title}>
+        {title}
+        <Text style={styles.sub}>{`  ${formatSessionTimes(post.startedAt, post.endedAt)}`}</Text>
+      </Text>
       <Text style={styles.sub}>
         {post.isPersonal ? 'Personal' : [post.groupName, `${post.playerCount} players`].filter(Boolean).join(' · ')}
       </Text>
-      <Text style={styles.sub}>{formatSessionTimes(post.startedAt, post.endedAt)}</Text>
       <PhotoCarousel photos={photos} />
       {players.map((p) => {
         const poker = p.details.poker_cash;
@@ -57,7 +59,7 @@ export function FeedPost({
         return (
           <View key={p.userId ?? p.name} style={styles.player}>
             <View style={styles.line}>
-              <Text style={styles.name}>{p.username ? `${p.name} @${p.username}` : p.name}</Text>
+              <Text style={styles.name}>{p.username ? `${p.name} (@${p.username})` : p.name}</Text>
               <Text style={[styles.result, tone && { color: colors[tone] }]}>{money(result)}</Text>
             </View>
             {poker ? <Text style={styles.sub}>{inOutText(p.details, post.currency)}</Text> : null}
@@ -84,7 +86,7 @@ export function FeedPost({
 
 const styles = StyleSheet.create({
   title: { color: colors.text, fontSize: 18, fontWeight: '700' },
-  sub: { color: colors.muted, fontSize: 13 },
+  sub: { color: colors.muted, fontSize: 13, fontWeight: '400' },
   player: { paddingTop: space.sm, gap: 2 },
   line: { flexDirection: 'row', justifyContent: 'space-between' },
   name: { color: colors.text, fontWeight: '600' },

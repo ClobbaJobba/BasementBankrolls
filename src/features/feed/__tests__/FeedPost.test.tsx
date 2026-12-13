@@ -30,9 +30,11 @@ test('a group post shows the preset name, everyone winners first, and their logs
       onChange={jest.fn()}
     />,
   );
-  expect(screen.getByText('Friday 10/20')).toBeTruthy();
-  const names = screen.getAllByText(/^\w+ @(alice|bob)$/).map((n) => n.props.children);
-  expect(names).toEqual(['Alice @alice', 'Bob @bob']);
+  // The times sit on the same line as the name, in the smaller grey text.
+  expect(screen.getByText(/^Friday 10\/20/)).toBeTruthy();
+  expect(screen.getByText(/^Dec 13, 8:00/)).toHaveStyle({ color: colors.muted });
+  const names = screen.getAllByText(/^\w+ \(@(alice|bob)\)$/).map((n) => n.props.children);
+  expect(names).toEqual(['Alice (@alice)', 'Bob (@bob)']);
   expect(screen.getByText('Card dead')).toBeTruthy();
   expect(screen.getByLabelText('Photo from @alice')).toBeTruthy();
   expect(screen.getByText('In $20.00 · out $30.00')).toBeTruthy();

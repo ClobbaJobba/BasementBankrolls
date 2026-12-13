@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import {
   InputAccessoryView,
   Keyboard,
@@ -30,14 +30,36 @@ export function needsDoneBar(props: Pick<TextInputProps, 'keyboardType' | 'multi
   return !!props.multiline || NO_RETURN_KEY.has(props.keyboardType ?? 'default');
 }
 
-/** A labelled text box with an optional error or hint underneath. */
-export function TextField({ label, error, hint, ...input }: Props) {
+/**
+ * A labelled text box with an optional error or hint underneath.
+ *
+ * The box keeps its own text while you type instead of being re-set from `value` on every
+ * keystroke. With a controlled box the phone and the JavaScript can race: type "10" quickly
+ * and the box can be set back to "1" after the "0" arrives, so the digit is lost. The
+ * `value` prop is still the source of truth: when the screen changes it to something you
+ * didn't type (clearing it after a send, say), the box is updated to match.
+ */
+export function TextField({ label, error, hint, value, onChangeText, ...input }: Props) {
   const accessoryId = `done-${useId()}`;
+  // What the box shows: set when the box is created, then kept by the box itself.
+  const [typed, setTyped] = useState(value);
+  const [shown, setShown] = useState({ text: value, version: 0 });
+  if (value !== undefined && value !== typed) {
+    // The screen changed the value itself: rebuild the box showing the new text.
+    setTyped(value);
+    setShown({ text: value, version: shown.version + 1 });
+  }
   const withDoneBar = Platform.OS === 'ios' && needsDoneBar(input);
   return (
     <View style={styles.wrap}>
       <Text style={styles.label}>{label}</Text>
       <TextInput
+        key={shown.version}
+        defaultValue={shown.text}
+        onChangeText={(text) => {
+          setTyped(text);
+          onChangeText?.(text);
+        }}
         accessibilityLabel={label}
         placeholderTextColor={colors.muted}
         style={[styles.input, input.multiline ? styles.multiline : null, error ? styles.inputError : null]}

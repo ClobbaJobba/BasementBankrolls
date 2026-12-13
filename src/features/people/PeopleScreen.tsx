@@ -21,7 +21,7 @@ const openProfile = (id: string) => router.push(`/user/${id}`);
 
 /**
  * The Account tab: your profile (and Settings), requests waiting for you, your friends
- * (with Add friends to search for people). Your posts are on the Logs tab.
+ * (with Add friends to search for people). Your logs are on the Logs tab.
  */
 export function PeopleScreen() {
   const { profile } = useAuth();
