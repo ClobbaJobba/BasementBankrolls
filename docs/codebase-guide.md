@@ -30,6 +30,7 @@ iPhone app (src/)  ──supabase-js──>  Supabase: Auth + Postgres (+RLS, RP
 | `supabase/migrations/` | SQL files that build the database, run in filename order. Each is a permanent step; to change something, you add a new migration rather than editing an old one. | Version control for the database structure |
 | `supabase/tests/` | Database tests written in SQL with pgTAP. They run inside a transaction that's rolled back, so they leave nothing behind. | Unit tests for the database |
 | `supabase/config.jsonc` | Settings for the local copy of Supabase used in development, including the sign-in code email (`supabase/templates/email-code.html`). | |
+| `scripts/` | Laptop-only tools that never ship in the app. `test-players.mjs` runs fake accounts for testing sessions alone (`docs/test-players.md`). Its secret key lives in the git-ignored `scripts/test-players.env`. | Dev tools |
 | `assets/` | App icon and splash images. | |
 | `app.json` | App identity: name, iPhone bundle ID, permissions such as Sign in with Apple. | The app's passport |
 | `eas.json` | Build profiles for Expo's cloud build service (development, preview, production). | |
@@ -128,6 +129,7 @@ Session names are optional; without one the app shows the preset (or group) name
 | `npm run db:reset` | Rebuilds the local database from the migrations. |
 | `npm run test:db` | Runs the pgTAP database tests against the local database. |
 | `npm run db:types` | Regenerates the TypeScript types for the database after a migration. |
+| `npm run test-players -- help` | Fake test accounts for trying sessions on your own (`docs/test-players.md`). Testing only. |
 
 ## Design choices to keep in mind
 - **Game types are plug-ins.** Code outside a game's own folder (`src/games/<kind>/`) and its own SQL must never mention a specific game.
