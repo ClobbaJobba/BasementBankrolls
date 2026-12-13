@@ -455,17 +455,23 @@ isOneToOne: false
                   ]
                 },"sessions": {
                   Row: {
-                    "created_at": string,"ended_at": string | null,"game_kind": string,"group_id": string,"id": string,"name": string | null,"owner_id": string | null,"preset_id": string | null,"settings": NonNullable<Json>,"started_at": string,"status": string
+                    "created_at": string,"created_by": string | null,"ended_at": string | null,"game_kind": string,"group_id": string,"id": string,"name": string | null,"owner_id": string | null,"preset_id": string | null,"settings": NonNullable<Json>,"started_at": string,"status": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"ended_at"?: string | null,"game_kind"?: string,"group_id": string,"id"?: string,"name"?: string | null,"owner_id"?: string | null,"preset_id"?: string | null,"settings"?: NonNullable<Json>,"started_at"?: string,"status"?: string
+                    "created_at"?: string,"created_by"?: string | null,"ended_at"?: string | null,"game_kind"?: string,"group_id": string,"id"?: string,"name"?: string | null,"owner_id"?: string | null,"preset_id"?: string | null,"settings"?: NonNullable<Json>,"started_at"?: string,"status"?: string
                   }
                   Update: {
-                    "created_at"?: string,"ended_at"?: string | null,"game_kind"?: string,"group_id"?: string,"id"?: string,"name"?: string | null,"owner_id"?: string | null,"preset_id"?: string | null,"settings"?: NonNullable<Json>,"started_at"?: string,"status"?: string
+                    "created_at"?: string,"created_by"?: string | null,"ended_at"?: string | null,"game_kind"?: string,"group_id"?: string,"id"?: string,"name"?: string | null,"owner_id"?: string | null,"preset_id"?: string | null,"settings"?: NonNullable<Json>,"started_at"?: string,"status"?: string
                   }
                   Relationships: [
                     {
+      foreignKeyName: "sessions_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "sessions_game_kind_fkey"
       columns: ["game_kind"]
 isOneToOne: false
@@ -638,9 +644,13 @@ isOneToOne: false
 "delete_preset":
 { Args: { "p_preset": string }; Returns: undefined
                            },
+"delete_session":
+{ Args: { "p_session": string }; Returns: (string)[]
+                           },
 "end_session":
 { Args: { "p_confirm_mismatch"?: boolean,"p_session": string }; Returns: {
               "created_at": string,
+"created_by": string | null,
 "ended_at": string | null,
 "game_kind": string,
 "group_id": string,
@@ -659,7 +669,7 @@ isOneToOne: false
         isSetofReturn: false
       } },
 "feed":
-{ Args: { "p_before"?: string,"p_limit"?: number }; Returns: Json
+{ Args: { "p_before"?: string,"p_limit"?: number,"p_user"?: string,"p_view"?: string }; Returns: Json
                            },
 "follow_user":
 { Args: { "p_user": string }; Returns: string
@@ -700,7 +710,7 @@ isOneToOne: false
             }[]
                            },
 "my_totals":
-{ Args: Record<PropertyKey, never>; Returns: {
+{ Args: { "p_from"?: string,"p_to"?: string }; Returns: {
               "currency": string,"game_kind": string,"group_id": string,"group_name": string,"result_cents": number
             }[]
                            },
@@ -747,6 +757,7 @@ isOneToOne: false
 "rename_session":
 { Args: { "p_name": string,"p_session": string }; Returns: {
               "created_at": string,
+"created_by": string | null,
 "ended_at": string | null,
 "game_kind": string,
 "group_id": string,
@@ -823,6 +834,7 @@ isOneToOne: false
 "start_session":
 { Args: { "p_game_kind"?: string,"p_group": string,"p_preset"?: string,"p_settings"?: Json }; Returns: {
               "created_at": string,
+"created_by": string | null,
 "ended_at": string | null,
 "game_kind": string,
 "group_id": string,
@@ -843,6 +855,7 @@ isOneToOne: false
 "transfer_session_owner":
 { Args: { "p_new_owner": string,"p_session": string }; Returns: {
               "created_at": string,
+"created_by": string | null,
 "ended_at": string | null,
 "game_kind": string,
 "group_id": string,

@@ -2,7 +2,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(12);
+select plan(13);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'a@test.local'),
@@ -84,6 +84,8 @@ select pg_temp.act_as('00000000-0000-0000-0000-00000000000a');
 select is((select result_cents from public.my_totals() where currency = 'USD' and game_kind = 'poker_cash'), 1500::bigint,
   'my USD poker total (live session ignored)');
 select is((select result_cents from public.my_totals() where currency = 'CAD'), 700::bigint, 'other currencies are separate');
+select is((select result_cents from public.my_totals('2026-12-01 00:00Z') where currency = 'USD' and game_kind = 'poker_cash'), 1000::bigint,
+  'my totals can be limited to a time range');
 
 select * from finish();
 rollback;

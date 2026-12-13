@@ -1,17 +1,42 @@
-import { render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
+import { getMyTotals } from '../../../api/stats';
 import { StatsScreen } from '../StatsScreen';
 
 jest.mock('expo-router', () => ({ useFocusEffect: () => undefined }));
-jest.mock('../MyTotalsSection', () => ({
-  loadMyTotals: () => Promise.resolve([]),
-  MyTotalsSection: () => {
-    const { Text } = jest.requireActual('react-native');
-    return <Text>Your up/down</Text>;
-  },
-}));
+jest.mock('@react-native-community/datetimepicker', () => () => null);
+jest.mock('../../../lib/supabase', () => ({ supabase: {} }));
+jest.mock('../../../api/stats', () => ({ getMyTotals: jest.fn() }));
 
-test('the Stats tab shows your totals', async () => {
+const totals = getMyTotals as jest.Mock;
+
+beforeEach(() => {
+  totals.mockReset().mockResolvedValue([
+    { group_id: 'g1', group_name: 'Friday', currency: 'USD', game_kind: 'poker_cash', result_cents: 2500 },
+  ]);
+});
+
+test('says Bankroll, shows your total, and defaults to the past year', async () => {
   await render(<StatsScreen />);
-  expect(screen.getByText('Your up/down')).toBeTruthy();
+  expect(screen.getByText('Bankroll')).toBeTruthy();
+  expect(screen.queryByText(/Your up\/down/)).toBeNull();
+  expect(await screen.findByText('+$25.00')).toBeTruthy();
+  expect(screen.getByRole('radio', { name: 'Past year' }).props.accessibilityState.selected).toBe(true);
+  expect(totals.mock.calls[0][0].from).toBeTruthy();
+});
+
+test('picking another time frame reloads the totals', async () => {
+  await render(<StatsScreen />);
+  await fireEvent.press(screen.getByRole('radio', { name: 'Past week' }));
+  await waitFor(() => expect(totals).toHaveBeenCalledTimes(2));
+  const weekFrom = new Date(totals.mock.calls[1][0].from).getTime();
+  expect(Date.now() - weekFrom).toBeGreaterThan(6.9 * 24 * 3600 * 1000);
+  expect(Date.now() - weekFrom).toBeLessThan(7.1 * 24 * 3600 * 1000);
+});
+
+test('custom shows from and to dates', async () => {
+  await render(<StatsScreen />);
+  await fireEvent.press(screen.getByRole('radio', { name: 'Custom' }));
+  expect(screen.getByText('From')).toBeTruthy();
+  expect(screen.getByText('To')).toBeTruthy();
 });

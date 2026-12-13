@@ -30,6 +30,12 @@ export interface MyTotalsDbRow {
 }
 
 /** The signed-in user's results per group and game type. */
-export async function getMyTotals(): Promise<MyTotalsDbRow[]> {
-  return unwrap(await supabase.rpc('my_totals'));
+/** Your results per group and game. Limit to sessions that ended in [from, to) with ISO times. */
+export async function getMyTotals(range: { from?: string; to?: string } = {}): Promise<MyTotalsDbRow[]> {
+  return unwrap(
+    await supabase.rpc('my_totals', {
+      ...(range.from ? { p_from: range.from } : {}),
+      ...(range.to ? { p_to: range.to } : {}),
+    }),
+  );
 }

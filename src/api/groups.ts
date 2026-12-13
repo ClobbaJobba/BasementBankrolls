@@ -6,6 +6,8 @@ addKnownErrors(['invalid_group_name', 'invalid_currency', 'invalid_invite', 'inv
 
 export interface MyGroup extends Group {
   myRole: GroupRole;
+  /** Everyone in the group's display names, oldest member first. */
+  memberNames: string[];
 }
 
 async function myUserId(): Promise<string> {
@@ -20,11 +22,18 @@ export async function listMyGroups(): Promise<MyGroup[]> {
   const rows = unwrap(
     await supabase
       .from('group_members')
-      .select('role, groups(*)')
+      .select('role, groups(*, group_members(created_at, profiles(display_name)))')
       .eq('user_id', uid)
       .order('created_at', { ascending: false }),
   );
-  return rows.flatMap((r) => (r.groups ? [{ ...r.groups, myRole: r.role as GroupRole }] : []));
+  return rows.flatMap((r) => {
+    if (!r.groups) return [];
+    const { group_members: members, ...group } = r.groups;
+    const memberNames = [...(members ?? [])]
+      .sort((a, b) => a.created_at.localeCompare(b.created_at))
+      .map((m) => m.profiles?.display_name ?? 'Unknown');
+    return [{ ...group, myRole: r.role as GroupRole, memberNames }];
+  });
 }
 
 /** Your role in a group, or null if you're not in it. */
@@ -144,4 +153,15 @@ export async function leaveGroup(groupId: string): Promise<void> {
 /** The link friends tap to join. Opens the app at the join screen. */
 export function inviteLink(token: string): string {
   return `basementbankrolls://join/${token}`;
+}
+
+/**
+ * Pulls the invite code out of whatever someone pasted: a full invite link, or just the code.
+ * Returns null if there's nothing usable.
+ */
+export function inviteTokenFrom(text: string): string | null {
+  const trimmed = text.trim();
+  const match = /join\/([A-Za-z0-9_-]+)/.exec(trimmed);
+  if (match) return match[1];
+  return /^[A-Za-z0-9_-]+$/.test(trimmed) ? trimmed : null;
 }

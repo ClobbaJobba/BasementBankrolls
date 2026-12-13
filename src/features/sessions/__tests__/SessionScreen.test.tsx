@@ -5,7 +5,13 @@ import { SessionScreen } from '../SessionScreen';
 import { endSession, setMyLog, transferSessionOwner } from '../../../api/sessions';
 import { ApiError } from '../../../api/rpc';
 
-jest.mock('expo-router', () => ({ Stack: { Screen: () => null }, useLocalSearchParams: () => ({ id: 's1' }) }));
+const mockBack = jest.fn();
+jest.mock('expo-router', () => ({
+  router: { back: () => mockBack() },
+  Stack: { Screen: () => null },
+  useLocalSearchParams: () => ({ id: 's1' }),
+}));
+jest.mock('../../../api/photos', () => ({ removePhotoFiles: jest.fn().mockResolvedValue(undefined) }));
 jest.mock('../../../lib/auth', () => ({ useAuth: () => ({ profile: { id: 'u1' } }) }));
 jest.mock('../../../lib/supabase', () => ({ supabase: {} }));
 jest.mock('../../../api/sessions', () => ({
@@ -15,6 +21,7 @@ jest.mock('../../../api/sessions', () => ({
   transferSessionOwner: jest.fn(),
   setMyLog: jest.fn().mockResolvedValue(undefined),
   renameSession: jest.fn(),
+  deleteSession: jest.fn().mockResolvedValue([]),
 }));
 let mockRole: string | null = 'member';
 jest.mock('../SessionPhotos', () => ({ SessionPhotos: () => null }));
@@ -147,4 +154,37 @@ test('players write their own log', async () => {
   await fireEvent.changeText(screen.getByLabelText('Your log'), 'Ran hot');
   await fireEvent.press(screen.getByRole('button', { name: 'Save log' }));
   await waitFor(() => expect(setMyLog).toHaveBeenCalledWith('s1', 'Ran hot'));
+});
+
+describe('deleting a session', () => {
+  test('the person who made it can delete it, which removes it and goes back', async () => {
+    const { deleteSession } = jest.requireMock('../../../api/sessions') as { deleteSession: jest.Mock };
+    const d = sessionData('ended');
+    (d.session as Record<string, unknown>).created_by = 'u1';
+    mockData = d;
+    mockRole = 'member';
+    await render(<SessionScreen />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Delete session' }));
+    pressAlertButton('Delete session');
+    await waitFor(() => expect(deleteSession).toHaveBeenCalledWith('s1'));
+    await waitFor(() => expect(mockBack).toHaveBeenCalled());
+  });
+
+  test('a member who did not make it cannot', async () => {
+    const d = sessionData('ended');
+    (d.session as Record<string, unknown>).created_by = 'someone-else';
+    mockData = d;
+    mockRole = 'member';
+    await render(<SessionScreen />);
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Delete session' })).toBeNull());
+  });
+
+  test('the group owner can delete anyone\'s session', async () => {
+    const d = sessionData('ended');
+    (d.session as Record<string, unknown>).created_by = 'someone-else';
+    mockData = d;
+    mockRole = 'owner';
+    await render(<SessionScreen />);
+    expect(await screen.findByRole('button', { name: 'Delete session' })).toBeTruthy();
+  });
 });
