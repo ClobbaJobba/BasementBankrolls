@@ -303,7 +303,22 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "claim_username":
+            "add_buy_in":
+{ Args: { "p_amount_cents": number,"p_player": string }; Returns: {
+              "amount_cents": number,
+"created_at": string,
+"entered_by": string | null,
+"id": string,
+"player_id": string,
+"session_id": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "buy_ins"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"claim_username":
 { Args: { "p_display_name": string,"p_username": string }; Returns: {
               "avatar_url": string | null,
 "created_at": string,
@@ -336,6 +351,9 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"delete_flip":
+{ Args: { "p_flip": string }; Returns: undefined
+                           },
 "join_group":
 { Args: { "p_token": string }; Returns: {
               "created_at": string,
@@ -353,15 +371,92 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"join_session":
+{ Args: { "p_session": string }; Returns: {
+              "cash_out_cents": number | null,
+"created_at": string,
+"display_name": string,
+"hidden_from_profile": boolean,
+"id": string,
+"is_live": boolean,
+"session_id": string,
+"user_id": string | null
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "session_players"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
 "leave_group":
 { Args: { "p_group": string }; Returns: undefined
+                           },
+"my_live_session":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "group_id": string,"group_name": string,"session_id": string,"started_at": string
+            }[]
+                           },
+"record_flip":
+{ Args: { "p_amount_cents": number,"p_player_a": string,"p_player_b": string,"p_session": string,"p_winner": string }; Returns: {
+              "amount_cents": number,
+"created_at": string,
+"entered_by": string | null,
+"id": string,
+"player_a_id": string,
+"player_b_id": string,
+"session_id": string,
+"winner_id": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "flips"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"remove_buy_in":
+{ Args: { "p_buy_in": string }; Returns: undefined
                            },
 "reset_invite_token":
 { Args: { "p_group": string }; Returns: string
                            },
+"set_cash_out":
+{ Args: { "p_amount_cents": number,"p_player": string }; Returns: {
+              "cash_out_cents": number | null,
+"created_at": string,
+"display_name": string,
+"hidden_from_profile": boolean,
+"id": string,
+"is_live": boolean,
+"session_id": string,
+"user_id": string | null
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "session_players"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
 "set_member_role":
 { Args: { "p_group": string,"p_role": string,"p_user": string }; Returns: undefined
                            },
+"start_session":
+{ Args: { "p_game_kind"?: string,"p_group": string,"p_settings"?: Json }; Returns: {
+              "created_at": string,
+"ended_at": string | null,
+"game_kind": string,
+"group_id": string,
+"id": string,
+"owner_id": string | null,
+"settings": NonNullable<Json>,
+"started_at": string,
+"status": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "sessions"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
 "update_group_settings":
 { Args: { "p_currency": string,"p_group": string,"p_name": string,"p_session_starters": string }; Returns: {
               "created_at": string,

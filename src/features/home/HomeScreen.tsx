@@ -2,6 +2,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback } from 'react';
 
 import { listMyGroups } from '../../api/groups';
+import { getMyLiveSession } from '../../api/sessions';
 import { useAuth } from '../../lib/auth';
 import { useAsync } from '../../lib/useAsync';
 import { Button } from '../../ui/Button';
@@ -12,10 +13,12 @@ import { Body, Title } from '../../ui/Title';
 export function HomeScreen() {
   const { profile } = useAuth();
   const groups = useAsync(listMyGroups, []);
+  const liveSession = useAsync(getMyLiveSession, []);
 
   useFocusEffect(
     useCallback(() => {
       void groups.reload();
+      void liveSession.reload();
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []),
   );
@@ -23,6 +26,11 @@ export function HomeScreen() {
   return (
     <Screen scroll>
       <Title>{`Hi, ${profile?.display_name ?? 'there'}`}</Title>
+      {liveSession.data ? (
+        <Card onPress={() => router.push(`/session/${liveSession.data!.sessionId}`)} label="Back to your live session">
+          <Row left="You're in a live session" sub={liveSession.data.groupName} right="Open" />
+        </Card>
+      ) : null}
       <SectionTitle>Your groups</SectionTitle>
       {groups.data && groups.data.length === 0 ? (
         <Body muted>No groups yet. Create one, or open an invite link from a friend.</Body>

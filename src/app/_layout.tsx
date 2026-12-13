@@ -44,6 +44,7 @@ function RootNavigator() {
         <Stack.Screen name="group/[id]/index" options={{ headerShown: true, title: '' }} />
         <Stack.Screen name="group/[id]/settings" options={{ headerShown: true, title: 'Group settings' }} />
         <Stack.Screen name="join/[token]" />
+        <Stack.Screen name="session/[id]" options={{ headerShown: true, title: 'Session' }} />
       </Stack.Protected>
     </Stack>
   );
