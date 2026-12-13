@@ -25,11 +25,11 @@ iPhone app (src/)  ──supabase-js──>  Supabase: Auth + Postgres (+RLS, RP
 | `src/games/<kind>/` | One folder per game type (plug-in): its maths and, later, its screens. `registry.ts` lists them. | Plug-ins |
 | `src/lib/` | Plain helpers with no screens: the Supabase connection, sign-in, money, time and results maths, username rules. | A utilities library |
 | `src/ui/` | Reusable look-and-feel pieces: `Screen`, `Button`, `TextField`, `Title`, colours in `theme.ts`. | A design system |
-| `docs/` | Setup guides (Sign in with Apple, account deletion secrets), `release-checklist.md` (the steps to TestFlight that need your accounts), `privacy.md`, and `adding-a-game-type.md`. | |
+| `docs/` | Setup guides (Sign in with Apple, account deletion secrets), `release-checklist.md` (the steps to TestFlight that need your accounts), `test-on-iphone.md` (Expo Go testing, no Apple account), `privacy.md`, and `adding-a-game-type.md`. | |
 | `src/**/__tests__/` | Jest unit tests, next to the code they test. | |
 | `supabase/migrations/` | SQL files that build the database, run in filename order. Each is a permanent step; to change something, you add a new migration rather than editing an old one. | Version control for the database structure |
 | `supabase/tests/` | Database tests written in SQL with pgTAP. They run inside a transaction that's rolled back, so they leave nothing behind. | Unit tests for the database |
-| `supabase/config.jsonc` | Settings for the local copy of Supabase used in development. | |
+| `supabase/config.jsonc` | Settings for the local copy of Supabase used in development, including the sign-in code email (`supabase/templates/email-code.html`). | |
 | `assets/` | App icon and splash images. | |
 | `app.json` | App identity: name, iPhone bundle ID, permissions such as Sign in with Apple. | The app's passport |
 | `eas.json` | Build profiles for Expo's cloud build service (development, preview, production). | |
@@ -44,6 +44,7 @@ iPhone app (src/)  ──supabase-js──>  Supabase: Auth + Postgres (+RLS, RP
 - **`src/lib/supabaseConfig.ts`**: reads the two environment variables and fails with a clear message if they're missing.
 - **`src/lib/auth.tsx`**: a React *context* (a value every screen can read without passing it down by hand) holding the session and profile. `useAuth()` reads it.
 - **`src/app/_layout.tsx`**: the root. It uses `Stack.Protected` guards so only the right screens exist: signed out → Sign in; signed in without a username → Choose username; otherwise the tabs.
+- **`src/lib/emailSignIn.ts`** and **`src/features/auth/EmailSignIn.tsx`**: email sign-in. You type your email, Supabase emails a 6-digit one-time code (`signInWithOtp`), you type it in (`verifyOtp`). A new email gets an account automatically, so there's no separate sign-up. The sign-in screen hides the Apple button inside Expo Go (checked with `Constants.executionEnvironment`), because Apple only issues tokens to the real app. Delete account skips the Apple step for email-only accounts (`usesApple` in `deleteAccountFlow.ts` reads `app_metadata.providers`).
 - **`src/lib/appleSignIn.ts`**: Sign in with Apple. It makes a random one-time *nonce*, gives Apple its SHA-256 hash (Apple bakes it into the token) and gives Supabase the original, so a stolen token can't be replayed.
 - **`src/api/rpc.ts`**: database functions raise errors like `username_taken`; `toApiError` turns them into an `ApiError` with that code, and screens map codes to friendly messages.
 - **`src/games/`**: the plug-in system. `registry.ts` has `getGame(key)` and `allGames()`; `poker_cash/results.ts` has `pokerResult` (chip stack minus buy-ins); `flips/results.ts` has `flipsResult`.

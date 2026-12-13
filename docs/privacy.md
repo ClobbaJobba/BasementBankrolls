@@ -8,8 +8,8 @@ Basement Bankrolls is an iPhone app for tracking home poker games with friends. 
 
 | Data | Why |
 |---|---|
-| Your Apple ID user identifier (a random ID Apple gives the app) | To sign you in. We never see your Apple password. |
-| Your email address, if you choose to share it with Sign in with Apple (Apple lets you hide it behind a relay address) | Account recovery and important notices only. |
+| Your Apple ID user identifier (a random ID Apple gives the app), if you sign in with Apple | To sign you in. We never see your Apple password. |
+| Your email address: the one you sign in with by email, or the one you choose to share with Sign in with Apple (Apple lets you hide it behind a relay address) | To email you sign-in codes, and for account recovery and important notices only. |
 | Your username and display name | So friends in your groups can see who's who. |
 | Groups you create or join, and your role in them | To show you your groups. |
 | Game records: sessions you play in, buy-ins, chip stacks, flips, and the results worked out from them | That's what the app is for: group history, leaderboards and your totals. |

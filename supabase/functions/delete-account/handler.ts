@@ -40,6 +40,7 @@ export async function handleDeleteAccount(req: Request, deps: DeleteAccountDeps)
 
   // Revoking is best effort: if Apple is down, the person's request to delete their data
   // still wins. The failure is logged so it can be retried by hand.
+  // Email accounts send no code: there's no Apple link to revoke.
   let appleRevoked = false;
   if (typeof code === 'string' && code.length > 0) {
     try {
@@ -47,8 +48,8 @@ export async function handleDeleteAccount(req: Request, deps: DeleteAccountDeps)
     } catch (e) {
       deps.log(`apple revoke failed for ${userId}: ${String(e)}`);
     }
+    if (!appleRevoked) deps.log(`apple token not revoked for ${userId}`);
   }
-  if (!appleRevoked) deps.log(`apple token not revoked for ${userId}`);
 
   try {
     await deps.anonymizeUser(userId);

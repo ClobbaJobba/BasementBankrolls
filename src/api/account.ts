@@ -6,10 +6,11 @@ addKnownErrors(['invalid_user', 'invalid_reason']);
 /**
  * Permanently deletes the signed-in account through the delete-account Edge Function.
  * Past results stay in group history under your name, unlinked from you.
+ * Apple accounts pass a fresh Apple authorization code so the server can revoke it.
  */
-export async function deleteAccount(authorizationCode: string): Promise<void> {
+export async function deleteAccount(authorizationCode?: string): Promise<void> {
   const { data, error } = await supabase.functions.invoke<{ deleted?: boolean }>('delete-account', {
-    body: { authorizationCode },
+    body: authorizationCode ? { authorizationCode } : {},
   });
   if (error || !data?.deleted) throw new ApiError('delete_failed', error?.message);
 }

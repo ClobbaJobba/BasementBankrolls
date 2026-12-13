@@ -57,3 +57,12 @@ test('only POST is accepted', async () => {
   const res = await handleDeleteAccount(new Request('http://x', { method: 'GET' }), deps());
   expect(res.status).toBe(405);
 });
+
+test('email accounts (no Apple code) are deleted without calling Apple or logging', async () => {
+  const d = deps();
+  const res = await handleDeleteAccount(post({}), d);
+  expect(await res.json()).toEqual({ deleted: true, appleRevoked: false });
+  expect(d.revokeApple).not.toHaveBeenCalled();
+  expect(d.log).not.toHaveBeenCalled();
+  expect(d.deleteAuthUser).toHaveBeenCalledWith('u1');
+});
