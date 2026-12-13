@@ -2,7 +2,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(26);
+select plan(30);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'a@test.local'),
@@ -139,6 +139,30 @@ select throws_ok($$ select public.save_flip((select id from ids where name = 'po
     array['00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-00000000000b']::uuid[],
     '00000000-0000-0000-0000-00000000000a', now(), null) $$,
   'P0001', 'not_found', 'only flip logs can be edited as flips');
+
+-- Deleting: the same people who can edit it (whoever logged it, the owner, admins).
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000b');
+insert into ids select 'flip2', public.save_flip(null, '10000000-0000-0000-0000-000000000001', 500,
+  array['00000000-0000-0000-0000-00000000000b', '00000000-0000-0000-0000-00000000000c']::uuid[],
+  '00000000-0000-0000-0000-00000000000b', now(), null);
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000c');
+select throws_ok($$ select public.delete_session((select id from ids where name = 'flip2')) $$,
+  'P0001', 'not_allowed', 'a player who did not log it cannot delete it');
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000d');
+select lives_ok($$ select public.delete_session((select id from ids where name = 'flip2')) $$, 'a group admin can delete a flip');
+-- Admins still can't delete someone else's poker session.
+reset role;
+update public.sessions set status = 'ended', ended_at = now() where id = (select id from ids where name = 'poker');
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000d');
+select throws_ok($$ select public.delete_session((select id from ids where name = 'poker')) $$,
+  'P0001', 'not_allowed', 'a group admin cannot delete someone else''s poker session');
+-- An old flips session from before flips were logs can be deleted by its maker.
+reset role;
+insert into public.sessions (id, group_id, owner_id, created_by, game_kind, status, ended_at)
+values ('20000000-0000-0000-0000-000000000099', '10000000-0000-0000-0000-000000000001',
+        '00000000-0000-0000-0000-00000000000c', '00000000-0000-0000-0000-00000000000c', 'flips', 'ended', now());
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000c');
+select lives_ok($$ select public.delete_session('20000000-0000-0000-0000-000000000099') $$, 'an old flips session can be deleted');
 
 -- Bob (who logged it) can delete it like any ended session.
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000b');

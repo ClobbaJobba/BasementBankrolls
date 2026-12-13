@@ -50,7 +50,14 @@ export function SessionScreen() {
   const canHandOver = isLive && (isOwner || myRole.data === 'owner' || myRole.data === 'admin');
   // The person who made the session (even after handing it over) or the group owner,
   // once the session has ended.
-  const canDelete = !isLive && (session.created_by === profile?.id || myRole.data === 'owner');
+  const loggedGame = gamesForSession(session).find((g) => g.liveSessions === false);
+  // Whoever made it or the group owner, once it has ended. A logged game (a flip) can also
+  // be deleted by group admins, the same people who can edit it.
+  const canDelete =
+    !isLive &&
+    (session.created_by === profile?.id || myRole.data === 'owner' || (!!loggedGame && myRole.data === 'admin'));
+  // What to call it on the Delete button: "session", or the logged game's name ("flip").
+  const thing = loggedGame?.logEntry?.screenTitle.toLowerCase() ?? 'session';
   // Your note and photos come after you've played: once you cash out, or once the
   // session ends (a logged flip is ended from the start).
   const canPost = !!me && (!me.is_live || !isLive);
@@ -68,7 +75,7 @@ export function SessionScreen() {
     refresh: live.refresh,
   };
   // A game that's only logged after the fact (flips) has no timer, just its date.
-  const logged = gamesForSession(session).some((g) => g.liveSessions === false);
+  const logged = !!loggedGame;
 
   async function join() {
     setJoining(true);
@@ -151,12 +158,14 @@ export function SessionScreen() {
 
   function confirmDelete() {
     Alert.alert(
-      'Delete this session?',
-      "Everyone's buy-ins, cash-outs, logs and photos for it are removed, and it comes off the stats and the feed. This can't be undone.",
+      `Delete this ${thing}?`,
+      logged
+        ? "Everyone's results, notes and photos for it are removed, and it comes off the stats and the feed. This can't be undone."
+        : "Everyone's buy-ins, cash-outs, logs and photos for it are removed, and it comes off the stats and the feed. This can't be undone.",
       [
         { text: 'Cancel', style: 'cancel' },
         {
-          text: 'Delete session',
+          text: `Delete ${thing}`,
           style: 'destructive',
           onPress: async () => {
             try {
@@ -164,8 +173,10 @@ export function SessionScreen() {
               router.back();
             } catch {
               Alert.alert(
-                "Couldn't delete the session",
-                'Only the person who made it, or the group owner, can delete it, once it has ended.',
+                `Couldn't delete the ${thing}`,
+                logged
+                  ? 'Only whoever logged it, or the group owner or admins, can delete it.'
+                  : 'Only the person who made it, or the group owner, can delete it, once it has ended.',
               );
             }
           },
@@ -226,7 +237,7 @@ export function SessionScreen() {
       <SessionPhotos sessionId={session.id} players={players} myUserId={profile?.id ?? null} isHost={isOwner} canAdd={canPost} />
       {canHandOver ? <Button title="Hand over session" variant="secondary" onPress={handOver} /> : null}
       {isLive && isOwner ? <Button title="End session" variant="danger" onPress={() => confirmEnd()} busy={ending} /> : null}
-      {canDelete && !logged ? <Button title="Delete session" variant="danger" onPress={confirmDelete} /> : null}
+      {canDelete ? <Button title={`Delete ${thing}`} variant="danger" onPress={confirmDelete} /> : null}
     </Screen>
   );
 }
