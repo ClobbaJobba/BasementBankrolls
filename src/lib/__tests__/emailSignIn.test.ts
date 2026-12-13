@@ -1,4 +1,4 @@
-import { cleanCode, isValidEmail, sendEmailCode, verifyEmailCode } from '../emailSignIn';
+import { cleanCode, isCompleteCode, isValidEmail, sendEmailCode, verifyEmailCode } from '../emailSignIn';
 import { supabase } from '../supabase';
 
 jest.mock('../supabase', () => ({ supabase: { auth: { signInWithOtp: jest.fn(), verifyOtp: jest.fn() } } }));
@@ -17,9 +17,22 @@ test('isValidEmail accepts normal addresses and rejects junk', () => {
   expect(isValidEmail('')).toBe(false);
 });
 
-test('cleanCode keeps up to 6 digits', () => {
+test('cleanCode keeps only digits, up to 10', () => {
   expect(cleanCode('123 456')).toBe('123456');
-  expect(cleanCode('12-34-5678')).toBe('123456');
+  expect(cleanCode('1234-5678')).toBe('12345678');
+  expect(cleanCode('123456789012')).toBe('1234567890');
+});
+
+test('isCompleteCode needs at least 6 digits', () => {
+  expect(isCompleteCode('12345')).toBe(false);
+  expect(isCompleteCode('123456')).toBe(true);
+  expect(isCompleteCode('1234 5678')).toBe(true);
+});
+
+test('verifyEmailCode sends 8-digit codes whole', async () => {
+  verifyOtp.mockResolvedValue({ error: null });
+  expect(await verifyEmailCode('a@b.co', '1234 5678')).toBe('signed_in');
+  expect(verifyOtp).toHaveBeenCalledWith({ email: 'a@b.co', token: '12345678', type: 'email' });
 });
 
 test('sendEmailCode trims, lowercases and allows new accounts', async () => {

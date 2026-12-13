@@ -24,7 +24,7 @@ async function getToCodeStep() {
   await render(<SignInScreen />);
   await fireEvent.changeText(screen.getByLabelText('Email'), 'lucas@example.com');
   await fireEvent.press(screen.getByRole('button', { name: 'Email me a code' }));
-  expect(await screen.findByText('We sent a 6-digit code to lucas@example.com.')).toBeTruthy();
+  expect(await screen.findByText('We sent a sign-in code to lucas@example.com.')).toBeTruthy();
 }
 
 test('emails a code, then signs in with it', async () => {
@@ -55,4 +55,12 @@ test('can go back and change the email', async () => {
   await getToCodeStep();
   await fireEvent.press(screen.getByRole('button', { name: 'Use a different email' }));
   expect(screen.getByLabelText('Email')).toBeTruthy();
+});
+
+test('accepts the 8-digit codes hosted Supabase sends by default', async () => {
+  await getToCodeStep();
+  verify.mockResolvedValue('signed_in');
+  await fireEvent.changeText(screen.getByLabelText('Code'), '12345678');
+  await fireEvent.press(screen.getByRole('button', { name: 'Sign in' }));
+  expect(verify).toHaveBeenCalledWith('lucas@example.com', '12345678');
 });

@@ -5,7 +5,7 @@ loads the app's code from your laptop over Wi-Fi. No $99 Apple account is needed
 
 What works in Expo Go: everything except **Sign in with Apple**. Apple only issues sign-in
 tokens to the real app, so inside Expo Go the sign-in screen shows email sign-in only
-(type your email, get a 6-digit code, type it in). Email sign-in is a normal, permanent
+(type your email, get a code, type it in). Email sign-in is a normal, permanent
 way into the app, so the account you make now keeps working later.
 
 ## 1. One-time setup (about 15 minutes)
@@ -26,8 +26,16 @@ way into the app, so the account you make now keeps working later.
    - `npx supabase link` and pick your project. It asks for your database password; type
      it in the terminal only.
    - `npx supabase db push` and answer `Y`.
-6. **Make the sign-in email show the code.** Supabase dashboard > Authentication > Emails
-   (Templates). In both **Magic Link** and **Confirm signup**, set the subject to
+6. **Give Supabase an email sender.** Supabase only lets you edit its emails once you use
+   your own sender. The free, no-domain option is a Gmail account:
+   - Ideally make a Gmail just for the app (e.g. `basementbankrolls.app@gmail.com`).
+   - Turn on 2-Step Verification at myaccount.google.com/security, then create an
+     **app password** at myaccount.google.com/apppasswords (name it `Supabase`).
+   - Supabase dashboard > Authentication > Emails > SMTP Settings > **Enable custom SMTP**:
+     sender email = the Gmail, sender name = `Basement Bankrolls`, host `smtp.gmail.com`,
+     port `465`, username = the full Gmail address, password = the app password. Save.
+7. **Make the sign-in email show the code.** Same Emails page, Templates. In both
+   **Magic Link** and **Confirm signup**, set the subject to
    `Your Basement Bankrolls sign-in code` and the body to:
 
    ```html
@@ -37,8 +45,8 @@ way into the app, so the account you make now keeps working later.
    <p>It expires in 1 hour. If you didn't ask for it, you can ignore this email.</p>
    ```
 
-   Then Authentication > Sign In / Providers > Email: make sure Email is **enabled**, and
-   check the **Email OTP length** is 6.
+   Codes can be 6 to 10 digits (Authentication > Sign In / Providers > Email > Email OTP
+   length); the app accepts any of those.
 
 ## 2. Each time you want to test
 
@@ -51,11 +59,9 @@ way into the app, so the account you make now keeps working later.
 
 ## 3. Limits to know about
 
-- **Who can get a code.** Supabase's built-in email sender only emails addresses on your
-  Supabase team, and only about **2 emails an hour** for the whole project. That's fine for
-  you alone. To let friends sign in, add them to your Supabase team (Organization settings
-  > Team) or, better, connect a free email sender like Resend under Authentication >
-  Emails > SMTP Settings. A custom sender is required before release anyway.
+- **Who can get a code.** With the Gmail sender, anyone can. Gmail allows about 500 emails
+  a day, plenty for testing. Before the App Store release, switch to a sender on your own
+  domain (e.g. Resend) so codes don't come from a Gmail address.
 - **Photos.** Picking from your photo library works in Expo Go.
 - **Friends testing on their phones.** Each friend needs Expo Go, the same Wi-Fi or the
   tunnel, and your laptop running. For a crew test, TestFlight (see `release-checklist.md`)
