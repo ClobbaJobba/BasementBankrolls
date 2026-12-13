@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { ActionSheetIOS, Alert, StyleSheet, Text, View } from 'react-native';
 
 import { getMyGroupRole } from '../../api/groups';
+import { setHiddenFromProfile } from '../../api/people';
 import { endSession, gamesForSession, joinSession, transferSessionOwner } from '../../api/sessions';
 import { toApiError } from '../../api/rpc';
 import { getGame } from '../../games/registry';
@@ -150,6 +151,20 @@ export function SessionScreen() {
       {gamesForSession(session).map((game) =>
         game.Panel ? <game.Panel key={game.key} {...view} /> : null,
       )}
+      {!isLive && me ? (
+        <Button
+          title={me.hidden_from_profile ? 'Show on my profile' : 'Hide from my profile'}
+          variant="secondary"
+          onPress={() =>
+            void setHiddenFromProfile(session.id, !me.hidden_from_profile).then(live.refresh, () =>
+              Alert.alert("Couldn't change that", 'Check your connection and try again.'),
+            )
+          }
+        />
+      ) : null}
+      {!isLive && me?.hidden_from_profile ? (
+        <Text style={styles.ownerLine}>Hidden from your followers. Friends and group members still see it.</Text>
+      ) : null}
       {canHandOver ? <Button title="Hand over session" variant="secondary" onPress={handOver} /> : null}
       {isLive && isOwner ? <Button title="End session" variant="danger" onPress={confirmEnd} busy={ending} /> : null}
     </Screen>

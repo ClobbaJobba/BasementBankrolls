@@ -14,8 +14,8 @@ export default function TabsLayout() {
         sceneStyle: { backgroundColor: colors.background },
       }}
     >
-      <Tabs.Screen name="index" options={{ title: 'Home' }} />
-      <Tabs.Screen name="settings" options={{ title: 'Settings' }} />
+      <Tabs.Screen name="index" options={{ title: 'Groups' }} />
+      <Tabs.Screen name="people" options={{ title: 'People' }} />
     </Tabs>
   );
 }

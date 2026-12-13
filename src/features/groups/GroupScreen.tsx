@@ -12,6 +12,7 @@ import {
   listGroupMembers,
   listJoinRequests,
 } from '../../api/groups';
+import { listFriends } from '../../api/people';
 import { listPresets } from '../../api/presets';
 import { toApiError } from '../../api/rpc';
 import { listGroupSessions, startSession } from '../../api/sessions';
@@ -93,15 +94,17 @@ export function GroupScreen() {
   /** Block, unblock or report another member (App Store rules require both). */
   function memberActions(m: GroupMember) {
     const isBlocked = blocked.includes(m.userId);
-    const options = [isBlocked ? 'Unblock' : 'Block', 'Report', 'Cancel'];
+    const options = ['View profile', isBlocked ? 'Unblock' : 'Block', 'Report', 'Cancel'];
     ActionSheetIOS.showActionSheetWithOptions(
-      { title: m.displayName, options, cancelButtonIndex: 2, destructiveButtonIndex: isBlocked ? undefined : 0 },
+      { title: m.displayName, options, cancelButtonIndex: 3, destructiveButtonIndex: isBlocked ? undefined : 1 },
       (index) => {
         if (index === 0) {
+          router.push(`/user/${m.userId}`);
+        } else if (index === 1) {
           void (isBlocked ? unblockUser(m.userId) : blockUser(m.userId)).then(state.reload, () =>
             Alert.alert('Something went wrong', 'Check your connection and try again.'),
           );
-        } else if (index === 1) {
+        } else if (index === 2) {
           Alert.prompt(`Report ${m.displayName}`, "What happened? We'll review it.", [
             { text: 'Cancel', style: 'cancel' },
             {
@@ -123,6 +126,28 @@ export function GroupScreen() {
   function answerRequest(userId: string, approve: boolean) {
     (approve ? approveJoinRequest(group.id, userId) : declineJoinRequest(group.id, userId)).then(state.reload, (e: unknown) =>
       Alert.alert('Something went wrong', groupErrorText(toApiError(e).code)),
+    );
+  }
+
+  /** Pick a friend who isn't in the group yet, or type any username. */
+  async function addPeople() {
+    let friends: { username: string; displayName: string; id: string }[] = [];
+    try {
+      friends = (await listFriends()).filter((f) => !members.some((m) => m.userId === f.id));
+    } catch {
+      // No friends list (e.g. offline): fall back to typing a username.
+    }
+    if (friends.length === 0) return addByUsername();
+    const options = [...friends.map((f) => f.displayName), 'Enter a username', 'Cancel'];
+    ActionSheetIOS.showActionSheetWithOptions(
+      { title: 'Add to the group', message: "They'll be in straight away.", options, cancelButtonIndex: options.length - 1 },
+      (index) => {
+        if (index < friends.length) {
+          addGroupMember(group.id, friends[index].username).then(state.reload, (e: unknown) =>
+            Alert.alert("Couldn't add them", groupErrorText(toApiError(e).code)),
+          );
+        } else if (index === friends.length) addByUsername();
+      },
     );
   }
 
@@ -155,7 +180,7 @@ export function GroupScreen() {
         </Card>
       ))}
       <Button title="Start a session" onPress={chooseAndStart} />
-      {canManage ? <Button title="Add people" variant="secondary" onPress={addByUsername} /> : null}
+      {canManage ? <Button title="Add people" variant="secondary" onPress={() => void addPeople()} /> : null}
       {canManage ? <Button title="Share invite link" variant="secondary" onPress={invite} /> : null}
       {canManage && requests.length > 0 ? <SectionTitle>{`Join requests (${requests.length})`}</SectionTitle> : null}
       {canManage

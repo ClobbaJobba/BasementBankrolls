@@ -16,7 +16,7 @@ select has_table('public', 'buy_ins', 'buy_ins table exists');
 select has_table('public', 'flips', 'flips table exists');
 select has_table('public', 'blocks', 'blocks table exists');
 select has_table('public', 'reports', 'reports table exists');
-select hasnt_table('public', 'friendships', 'friendships is not part of v1');
+select has_table('public', 'friendships', 'friendships moved into v1 (2026-12-13)');
 
 -- Row-level security is switched on for every table in the public schema.
 select is(

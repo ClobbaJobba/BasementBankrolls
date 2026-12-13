@@ -13,6 +13,7 @@ Basement Bankrolls is an iPhone app for tracking home poker games with friends. 
 | Your username and display name | So friends in your groups can see who's who. |
 | Groups you create or join, and your role in them | To show you your groups. |
 | Game records: sessions you play in, buy-ins, chip stacks, flips, and the results worked out from them | That's what the app is for: group history, leaderboards and your totals. |
+| Your friends, the people you follow and who follow you | So friends and followers can see the results you've chosen to share. |
 | People you block and reports you send | To keep the community safe (an App Store requirement). |
 
 We don't collect your location, contacts, photos, device identifiers for advertising, or browsing activity.
@@ -20,7 +21,9 @@ We don't collect your location, contacts, photos, device identifiers for adverti
 ## Who can see it
 
 - **Members of a group** can see that group's sessions and results, including yours.
-- **Signed-in users** can see your username and display name (so friends can find you).
+- **Friends** can see your overall results and the sessions you've played. Other players in those sessions are only named if they're also the viewer's friend or in the group; otherwise they show as "Unknown Player".
+- **Followers** (and anyone, if you make your profile public) can see your overall results and your own buy-in and chip stack from each session, except sessions you hide. They never see other players. Profiles start private.
+- **Signed-in users** can see your username, display name and friend/follower counts (so people can find you).
 - Nobody can see your email address or reports you've filed in the app.
 - We don't sell or share your data with advertisers or data brokers.
 

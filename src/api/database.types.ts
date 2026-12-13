@@ -113,6 +113,84 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"follows": {
+                  Row: {
+                    "created_at": string,"followee_id": string,"follower_id": string,"status": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"followee_id": string,"follower_id": string,"status": string
+                  }
+                  Update: {
+                    "created_at"?: string,"followee_id"?: string,"follower_id"?: string,"status"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "follows_followee_id_fkey"
+      columns: ["followee_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "follows_follower_id_fkey"
+      columns: ["follower_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"friend_requests": {
+                  Row: {
+                    "created_at": string,"from_id": string,"to_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"from_id": string,"to_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"from_id"?: string,"to_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "friend_requests_from_id_fkey"
+      columns: ["from_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "friend_requests_to_id_fkey"
+      columns: ["to_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"friendships": {
+                  Row: {
+                    "created_at": string,"user_a": string,"user_b": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"user_a": string,"user_b": string
+                  }
+                  Update: {
+                    "created_at"?: string,"user_a"?: string,"user_b"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "friendships_user_a_fkey"
+      columns: ["user_a"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "friendships_user_b_fkey"
+      columns: ["user_b"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"game_kinds": {
                   Row: {
                     "created_at": string,"is_side_game": boolean,"key": string,"label": string
@@ -407,6 +485,9 @@ isOneToOne: false
 "block_user":
 { Args: { "p_user": string }; Returns: undefined
                            },
+"cancel_friend_request":
+{ Args: { "p_to": string }; Returns: undefined
+                           },
 "cancel_join_request":
 { Args: { "p_group": string }; Returns: undefined
                            },
@@ -487,6 +568,9 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"follow_user":
+{ Args: { "p_user": string }; Returns: string
+                           },
 "group_leaderboard":
 { Args: { "p_from"?: string,"p_group": string,"p_to"?: string }; Returns: {
               "display_name": string,"game_kind": string,"result_cents": number,"sessions_played": number,"user_id": string
@@ -522,6 +606,17 @@ isOneToOne: false
               "currency": string,"game_kind": string,"group_id": string,"group_name": string,"result_cents": number
             }[]
                            },
+"profile_sessions":
+{ Args: { "p_limit"?: number,"p_user": string }; Returns: Json
+                           },
+"profile_totals":
+{ Args: { "p_user": string }; Returns: {
+              "currency": string,"game_kind": string,"result_cents": number
+            }[]
+                           },
+"profile_view":
+{ Args: { "p_user": string }; Returns: Json
+                           },
 "record_flip":
 { Args: { "p_amount_cents": number,"p_player_a": string,"p_player_b": string,"p_session": string,"p_winner": string }; Returns: {
               "amount_cents": number,
@@ -542,6 +637,12 @@ isOneToOne: false
 "remove_buy_in":
 { Args: { "p_buy_in": string }; Returns: undefined
                            },
+"remove_follower":
+{ Args: { "p_follower": string }; Returns: undefined
+                           },
+"remove_friend":
+{ Args: { "p_user": string }; Returns: undefined
+                           },
 "report_user":
 { Args: { "p_reason": string,"p_user": string }; Returns: undefined
                            },
@@ -552,6 +653,20 @@ isOneToOne: false
                            },
 "reset_invite_token":
 { Args: { "p_group": string }; Returns: string
+                           },
+"respond_follow_request":
+{ Args: { "p_accept": boolean,"p_follower": string }; Returns: undefined
+                           },
+"respond_friend_request":
+{ Args: { "p_accept": boolean,"p_from": string }; Returns: undefined
+                           },
+"search_users":
+{ Args: { "p_query": string }; Returns: {
+              "display_name": string,"id": string,"username": string
+            }[]
+                           },
+"send_friend_request":
+{ Args: { "p_user": string }; Returns: string
                            },
 "set_cash_out":
 { Args: { "p_amount_cents": number,"p_player": string }; Returns: {
@@ -570,8 +685,14 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"set_hidden_from_profile":
+{ Args: { "p_hidden": boolean,"p_session": string }; Returns: undefined
+                           },
 "set_member_role":
 { Args: { "p_group": string,"p_role": string,"p_user": string }; Returns: undefined
+                           },
+"set_profile_visibility":
+{ Args: { "p_visibility": string }; Returns: undefined
                            },
 "start_session":
 { Args: { "p_game_kind"?: string,"p_group": string,"p_preset"?: string,"p_settings"?: Json }; Returns: {
@@ -612,6 +733,9 @@ isOneToOne: false
         isSetofReturn: false
       } },
 "unblock_user":
+{ Args: { "p_user": string }; Returns: undefined
+                           },
+"unfollow_user":
 { Args: { "p_user": string }; Returns: undefined
                            },
 "update_group_settings":
