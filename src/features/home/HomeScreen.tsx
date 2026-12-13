@@ -2,7 +2,8 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
 
-import { inviteTokenFrom, listMyGroups } from '../../api/groups';
+import { cleanInviteCode, listMyGroups, requestToJoin } from '../../api/groups';
+import { toApiError } from '../../api/rpc';
 import { getMyLiveSession } from '../../api/sessions';
 import { useAsync } from '../../lib/useAsync';
 import { Button } from '../../ui/Button';
@@ -10,25 +11,42 @@ import { Card, Row } from '../../ui/Card';
 import { Screen } from '../../ui/Screen';
 import { colors, space } from '../../ui/theme';
 import { Body, Title } from '../../ui/Title';
+import { groupErrorText } from '../groups/messages';
 
 /** "4 people" / "1 person". */
 export function peopleCount(n: number): string {
   return `${n} ${n === 1 ? 'person' : 'people'}`;
 }
 
-/** Asks for an invite link or code, then opens the join screen for it. */
-export function promptJoinGroup() {
-  Alert.prompt('Join a group', 'Paste the invite link (or code) a group owner or admin sent you.', [
-    { text: 'Cancel', style: 'cancel' },
-    {
-      text: 'Join',
-      onPress: (text?: string) => {
-        const token = inviteTokenFrom(text ?? '');
-        if (token) router.push(`/join/${token}`);
-        else Alert.alert("That doesn't look like an invite", 'Ask a group owner or admin to share the invite link again.');
+/** Asks for a group's invite code, then sends a request to join (or opens it, if you're in). */
+export function promptJoinGroup(problem?: string) {
+  Alert.prompt(
+    'Join a group',
+    problem ?? "Enter the 6-character invite code from the group's owner or admin.",
+    [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Join',
+        onPress: (text?: string) => {
+          const code = cleanInviteCode(text ?? '');
+          if (!code) {
+            promptJoinGroup('Invite codes are 6 letters and numbers, like K7QM3P.');
+            return;
+          }
+          requestToJoin(code).then(
+            (r) => {
+              if (r.status === 'member') router.push(`/group/${r.groupId}`);
+              else Alert.alert('Request sent', `You've asked to join ${r.groupName}. It shows up here once an owner or admin approves.`);
+            },
+            (e: unknown) => Alert.alert("Couldn't join", groupErrorText(toApiError(e).code)),
+          );
+        },
       },
-    },
-  ]);
+    ],
+    'plain-text',
+    '',
+    'default',
+  );
 }
 
 /** The Groups tab: join or create a group, your live session if any, and your groups. */
@@ -49,7 +67,7 @@ export function HomeScreen() {
       <Title>Your groups</Title>
       <View style={styles.actions}>
         <View style={styles.flex}>
-          <Button title="Join a group" variant="secondary" onPress={promptJoinGroup} />
+          <Button title="Join a group" variant="secondary" onPress={() => promptJoinGroup()} />
         </View>
         <View style={styles.flex}>
           <Button title="Create a group" onPress={() => router.push('/group/new')} />
@@ -61,7 +79,7 @@ export function HomeScreen() {
         </Card>
       ) : null}
       {groups.data && groups.data.length === 0 ? (
-        <Body muted>No groups yet. Create one, or join with an invite link from a friend.</Body>
+        <Body muted>No groups yet. Create one, or join with an invite code from a friend.</Body>
       ) : null}
       {(groups.data ?? []).map((g) => (
         <Card key={g.id} onPress={() => router.push(`/group/${g.id}`)} label={g.name}>

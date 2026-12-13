@@ -1,4 +1,4 @@
-import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { Redirect, router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { ActionSheetIOS, Alert, StyleSheet, Text, View } from 'react-native';
 
@@ -40,6 +40,8 @@ export function SessionScreen() {
   const myRole = useAsync(async () => (groupId ? getMyGroupRole(groupId) : null), [groupId]);
 
   if (!live.data) return live.error ? <ErrorView onRetry={live.refresh} /> : <Loading />;
+  // Personal logs open in their own editor.
+  if (live.data.isPersonal) return <Redirect href={`/log/${live.data.session.id}`} />;
 
   const { session, players, gameData, currency, fallbackName } = live.data;
   const title = sessionTitle(session, fallbackName);

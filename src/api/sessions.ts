@@ -89,6 +89,8 @@ export interface SessionData {
   gameData: Record<string, unknown>;
   /** Saved results, once the session has ended (empty while live). */
   results: SessionResult[];
+  /** True for a personal log (a session in your hidden personal group). */
+  isPersonal: boolean;
 }
 
 /** The game types a session uses: its main game plus every side game. */
@@ -99,11 +101,11 @@ export function gamesForSession(session: Pick<Session, 'game_kind'>) {
 /** Everything the session screen needs, including each game's own data. */
 export async function loadSession(sessionId: string): Promise<SessionData> {
   const [session, players] = await Promise.all([
-    unwrap(await supabase.from('sessions').select('*, groups(currency, name), game_presets(name)').eq('id', sessionId).single()),
+    unwrap(await supabase.from('sessions').select('*, groups(currency, name, is_personal), game_presets(name)').eq('id', sessionId).single()),
     unwrap(await supabase.from('session_players').select('*').eq('session_id', sessionId).order('created_at')),
   ]);
   const { groups, game_presets: preset, ...plain } = session as Session & {
-    groups: { currency: string; name: string } | null;
+    groups: { currency: string; name: string; is_personal: boolean } | null;
     game_presets: { name: string } | null;
   };
   const games = gamesForSession(plain);
@@ -120,6 +122,7 @@ export async function loadSession(sessionId: string): Promise<SessionData> {
     fallbackName: preset?.name ?? groups?.name ?? 'Session',
     gameData: Object.fromEntries(loaded),
     results,
+    isPersonal: groups?.is_personal ?? false,
   };
 }
 

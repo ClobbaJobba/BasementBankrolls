@@ -3,7 +3,7 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { getMyTotals } from '../../api/stats';
+import { filterBySource, getMyTotals, type BankrollSource } from '../../api/stats';
 import { useAsync } from '../../lib/useAsync';
 import { Chips } from '../../ui/Chips';
 import { Screen } from '../../ui/Screen';
@@ -12,12 +12,17 @@ import { Body, Title } from '../../ui/Title';
 import { BANKROLL_PERIODS, bankrollRange, DEFAULT_PERIOD, periodLabel, startOfDay, type BankrollPeriod } from './bankrollRange';
 import { MyTotalsSection } from './MyTotalsSection';
 
+const SOURCES: BankrollSource[] = ['all', 'groups', 'personal'];
+const sourceLabel: Record<BankrollSource, string> = { all: 'All', groups: 'Groups', personal: 'Personal' };
+
 /**
- * The Stats tab: your bankroll (overall up/down across every group) for a time frame.
+ * The Stats tab: your bankroll (overall up/down across your groups and personal logs) for a
+ * time frame, with a Groups / Personal / All filter.
  * Graphs will live here in a later version.
  */
 export function StatsScreen() {
   const [period, setPeriod] = useState<BankrollPeriod>(DEFAULT_PERIOD);
+  const [source, setSource] = useState<BankrollSource>('all');
   const [customFrom, setCustomFrom] = useState(() => {
     const d = startOfDay(new Date());
     d.setMonth(d.getMonth() - 1);
@@ -67,8 +72,9 @@ export function StatsScreen() {
           </View>
         </View>
       ) : null}
-      <MyTotalsSection state={totals} />
-      {totals.data && totals.data.length === 0 ? <Body muted>No finished sessions in this time frame.</Body> : null}
+      <Chips<BankrollSource> label="Show" options={SOURCES} value={source} onChange={setSource} format={(s) => sourceLabel[s]} />
+      <MyTotalsSection state={{ ...totals, data: totals.data ? filterBySource(totals.data, source) : totals.data }} />
+      {totals.data && filterBySource(totals.data, source).length === 0 ? <Body muted>No finished sessions in this time frame.</Body> : null}
       <Body muted>Graphs of your bankroll over time are coming in a later version.</Body>
     </Screen>
   );

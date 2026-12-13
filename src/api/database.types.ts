@@ -317,14 +317,14 @@ isOneToOne: false
                   ]
                 },"groups": {
                   Row: {
-                    "created_at": string,"currency": string,"id": string,"invite_token": string,"name": string,"owner_id": string | null,"session_starters": string,"visibility": string
+                    "created_at": string,"currency": string,"id": string,"invite_token": string,"is_personal": boolean,"name": string,"owner_id": string | null,"session_starters": string,"visibility": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"currency"?: string,"id"?: string,"invite_token": string,"name": string,"owner_id"?: string | null,"session_starters"?: string,"visibility"?: string
+                    "created_at"?: string,"currency"?: string,"id"?: string,"invite_token": string,"is_personal"?: boolean,"name": string,"owner_id"?: string | null,"session_starters"?: string,"visibility"?: string
                   }
                   Update: {
-                    "created_at"?: string,"currency"?: string,"id"?: string,"invite_token"?: string,"name"?: string,"owner_id"?: string | null,"session_starters"?: string,"visibility"?: string
+                    "created_at"?: string,"currency"?: string,"id"?: string,"invite_token"?: string,"is_personal"?: boolean,"name"?: string,"owner_id"?: string | null,"session_starters"?: string,"visibility"?: string
                   }
                   Relationships: [
                     {
@@ -608,6 +608,7 @@ isOneToOne: false
 "currency": string,
 "id": string,
 "invite_token": string,
+"is_personal": boolean,
 "name": string,
 "owner_id": string | null,
 "session_starters": string,
@@ -711,7 +712,7 @@ isOneToOne: false
                            },
 "my_totals":
 { Args: { "p_from"?: string,"p_to"?: string }; Returns: {
-              "currency": string,"game_kind": string,"group_id": string,"group_name": string,"result_cents": number
+              "currency": string,"game_kind": string,"group_id": string,"group_name": string,"is_personal": boolean,"result_cents": number
             }[]
                            },
 "profile_sessions":
@@ -791,6 +792,9 @@ isOneToOne: false
                            },
 "respond_friend_request":
 { Args: { "p_accept": boolean,"p_from": string }; Returns: undefined
+                           },
+"save_personal_log":
+{ Args: { "p_buy_in_cents": number,"p_cash_out_cents": number,"p_ended_at": string,"p_hidden"?: boolean,"p_name": string,"p_note": string,"p_session": string,"p_started_at": string }; Returns: string
                            },
 "search_users":
 { Args: { "p_query": string }; Returns: {
@@ -885,6 +889,7 @@ isOneToOne: false
 "currency": string,
 "id": string,
 "invite_token": string,
+"is_personal": boolean,
 "name": string,
 "owner_id": string | null,
 "session_starters": string,

@@ -29,7 +29,7 @@ grant select on g to authenticated;
 select is((select name from g), 'Friday Night', 'create_group returns the new group');
 select is((select currency::text from g), 'CAD', 'the chosen currency is saved');
 select is((select role from public.group_members where group_id = (select id from g)), 'owner', 'the creator is the owner');
-select ok((select length(invite_token) >= 20 from g), 'the group gets a long random invite token');
+select ok((select invite_token ~ '^[A-HJ-NP-Z2-9]{6}$' from g), 'the group gets a 6-character invite code with no look-alike characters');
 select throws_ok($$ select public.create_group('   ', 'USD') $$, 'P0001', 'invalid_group_name', 'a blank name is rejected');
 select throws_ok($$ select public.create_group('X', 'usd') $$, 'P0001', 'invalid_currency', 'currency must be a 3-letter upper-case code');
 select is((select currency::text from public.create_group('Default', null)), 'USD', 'currency defaults to USD');

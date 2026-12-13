@@ -15,14 +15,13 @@ import { Button } from '../../ui/Button';
 import { Card, Row, SectionTitle } from '../../ui/Card';
 import { Screen } from '../../ui/Screen';
 import { Body } from '../../ui/Title';
-import { FeedList } from '../feed/FeedList';
 import { colors, space } from '../../ui/theme';
 
 const openProfile = (id: string) => router.push(`/user/${id}`);
 
 /**
  * The Account tab: your profile (and Settings), requests waiting for you, your friends
- * (with Add friends to search for people), and your own posts from the sessions you've played.
+ * (with Add friends to search for people). Your posts are on the Logs tab.
  */
 export function PeopleScreen() {
   const { profile } = useAuth();
@@ -88,12 +87,6 @@ export function PeopleScreen() {
       ))}
       <Button title="Add friends" variant="secondary" onPress={() => router.push('/find-people')} />
 
-      {profile ? (
-        <>
-          <SectionTitle>Your posts</SectionTitle>
-          <FeedList view="people" userId={profile.id} emptyText="Your posts appear here after each session you play." />
-        </>
-      ) : null}
     </Screen>
   );
 }

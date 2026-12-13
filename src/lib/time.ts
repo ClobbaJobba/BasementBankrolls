@@ -71,6 +71,8 @@ export function formatSessionTimes(startedAt: string, endedAt: string | null, ti
   const start = new Date(startedAt);
   const startText = `${day.format(start)}, ${time.format(start)}`;
   if (!endedAt) return `Started ${startText}`;
+  // A personal log saved without times has the same start and end: show just the date.
+  if (endedAt === startedAt) return day.format(start);
   const end = new Date(endedAt);
   const sameDay = day.format(start) === day.format(end);
   return `${startText} – ${sameDay ? '' : `${day.format(end)}, `}${time.format(end)}`;

@@ -51,6 +51,9 @@ describe('formatSessionTimes', () => {
   test('past midnight shows both dates', () => {
     expect(formatSessionTimes('2026-12-14T03:00:00Z', '2026-12-14T06:10:00Z', tz)).toBe('Dec 13, 10:00 PM – Dec 14, 1:10 AM');
   });
+  test('a personal log without times shows just the date', () => {
+    expect(formatSessionTimes('2026-12-13T17:00:00Z', '2026-12-13T17:00:00Z', tz)).toBe('Dec 13');
+  });
   test('a live session shows when it started', () => {
     expect(formatSessionTimes('2026-12-14T01:05:00Z', null, tz)).toBe('Started Dec 13, 8:05 PM');
   });

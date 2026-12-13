@@ -27,6 +27,16 @@ export interface MyTotalsDbRow {
   currency: string;
   game_kind: string;
   result_cents: number;
+  /** True for results from your personal logs (outside groups). */
+  is_personal: boolean;
+}
+
+/** Which results the Bankroll shows: everything, only groups, or only personal logs. */
+export type BankrollSource = 'all' | 'groups' | 'personal';
+
+export function filterBySource(rows: MyTotalsDbRow[], source: BankrollSource): MyTotalsDbRow[] {
+  if (source === 'all') return rows;
+  return rows.filter((r) => r.is_personal === (source === 'personal'));
 }
 
 /** The signed-in user's results per group and game type. */
