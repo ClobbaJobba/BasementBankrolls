@@ -318,6 +318,66 @@ isOneToOne: false
         to: "profiles"
         isOneToOne: true
         isSetofReturn: false
+      } },
+"create_group":
+{ Args: { "p_currency"?: string,"p_name": string }; Returns: {
+              "created_at": string,
+"currency": string,
+"id": string,
+"invite_token": string,
+"name": string,
+"owner_id": string | null,
+"session_starters": string,
+"visibility": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "groups"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"join_group":
+{ Args: { "p_token": string }; Returns: {
+              "created_at": string,
+"currency": string,
+"id": string,
+"invite_token": string,
+"name": string,
+"owner_id": string | null,
+"session_starters": string,
+"visibility": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "groups"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"leave_group":
+{ Args: { "p_group": string }; Returns: undefined
+                           },
+"reset_invite_token":
+{ Args: { "p_group": string }; Returns: string
+                           },
+"set_member_role":
+{ Args: { "p_group": string,"p_role": string,"p_user": string }; Returns: undefined
+                           },
+"update_group_settings":
+{ Args: { "p_currency": string,"p_group": string,"p_name": string,"p_session_starters": string }; Returns: {
+              "created_at": string,
+"currency": string,
+"id": string,
+"invite_token": string,
+"name": string,
+"owner_id": string | null,
+"session_starters": string,
+"visibility": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "groups"
+        isOneToOne: true
+        isSetofReturn: false
       } }
           }
           Enums: {

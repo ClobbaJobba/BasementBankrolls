@@ -70,7 +70,8 @@ Money is always **integer cents** (`bigint`), never decimals, so $0.10 + $0.20 i
 **Database tricks worth knowing:**
 - **Partial unique index** `session_players_one_live_session`: "user_id must be unique, but only among rows where `is_live` is true." That's how the database itself enforces "one live session at a time".
 - **Composite foreign keys** like `(player_id, session_id) → session_players(id, session_id)` guarantee a buy-in's player really belongs to that same session.
-- **Row-level security is on for every table** and no policies exist yet, so right now nobody can read anything through the API. Task 3 adds the rules.
+- **Row-level security (RLS)** is on for every table. A *policy* is a WHERE clause Postgres silently adds to every query. For example, `sessions` has `using (private.is_group_member(group_id))`, so `select * from sessions` only ever returns your own groups' sessions. There are no write policies, so the only way to change data is through database functions.
+- **`security definer` functions** (like `claim_username`) run with the function owner's rights instead of the caller's. That lets them write to locked tables, but only after checking the rules themselves. They always set `search_path = ''` so nobody can trick them into using a look-alike table.
 
 ## How to run things (on your laptop, inside `Documents\BasementBankrolls`)
 | Command | What it does |

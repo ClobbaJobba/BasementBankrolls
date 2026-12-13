@@ -52,7 +52,7 @@
     "lint": "expo lint",
     "test:db": "supabase test db",
     "db:reset": "supabase db reset",
-    "db:types": "supabase gen types typescript --local > src/api/database.types.ts"
+    "db:types": "supabase gen types typescript > src/api/database.types.ts"
   },
   "private": true,
   "jest": {

@@ -24,7 +24,14 @@ function RootNavigator() {
   if (loading) return null;
 
   return (
-    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
+    <Stack
+      screenOptions={{
+        headerShown: false,
+        contentStyle: { backgroundColor: colors.background },
+        headerStyle: { backgroundColor: colors.background },
+        headerTintColor: colors.text,
+      }}
+    >
       <Stack.Protected guard={!session}>
         <Stack.Screen name="sign-in" />
       </Stack.Protected>
@@ -33,6 +40,10 @@ function RootNavigator() {
       </Stack.Protected>
       <Stack.Protected guard={!!session && !!profile}>
         <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="group/new" options={{ headerShown: true, title: 'New group', presentation: 'modal' }} />
+        <Stack.Screen name="group/[id]/index" options={{ headerShown: true, title: '' }} />
+        <Stack.Screen name="group/[id]/settings" options={{ headerShown: true, title: 'Group settings' }} />
+        <Stack.Screen name="join/[token]" />
       </Stack.Protected>
     </Stack>
   );
