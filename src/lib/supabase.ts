@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import * as SecureStore from 'expo-secure-store';
 import { AppState } from 'react-native';
 
+import type { Database } from '../api/database.types';
 import { createChunkedSecureStore } from './chunkedSecureStore';
 import { readSupabaseConfig } from './supabaseConfig';
 
@@ -12,7 +13,7 @@ const config = readSupabaseConfig({
 });
 
 /** The one Supabase client the whole app uses. Keeps the sign-in session in the iPhone keychain. */
-export const supabase = createClient(config.url, config.publishableKey, {
+export const supabase = createClient<Database>(config.url, config.publishableKey, {
   auth: {
     storage: createChunkedSecureStore(SecureStore),
     autoRefreshToken: true,
