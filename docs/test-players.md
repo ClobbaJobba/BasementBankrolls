@@ -14,7 +14,9 @@ several people when you only have one phone. They are for testing and bug fixing
 1. Open Supabase dashboard > Project Settings > API Keys and copy a **secret** key
    (it starts with `sb_secret_`). Create one there if you don't have one.
 2. In `Documents\BasementBankrolls\scripts`, copy `test-players.env.example` to
-   `test-players.env` and paste the key after `TEST_PLAYERS_SECRET_KEY=`.
+   `test-players.env` and paste the key after `TEST_PLAYERS_SECRET_KEY=`. If you use Notepad,
+   choose "All files" when saving so it isn't saved as `test-players.env.txt`.
+3. Run the commands below in **Command Prompt**, not PowerShell (PowerShell can block `npm`).
 
 The secret key can do anything to your database, so:
 

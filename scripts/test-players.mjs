@@ -36,6 +36,9 @@ function loadSettings() {
   if (!url || !publishableKey) {
     fail('Missing EXPO_PUBLIC_SUPABASE_URL or EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY in .env.');
   }
+  if (!secretKey && existsSync(new URL('scripts/test-players.env.txt', ROOT))) {
+    fail('Found scripts/test-players.env.txt. Rename it to test-players.env (no .txt at the end).');
+  }
   if (!secretKey) {
     fail('Missing TEST_PLAYERS_SECRET_KEY. Copy scripts/test-players.env.example to\n' +
       'scripts/test-players.env and paste your secret key into it (see docs/test-players.md).');
