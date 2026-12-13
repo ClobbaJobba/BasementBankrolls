@@ -1,0 +1,51 @@
+# Basement Bankrolls Privacy Policy
+
+_Last updated: December 13, 2026_
+
+Basement Bankrolls is an iPhone app for tracking home poker games with friends. This policy explains what the app stores and why. In short: we keep only what's needed to run your games, we don't sell anything, and there are no ads or tracking.
+
+## What we store
+
+| Data | Why |
+|---|---|
+| Your Apple ID user identifier (a random ID Apple gives the app) | To sign you in. We never see your Apple password. |
+| Your email address, if you choose to share it with Sign in with Apple (Apple lets you hide it behind a relay address) | Account recovery and important notices only. |
+| Your username and display name | So friends in your groups can see who's who. |
+| Groups you create or join, and your role in them | To show you your groups. |
+| Game records: sessions you play in, buy-ins, chip stacks, flips, and the results worked out from them | That's what the app is for: group history, leaderboards and your totals. |
+| People you block and reports you send | To keep the community safe (an App Store requirement). |
+
+We don't collect your location, contacts, photos, device identifiers for advertising, or browsing activity.
+
+## Who can see it
+
+- **Members of a group** can see that group's sessions and results, including yours.
+- **Signed-in users** can see your username and display name (so friends can find you).
+- Nobody can see your email address or reports you've filed in the app.
+- We don't sell or share your data with advertisers or data brokers.
+
+## Where it's stored
+
+Data is stored by our database provider, [Supabase](https://supabase.com), on servers they run for us. Data travels encrypted (HTTPS). Your sign-in session is kept in your iPhone's secure keychain.
+
+## Deleting your account
+
+In the app, go to **Settings > Delete account**. This:
+
+- deletes your profile, your sign-in account, blocks and the reports you filed;
+- disconnects the app from your Apple ID;
+- removes you from every group (groups you own pass to another member).
+
+Past games stay in each group's history under the name you used then, but are no longer linked to any account, so your friends' results still add up. If you'd like those names removed too, contact us.
+
+## Children
+
+The app isn't meant for anyone under 17 (or the age of majority where you live).
+
+## Changes
+
+If this policy changes, we'll update the date above and mention it in the app.
+
+## Contact
+
+Questions or requests: email the support address listed on the app's App Store page.

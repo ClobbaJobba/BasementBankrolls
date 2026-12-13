@@ -25,7 +25,7 @@ iPhone app (src/)  ──supabase-js──>  Supabase: Auth + Postgres (+RLS, RP
 | `src/games/<kind>/` | One folder per game type (plug-in): its maths and, later, its screens. `registry.ts` lists them. | Plug-ins |
 | `src/lib/` | Plain helpers with no screens: the Supabase connection, sign-in, money, time and results maths, username rules. | A utilities library |
 | `src/ui/` | Reusable look-and-feel pieces: `Screen`, `Button`, `TextField`, `Title`, colours in `theme.ts`. | A design system |
-| `docs/` | Setup guides, e.g. turning on Sign in with Apple. | |
+| `docs/` | Setup guides (Sign in with Apple, account deletion secrets), `release-checklist.md` (the steps to TestFlight that need your accounts), `privacy.md`, and `adding-a-game-type.md`. | |
 | `src/**/__tests__/` | Jest unit tests, next to the code they test. | |
 | `supabase/migrations/` | SQL files that build the database, run in filename order. Each is a permanent step; to change something, you add a new migration rather than editing an old one. | Version control for the database structure |
 | `supabase/tests/` | Database tests written in SQL with pgTAP. They run inside a transaction that's rolled back, so they leave nothing behind. | Unit tests for the database |

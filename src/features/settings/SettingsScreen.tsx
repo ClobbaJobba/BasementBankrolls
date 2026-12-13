@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Alert } from 'react-native';
+import { Alert, Linking } from 'react-native';
 
 import { useAuth } from '../../lib/auth';
+import { PRIVACY_POLICY_URL } from '../../lib/links';
 import { Button } from '../../ui/Button';
 import { SectionTitle } from '../../ui/Card';
 import { Screen } from '../../ui/Screen';
@@ -32,6 +33,7 @@ export function SettingsScreen() {
     <Screen scroll>
       <Body muted>{`Signed in as @${profile?.username ?? ''}`}</Body>
       <Button title="Sign out" variant="secondary" onPress={() => void signOut()} />
+      <Button title="Privacy policy" variant="secondary" onPress={() => void Linking.openURL(PRIVACY_POLICY_URL)} />
       <SectionTitle>Danger zone</SectionTitle>
       <Button title="Delete account" variant="danger" onPress={deleteMyAccount} busy={deleting} />
     </Screen>

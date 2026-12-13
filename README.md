@@ -45,3 +45,10 @@ On the Mac you can also use the iPhone simulator with `npx expo run:ios`.
 
 The database tests use the Supabase CLI's local stack, which needs Docker Desktop:
 `npx supabase start`, then `npx supabase test db`.
+
+## Guides
+- `docs/codebase-guide.md`: a plain-terms tour of the code.
+- `docs/release-checklist.md`: the steps to get the app onto TestFlight (need your Apple, Expo and Supabase accounts).
+- `docs/setup-sign-in-with-apple.md`: Apple and Supabase settings for sign-in and account deletion.
+- `docs/adding-a-game-type.md`: how to add a new game (e.g. blackjack).
+- `docs/privacy.md`: the privacy policy.
