@@ -10,7 +10,8 @@ import { Chips } from '../../ui/Chips';
 import { TextField } from '../../ui/TextField';
 import { colors, space } from '../../ui/theme';
 import type { SessionView } from '../types';
-import { deleteFlip, recordFlip } from './api';
+import { deleteFlip, leaveSession, recordFlip } from './api';
+import { flipsResult } from './results';
 
 export function FlipsPanel(view: SessionView) {
   const { players, gameData, currency, me, isOwner, session, refresh } = view;
@@ -19,9 +20,42 @@ export function FlipsPanel(view: SessionView) {
   const live = session.status === 'live';
   const name = (id: string) => players.find((p) => p.id === id)?.display_name ?? 'Unknown';
   const canRecord = (live && !!me) || isOwner;
+  const plain = flips.map((f) => ({ aId: f.player_a_id, bId: f.player_b_id, winnerId: f.winner_id, amountCents: f.amount_cents }));
+
+  function leave() {
+    Alert.alert('Leave this session?', 'Your flips stay recorded. You can then join another session.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Leave',
+        onPress: async () => {
+          try {
+            await leaveSession(session.id);
+            await refresh();
+          } catch {
+            Alert.alert("Couldn't leave", 'Check your connection and try again.');
+          }
+        },
+      },
+    ]);
+  }
 
   return (
     <View style={styles.wrap}>
+      <SectionTitle>Players</SectionTitle>
+      <Card>
+        {players.map((p) => {
+          const total = flipsResult(p.id, plain);
+          return (
+            <View key={p.id} style={styles.playerRow}>
+              <Text style={styles.line}>{`${p.display_name}${p.id === me?.id ? ' (you)' : ''}${live && !p.is_live ? ' · left' : ''}`}</Text>
+              <Text style={[styles.line, total > 0 ? styles.win : total < 0 ? styles.loss : null]}>
+                {formatMoney(total, currency, { sign: true })}
+              </Text>
+            </View>
+          );
+        })}
+      </Card>
+      {live && me?.is_live && !isOwner ? <Button title="Leave session" variant="secondary" onPress={leave} /> : null}
       <SectionTitle>Flips</SectionTitle>
       {flips.length === 0 ? <Text style={styles.muted}>No flips yet.</Text> : null}
       {flips.map((f) => {
@@ -115,4 +149,7 @@ const styles = StyleSheet.create({
   muted: { color: colors.muted },
   line: { color: colors.text, fontSize: 16 },
   error: { color: colors.danger },
+  playerRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: space.xs },
+  win: { color: colors.win },
+  loss: { color: colors.loss },
 });

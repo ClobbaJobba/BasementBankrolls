@@ -21,9 +21,9 @@ export function resultViews(rows: ResultsByGame[]): ResultView[] {
 }
 
 /**
- * Total chip stacks minus total buy-ins for a poker session. 0 means the numbers add up;
- * anything else means someone's buy-in or chip stack is probably wrong. Players who
- * haven't entered a chip stack yet count as 0.
+ * Total cash-outs minus total buy-ins for a poker session. 0 means the numbers add up;
+ * anything else means someone's buy-in or cash-out is probably wrong. Players who
+ * haven't cashed out yet count as 0.
  */
 export function ledgerDifference(players: { buyInsCents: number[]; cashOutCents: number | null }[]): number {
   let diff = 0;

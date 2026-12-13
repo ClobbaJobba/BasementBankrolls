@@ -20,7 +20,7 @@ export class ApiError extends Error {
   constructor(
     public readonly code: ApiErrorCode,
     message?: string,
-    /** Extra information some errors carry, e.g. which players still need a chip stack. */
+    /** Extra information some errors carry, e.g. which players still need to cash out. */
     public readonly detail?: string,
   ) {
     super(message ?? code);

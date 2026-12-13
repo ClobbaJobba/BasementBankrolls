@@ -42,8 +42,8 @@ select throws_ok($$ select public.create_preset('10000000-0000-0000-0000-0000000
   'P0001', 'invalid_settings', 'a max buy-in below the min is rejected');
 select throws_ok($$ select public.create_preset('10000000-0000-0000-0000-000000000001', '  ', 'poker_cash',
   '{"variant": "NLH", "smallBlindCents": 10, "bigBlindCents": 20}') $$, 'P0001', 'invalid_preset_name', 'a blank name is rejected');
-select throws_ok($$ select public.create_preset('10000000-0000-0000-0000-000000000001', 'X', 'flips', '{}') $$,
-  'P0001', 'unknown_game', 'presets are for main games only');
+select throws_ok($$ select public.create_preset('10000000-0000-0000-0000-000000000001', 'X', 'blackjack', '{}') $$,
+  'P0001', 'unknown_game', 'presets are only for known game types');
 
 -- Non-members see nothing and can't create.
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000d');

@@ -30,7 +30,7 @@ import { endErrorMessage } from './messages';
 import { resultsByPlayer } from './sessionResults';
 import { useLiveSession } from './useLiveSession';
 
-/** A live (or ended) session: the timer, then each game's panel (poker, then side games like flips). */
+/** A live (or ended) session: the timer, then the panel for the session's game (poker or flips). */
 export function SessionScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { profile } = useAuth();
@@ -62,7 +62,7 @@ export function SessionScreen() {
       Alert.alert(
         "Couldn't join",
         code === 'already_in_live_session'
-          ? "You're already playing in another session. Submit your chip stack there first."
+          ? "You're already in another live session. Cash out (or leave, for flips) there first."
           : code === 'session_ended'
             ? 'This session has ended.'
             : 'Check your connection and try again.',
@@ -83,7 +83,7 @@ export function SessionScreen() {
         const diff = Number(err.detail ?? 0);
         Alert.alert(
           "The numbers don't add up",
-          `Chip stacks are ${formatMoney(Math.abs(diff), currency)} ${diff > 0 ? 'more' : 'less'} than the buy-ins. End the session anyway?`,
+          `Cash-outs are ${formatMoney(Math.abs(diff), currency)} ${diff > 0 ? 'more' : 'less'} than the buy-ins. End the session anyway?`,
           [
             { text: 'Fix numbers', style: 'cancel' },
             { text: 'End anyway', style: 'destructive', onPress: () => void end(true) },
@@ -107,7 +107,7 @@ export function SessionScreen() {
   /** Lets the owner (or a group owner/admin) give the session to someone still playing. */
   function handOver() {
     if (candidates.length === 0) {
-      Alert.alert('Nobody to hand over to', 'Only players who are still playing (no chip stack yet) can run the session.');
+      Alert.alert('Nobody to hand over to', 'Only players who are still playing (not cashed out) can run the session.');
       return;
     }
     const options = [...candidates.map((p) => p.display_name), 'Cancel'];

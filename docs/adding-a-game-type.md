@@ -10,7 +10,7 @@ Create `supabase/migrations/<timestamp>_blackjack.sql` with:
    ```sql
    insert into public.game_kinds (key, label, is_side_game) values ('blackjack', 'Blackjack', false);
    ```
-   `is_side_game = true` means it runs alongside every session (like Flips); `false` means a session can be started *as* this game.
+   Use `is_side_game = false`: every session plays exactly one game (Poker and Flips are separate kinds of session). `true` is kept for a possible future game that runs alongside another; none do today.
 2. **Its own tables**, with RLS on and a members-can-read policy using `private.is_session_member(session_id)`. Use composite foreign keys `(player_id, session_id) → session_players (id, session_id)` so rows can't point at a player from a different session.
 3. **Its own write functions** (`security definer`, `set search_path = ''`). Call `private.player_session(...)`, `private.check_can_edit_player(...)` before writing and `private.after_session_edit(v_session)` after, so results recompute if the owner edits an ended session.
 4. **The plug-in functions**, found by name:

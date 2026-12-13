@@ -2,7 +2,7 @@ import { addKnownErrors, unwrap } from '../../api/rpc';
 import type { FlipRow } from '../../api/types';
 import { supabase } from '../../lib/supabase';
 
-addKnownErrors(['invalid_flip', 'invalid_amount', 'session_ended', 'not_found']);
+addKnownErrors(['invalid_flip', 'invalid_amount', 'session_ended', 'not_found', 'wrong_game', 'not_in_session']);
 
 export async function loadFlips(sessionId: string): Promise<FlipRow[]> {
   return unwrap(await supabase.from('flips').select('*').eq('session_id', sessionId).order('created_at'));
@@ -28,4 +28,9 @@ export async function recordFlip(flip: {
 
 export async function deleteFlip(flipId: string): Promise<void> {
   unwrap(await supabase.rpc('delete_flip', { p_flip: flipId }));
+}
+
+/** Leave a flips session (there's nothing to cash out), so you can join another one. */
+export async function leaveSession(sessionId: string): Promise<void> {
+  unwrap(await supabase.rpc('leave_session', { p_session: sessionId }));
 }

@@ -29,7 +29,7 @@ describe('flips', () => {
 describe('game registry', () => {
   test('knows poker and flips', () => {
     expect(getGame('poker_cash').label).toBe('Poker');
-    expect(getGame('flips').isSideGame).toBe(true);
+    expect(getGame('flips').isSideGame).toBe(false);
   });
   test('an unknown game type throws', () => {
     expect(() => getGame('blackjack')).toThrow('unknown_game');

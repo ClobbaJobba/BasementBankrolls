@@ -7,7 +7,7 @@ import { flipsResult } from './results';
 export const flipsGame: GameModule = {
   key: 'flips',
   label: 'Flips',
-  isSideGame: true,
+  isSideGame: false,
   load: loadFlips,
   realtimeTables: ['flips'],
   Panel: FlipsPanel,
