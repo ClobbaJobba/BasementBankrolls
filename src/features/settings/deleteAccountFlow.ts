@@ -1,3 +1,4 @@
+import type { User } from '@supabase/supabase-js';
 import { Alert } from 'react-native';
 
 import { deleteAccount } from '../../api/account';
@@ -22,16 +23,30 @@ export function confirmDeleteTyped(): Promise<'ok' | 'wrong' | 'cancelled'> {
 
 export type DeleteFlowResult = 'deleted' | 'cancelled' | 'not_confirmed' | 'apple_failed' | 'failed';
 
-/** Typed confirmation, then Apple re-sign-in, then the delete call. */
-export async function runDeleteAccountFlow(signOut: () => Promise<void>): Promise<DeleteFlowResult> {
+/** True when this account has an Apple ID linked, so deleting it must also disconnect Apple. */
+export function usesApple(user: Pick<User, 'app_metadata'> | null | undefined): boolean {
+  const providers = user?.app_metadata?.providers as unknown;
+  if (Array.isArray(providers)) return providers.includes('apple');
+  return user?.app_metadata?.provider === 'apple';
+}
+
+/**
+ * Typed confirmation, then (for Apple accounts) Apple re-sign-in, then the delete call.
+ * Email accounts skip the Apple step: there's no Apple link to revoke.
+ */
+export async function runDeleteAccountFlow(signOut: () => Promise<void>, withApple: boolean): Promise<DeleteFlowResult> {
   const typed = await confirmDeleteTyped();
   if (typed === 'cancelled') return 'cancelled';
   if (typed === 'wrong') return 'not_confirmed';
-  const apple = await reauthenticateWithApple();
-  if (apple.status === 'cancelled') return 'cancelled';
-  if (apple.status === 'failed') return 'apple_failed';
+  let authorizationCode: string | undefined;
+  if (withApple) {
+    const apple = await reauthenticateWithApple();
+    if (apple.status === 'cancelled') return 'cancelled';
+    if (apple.status === 'failed') return 'apple_failed';
+    authorizationCode = apple.authorizationCode;
+  }
   try {
-    await deleteAccount(apple.authorizationCode);
+    await deleteAccount(authorizationCode);
   } catch {
     return 'failed';
   }

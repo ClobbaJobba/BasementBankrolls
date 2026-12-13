@@ -282,13 +282,18 @@
       //   "sender_name": "Admin"
       // },
 
-      // Uncomment to customize email template
-      // "template": {
-      //   "invite": {
-      //     "subject": "You have been invited",
-      //     "content_path": "./supabase/templates/invite.html"
-      //   }
-      // },
+      // The app signs people in with a 6-digit code, so both emails show the code
+      // ({{ .Token }}) instead of a link. Do the same in the hosted dashboard.
+      "template": {
+        "magic_link": {
+          "subject": "Your Basement Bankrolls sign-in code",
+          "content_path": "./supabase/templates/email-code.html"
+        },
+        "confirmation": {
+          "subject": "Your Basement Bankrolls sign-in code",
+          "content_path": "./supabase/templates/email-code.html"
+        }
+      },
 
       // Uncomment to customize notification email template
       // "notification": {

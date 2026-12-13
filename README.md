@@ -49,6 +49,7 @@ The database tests use the Supabase CLI's local stack, which needs Docker Deskto
 ## Guides
 - `docs/codebase-guide.md`: a plain-terms tour of the code.
 - `docs/release-checklist.md`: the steps to get the app onto TestFlight (need your Apple, Expo and Supabase accounts).
+- `docs/test-on-iphone.md`: try the app on your own iPhone with Expo Go and email sign-in, no Apple account needed.
 - `docs/setup-sign-in-with-apple.md`: Apple and Supabase settings for sign-in and account deletion.
 - `docs/adding-a-game-type.md`: how to add a new game (e.g. blackjack).
 - `docs/privacy.md`: the privacy policy.

@@ -23,3 +23,9 @@ test('block and report call their database functions', async () => {
   expect(rpc).toHaveBeenCalledWith('block_user', { p_user: 'u2' });
   expect(rpc).toHaveBeenCalledWith('report_user', { p_user: 'u2', p_reason: 'Rude' });
 });
+
+test('deleteAccount without an Apple code sends an empty body', async () => {
+  invoke.mockResolvedValue({ data: { deleted: true }, error: null });
+  await deleteAccount();
+  expect(invoke).toHaveBeenCalledWith('delete-account', { body: {} });
+});

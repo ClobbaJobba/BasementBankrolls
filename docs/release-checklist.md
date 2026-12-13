@@ -1,5 +1,7 @@
 # Getting v1 onto your phone (TestFlight)
 
+> Just want to try it on your own iPhone first, with no Apple account? See `test-on-iphone.md`.
+
 Everything that can be done without your accounts is done. These steps need you, in this order. Each one says where to do it.
 
 ## 1. Accounts (one-time)
@@ -11,6 +13,8 @@ Everything that can be done without your accounts is done. These steps need you,
 - [ ] Link the folder to your project: `npx supabase link` (pick your project).
 - [ ] Apply the database: `npx supabase db push`. This runs every file in `supabase/migrations/` in order.
 - [ ] Turn on Sign in with Apple and add the client ID: see `docs/setup-sign-in-with-apple.md` sections 1 and 2.
+- [ ] Email sign-in: set the two email templates to show the code (`docs/test-on-iphone.md` step 1.6).
+- [ ] Connect a real email sender (Authentication > Emails > SMTP Settings, e.g. Resend's free plan). Supabase's built-in sender only emails your own team, about 2 an hour.
 - [ ] Account deletion: create the Apple key, set the four secrets and deploy the function: section 4 of the same doc.
 
 ## 3. Privacy policy

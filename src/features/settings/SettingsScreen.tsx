@@ -9,7 +9,7 @@ import { SectionTitle } from '../../ui/Card';
 import { Chips } from '../../ui/Chips';
 import { Screen } from '../../ui/Screen';
 import { Body } from '../../ui/Title';
-import { runDeleteAccountFlow } from './deleteAccountFlow';
+import { runDeleteAccountFlow, usesApple } from './deleteAccountFlow';
 
 type Visibility = 'private' | 'public';
 const VISIBILITY: readonly Visibility[] = ['private', 'public'];
@@ -20,7 +20,7 @@ const failureText = {
 } as const;
 
 export function SettingsScreen() {
-  const { profile, signOut, refreshProfile } = useAuth();
+  const { profile, session, signOut, refreshProfile } = useAuth();
   const [deleting, setDeleting] = useState(false);
 
   async function changeVisibility(v: Visibility) {
@@ -35,7 +35,7 @@ export function SettingsScreen() {
   async function deleteMyAccount() {
     setDeleting(true);
     try {
-      const result = await runDeleteAccountFlow(signOut);
+      const result = await runDeleteAccountFlow(signOut, usesApple(session?.user));
       if (result === 'apple_failed' || result === 'failed') Alert.alert("Couldn't delete your account", failureText[result]);
       else if (result === 'not_confirmed') Alert.alert('Not deleted', 'Type DELETE exactly to confirm.');
     } finally {
