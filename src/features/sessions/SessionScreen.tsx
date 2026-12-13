@@ -18,6 +18,7 @@ import { toApiError } from '../../api/rpc';
 import type { SessionView } from '../../games/types';
 import { useAuth } from '../../lib/auth';
 import { sessionTitle } from '../../lib/sessionTitle';
+import { formatSessionTimes } from '../../lib/time';
 import { useAsync } from '../../lib/useAsync';
 import { Button } from '../../ui/Button';
 import { Screen } from '../../ui/Screen';
@@ -76,9 +77,10 @@ export function SessionScreen() {
     }
   }
 
-  async function end() {
+  async function end(name: string) {
     setEnding(true);
     try {
+      if (name !== (session.name ?? '')) await renameSession(session.id, name);
       await endSession(session.id);
       await live.refresh();
     } catch (e) {
@@ -89,11 +91,25 @@ export function SessionScreen() {
     }
   }
 
-  function confirmEnd() {
-    Alert.alert('End this session?', "Everyone's results will be saved to their stats.", [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'End session', onPress: () => void end() },
-    ]);
+  /** Ending asks the host to name the session; the name goes on everyone's posts. */
+  function confirmEnd(problem?: string) {
+    Alert.prompt(
+      'Name this session to end it',
+      problem ?? "Everyone's results are saved to their stats, and the name goes on the posts.",
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'End session',
+          onPress: (value?: string) => {
+            const name = (value ?? '').trim();
+            if (!name) confirmEnd('Give the session a name first.');
+            else void end(name);
+          },
+        },
+      ],
+      'plain-text',
+      session.name ?? '',
+    );
   }
 
   /** Lets the owner (or a group owner/admin) give the session to someone still playing. */
@@ -170,6 +186,7 @@ export function SessionScreen() {
       <View style={styles.timerBox} accessibilityLabel={`Session time ${live.elapsed}`}>
         <Text style={styles.timer}>{live.elapsed}</Text>
         <Text style={styles.timerLabel}>{isLive ? 'playing' : 'ended'}</Text>
+        <Text style={styles.timerLabel}>{formatSessionTimes(session.started_at, session.ended_at)}</Text>
       </View>
       {isLive && ownerName ? <Text style={styles.ownerLine}>{`Run by ${isOwner ? 'you' : ownerName}`}</Text> : null}
       {isLive && isOwner && me && !me.is_live ? (
@@ -180,13 +197,6 @@ export function SessionScreen() {
         game.Panel ? <game.Panel key={game.key} {...view} /> : null,
       )}
       {isOwner ? <Button title="Rename session" variant="secondary" onPress={rename} /> : null}
-      {me && !canPost ? (
-        <Text style={styles.hint}>
-          {session.game_kind === 'flips'
-            ? 'After you leave the session, you can add your note and photos.'
-            : 'After you cash out, you can add your note and photos.'}
-        </Text>
-      ) : null}
       {canPost && me ? (
         <LogEditor
           key={`me:${session.id}`}
@@ -212,7 +222,7 @@ export function SessionScreen() {
         <Text style={styles.ownerLine}>Hidden from your followers. Friends and group members still see it.</Text>
       ) : null}
       {canHandOver ? <Button title="Hand over session" variant="secondary" onPress={handOver} /> : null}
-      {isLive && isOwner ? <Button title="End session" variant="danger" onPress={confirmEnd} busy={ending} /> : null}
+      {isLive && isOwner ? <Button title="End session" variant="danger" onPress={() => confirmEnd()} busy={ending} /> : null}
       {canDelete ? <Button title="Delete session" variant="danger" onPress={confirmDelete} /> : null}
     </Screen>
   );

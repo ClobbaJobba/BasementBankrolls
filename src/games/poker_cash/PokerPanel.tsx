@@ -1,3 +1,4 @@
+import { router } from "expo-router";
 import { ActionSheetIOS, Alert, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { toApiError } from "../../api/rpc";
@@ -27,7 +28,7 @@ interface MenuItem {
 /** The cash-out prompt's message: what's left in the pot for this player to claim. */
 export function potMessage(unaccounted: number, money: (cents: number) => string): string {
   if (unaccounted < 0) {
-    return `The other cash-outs are already ${money(-unaccounted)} more than the pot.`;
+    return `The cash-outs are already ${money(-unaccounted)} more than the pot.`;
   }
   return `${money(unaccounted)} still unaccounted for in the pot.`;
 }
@@ -40,12 +41,15 @@ export function PokerPanel(view: SessionView) {
   const settings = (session.settings ?? {}) as PokerSettings;
   const money = (c: number, sign = false) => formatMoney(c, currency, { sign });
 
-  async function act(action: () => Promise<unknown>) {
+  /** Runs an action and reloads; returns false (after saying why) if it failed. */
+  async function act(action: () => Promise<unknown>): Promise<boolean> {
     try {
       await action();
       await refresh();
+      return true;
     } catch (e) {
       Alert.alert("Couldn't save that", messageFor(toApiError(e).code));
+      return false;
     }
   }
 
@@ -75,10 +79,24 @@ export function PokerPanel(view: SessionView) {
         const cashOutAction = async () => {
           const cents = await promptMoney(
             `Cash out ${line.player.display_name}`,
-            potMessage(unaccountedFor(summary, line.player.id), money),
+            potMessage(unaccountedFor(summary), money),
             line.cashOut ?? undefined,
           );
-          if (cents !== null) await act(() => setCashOut(line.player.id, cents));
+          if (cents === null) return;
+          if (!isMe) {
+            await act(() => setCashOut(line.player.id, cents));
+            return;
+          }
+          // Your own cash-out: confirm it, then open your note and photos.
+          Alert.alert(`Cash out ${money(cents)}?`, isOwner ? undefined : "The host approves it, and you're free to join another session.", [
+            { text: "Cancel", style: "cancel" },
+            {
+              text: "Cash out",
+              onPress: async () => {
+                if (await act(() => setCashOut(line.player.id, cents))) router.push(`/session/${session.id}/wrap-up`);
+              },
+            },
+          ]);
         };
         const undoAction = () =>
           Alert.alert("Remove last buy-in?", money(lastBuyIn.amount_cents), [

@@ -46,9 +46,11 @@ function RootNavigator() {
         <Stack.Screen name="group/[id]/presets" options={{ headerShown: true, title: 'Game presets' }} />
         <Stack.Screen name="group/[id]/new-session" options={{ headerShown: true, title: 'New session', presentation: 'modal' }} />
         <Stack.Screen name="join/[token]" />
-        <Stack.Screen name="session/[id]" options={{ headerShown: true, title: 'Session' }} />
+        <Stack.Screen name="session/[id]/index" options={{ headerShown: true, title: 'Session' }} />
+        <Stack.Screen name="session/[id]/wrap-up" options={{ headerShown: true, title: 'Your night', presentation: 'modal' }} />
         <Stack.Screen name="user/[id]" options={{ headerShown: true, title: '' }} />
         <Stack.Screen name="settings" options={{ headerShown: true, title: 'Settings' }} />
+        <Stack.Screen name="find-people" options={{ headerShown: true, title: 'Add friends', presentation: 'modal' }} />
       </Stack.Protected>
     </Stack>
   );

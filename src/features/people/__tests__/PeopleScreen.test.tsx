@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import { PeopleScreen } from '../PeopleScreen';
-import { listFriends, listIncomingRequests, respondFollowRequest, searchUsers } from '../../../api/people';
+import { listFriends, listIncomingRequests, respondFollowRequest } from '../../../api/people';
 
 jest.mock('expo-router', () => ({ router: { push: jest.fn() }, useFocusEffect: () => undefined }));
 jest.mock('../../../lib/supabase', () => ({ supabase: {} }));
@@ -24,12 +24,12 @@ test('shows requests and friends, and accepts a follow request', async () => {
   await waitFor(() => expect(respondFollowRequest).toHaveBeenCalledWith('u3', true));
 });
 
-test('typing searches usernames', async () => {
+test('Add friends opens the people search, which is no longer on the Account tab', async () => {
+  const { router } = jest.requireMock('expo-router') as { router: { push: jest.Mock } };
   (listIncomingRequests as jest.Mock).mockResolvedValue({ friends: [], follows: [] });
   (listFriends as jest.Mock).mockResolvedValue([]);
-  (searchUsers as jest.Mock).mockResolvedValue([{ id: 'u2', username: 'bob', displayName: 'Bob' }]);
   await render(<PeopleScreen />);
-  await fireEvent.changeText(screen.getByLabelText('Find people'), 'bo');
-  expect(await screen.findByText('@bob')).toBeTruthy();
-  expect(searchUsers).toHaveBeenLastCalledWith('bo');
+  expect(screen.queryByLabelText('Find people')).toBeNull();
+  await fireEvent.press(await screen.findByRole('button', { name: 'Add friends' }));
+  expect(router.push).toHaveBeenCalledWith('/find-people');
 });

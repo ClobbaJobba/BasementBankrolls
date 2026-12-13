@@ -19,7 +19,7 @@ import { listGroupSessions } from '../../api/sessions';
 import type { GroupMember } from '../../api/types';
 import { useAuth } from '../../lib/auth';
 import { sessionTitle } from '../../lib/sessionTitle';
-import { formatElapsed } from '../../lib/time';
+import { formatDuration, formatElapsed, formatSessionTimes } from '../../lib/time';
 import { LeaderboardSection } from '../stats/LeaderboardSection';
 import { useAsync } from '../../lib/useAsync';
 import { Button } from '../../ui/Button';
@@ -147,7 +147,11 @@ export function GroupScreen() {
       <Stack.Screen options={{ title: group.name, headerShown: true }} />
       {liveSessions.map((s) => (
         <Card key={s.id} onPress={() => router.push(`/session/${s.id}`)} label="Open live session">
-          <Row left="Live session" sub="Tap to open or join" right={formatElapsed(new Date(s.started_at), new Date())} />
+          <Row
+            left={sessionTitle(s, presets.find((p) => p.id === s.preset_id)?.name ?? group.name)}
+            sub={s.hostName ? `Hosted by ${s.hostName}` : 'Live now'}
+            right={formatElapsed(new Date(s.started_at), new Date())}
+          />
         </Card>
       ))}
       <Button title="Start a session" onPress={() => router.push(`/group/${group.id}/new-session`)} />
@@ -203,11 +207,16 @@ const styles = StyleSheet.create({
   requestAction: { flex: 1 },
 });
 
-/** "Hosted by Alice" above "Played 2h 15m" for a finished session. */
-export function pastSessionLine(s: { hostName: string | null; started_at: string; ended_at: string | null }): string | undefined {
+/** "Hosted by Alice" above when it ran and for how long, for a finished session. */
+export function pastSessionLine(
+  s: { hostName: string | null; started_at: string; ended_at: string | null },
+  timeZone?: string,
+): string | undefined {
   const lines = [
     s.hostName ? `Hosted by ${s.hostName}` : null,
-    s.ended_at ? `Played ${formatElapsed(new Date(s.started_at), new Date(s.ended_at))}` : null,
+    s.ended_at
+      ? `${formatSessionTimes(s.started_at, s.ended_at, timeZone)} · ${formatDuration(s.started_at, s.ended_at)}`
+      : null,
   ].filter((l): l is string => l !== null);
   return lines.length ? lines.join('\n') : undefined;
 }

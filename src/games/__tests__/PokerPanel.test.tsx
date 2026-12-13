@@ -1,18 +1,22 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { ActionSheetIOS } from 'react-native';
+import { ActionSheetIOS, Alert } from 'react-native';
 
 import type { SessionPlayer } from '../../api/types';
-import { approveBuyIns, approveCashOut, removeBuyIn } from '../poker_cash/api';
+import { promptMoney } from '../../ui/promptMoney';
+import { approveBuyIns, approveCashOut, removeBuyIn, setCashOut } from '../poker_cash/api';
 import { PokerPanel } from '../poker_cash/PokerPanel';
 import type { SessionView } from '../types';
 
 jest.mock('../../lib/supabase', () => ({ supabase: {} }));
+const mockPush = jest.fn();
+jest.mock('expo-router', () => ({ router: { push: (path: string) => mockPush(path) } }));
+jest.mock('../../ui/promptMoney', () => ({ promptMoney: jest.fn() }));
 jest.mock('../poker_cash/api', () => ({
   approveCashOut: jest.fn().mockResolvedValue({}),
   approveBuyIns: jest.fn().mockResolvedValue(1),
   addBuyIn: jest.fn(),
   removeBuyIn: jest.fn(),
-  setCashOut: jest.fn(),
+  setCashOut: jest.fn().mockResolvedValue({}),
 }));
 
 const seat = (id: string, name: string, cash: number | null, approved: boolean) =>
@@ -112,4 +116,20 @@ test('a player can undo their own pending buy-in but not an approved one', async
   await render(<PokerPanel {...view(false, 'p2', false, [buyIn('b2', 'p2', 1000, true)])} />);
   expect(screen.queryByRole('button', { name: 'Undo buy-in' })).toBeNull();
   expect(removeBuyIn).not.toHaveBeenCalled();
+});
+
+test('your own cash-out asks you to confirm, then opens your note and photos', async () => {
+  (promptMoney as jest.Mock).mockResolvedValue(2500);
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  await render(<PokerPanel {...view(false, 'p1')} />);
+  await fireEvent.press(screen.getByRole('button', { name: 'Cash out' }));
+  await waitFor(() => expect(alert).toHaveBeenCalled());
+  expect((promptMoney as jest.Mock).mock.calls[0][1]).toBe('The cash-outs are already $30.00 more than the pot.');
+  const [title, , buttons] = alert.mock.calls[0] as [string, string, { text: string; onPress?: () => Promise<void> }[]];
+  expect(title).toBe('Cash out $25.00?');
+  expect(setCashOut).not.toHaveBeenCalled();
+  await buttons.find((b) => b.text === 'Cash out')?.onPress?.();
+  expect(setCashOut).toHaveBeenCalledWith('p1', 2500);
+  expect(mockPush).toHaveBeenCalledWith('/session/s1/wrap-up');
+  alert.mockRestore();
 });

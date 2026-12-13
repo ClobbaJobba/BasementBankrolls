@@ -24,19 +24,20 @@ test('once everyone has a chip stack, shows results and whether it adds up', () 
 });
 
 describe('what is still unaccounted for in the pot', () => {
-  const s = summarizePoker(
-    [player('a', 3000), player('b', null), player('c', null)],
-    [buyIn('a', 2000), buyIn('b', 2000), buyIn('c', 2000)],
-  );
-  test('is the pot minus everyone else\'s cash-outs', () => {
-    expect(unaccountedFor(s, 'b')).toBe(3000);
+  test('is the pot minus every cash-out so far', () => {
+    const s = summarizePoker(
+      [player('a', 3000), player('b', null), player('c', null)],
+      [buyIn('a', 2000), buyIn('b', 2000), buyIn('c', 2000)],
+    );
+    expect(unaccountedFor(s)).toBe(3000);
   });
-  test('leaves out your own cash-out when you change it', () => {
-    expect(unaccountedFor(s, 'a')).toBe(6000);
+  test('is zero when the only buy-in is already cashed out, even while changing that cash-out', () => {
+    const s = summarizePoker([player('a', 2000)], [buyIn('a', 2000)]);
+    expect(unaccountedFor(s)).toBe(0);
   });
   test('reads as money left, or as an overshoot', () => {
     const money = (c: number) => `$${c / 100}`;
     expect(potMessage(3000, money)).toBe('$30 still unaccounted for in the pot.');
-    expect(potMessage(-500, money)).toBe('The other cash-outs are already $5 more than the pot.');
+    expect(potMessage(-500, money)).toBe('The cash-outs are already $5 more than the pot.');
   });
 });

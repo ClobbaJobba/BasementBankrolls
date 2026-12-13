@@ -2,9 +2,10 @@ import { router } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 
 import type { FeedPost as Post } from '../../api/feed';
-import { formatMoney } from '../../lib/money';
+import { formatMoney, moneyTone } from '../../lib/money';
 import { pickResult } from '../../lib/results';
 import { sessionTitle } from '../../lib/sessionTitle';
+import { formatSessionTimes } from '../../lib/time';
 import { Card } from '../../ui/Card';
 import { colors, space } from '../../ui/theme';
 import { PhotoCarousel } from './PhotoCarousel';
@@ -23,7 +24,7 @@ export function FeedPost({
   onChange(): void;
 }) {
   const money = (c: number) => formatMoney(c, post.currency, { sign: true });
-  const title = sessionTitle({ name: post.name, started_at: post.startedAt }, post.fallbackName);
+  const title = sessionTitle({ name: post.name }, post.fallbackName);
   const players = [...post.players].sort((a, b) => pickResult(b.results, 'combined') - pickResult(a.results, 'combined'));
   const photos = post.players.flatMap((p) =>
     p.photos.flatMap((ph) =>
@@ -46,14 +47,17 @@ export function FeedPost({
       <Text style={styles.sub}>
         {post.kind === 'group' ? `${post.groupName ?? ''} · ${post.playerCount} players` : `${post.playerCount} players`}
       </Text>
+      <Text style={styles.sub}>{formatSessionTimes(post.startedAt, post.endedAt)}</Text>
       <PhotoCarousel photos={photos} />
       {players.map((p) => {
         const poker = p.details.poker_cash;
+        const result = pickResult(p.results, 'combined');
+        const tone = moneyTone(result);
         return (
           <View key={p.userId ?? p.name} style={styles.player}>
             <View style={styles.line}>
               <Text style={styles.name}>{p.username ? `${p.name} @${p.username}` : p.name}</Text>
-              <Text style={styles.result}>{money(pickResult(p.results, 'combined'))}</Text>
+              <Text style={[styles.result, tone && { color: colors[tone] }]}>{money(result)}</Text>
             </View>
             {poker ? (
               <Text style={styles.sub}>
@@ -74,6 +78,6 @@ const styles = StyleSheet.create({
   player: { paddingTop: space.sm, gap: 2 },
   line: { flexDirection: 'row', justifyContent: 'space-between' },
   name: { color: colors.text, fontWeight: '600' },
-  result: { color: colors.accent, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  result: { color: colors.text, fontWeight: '700', fontVariant: ['tabular-nums'] },
   log: { color: colors.text, fontStyle: 'italic' },
 });

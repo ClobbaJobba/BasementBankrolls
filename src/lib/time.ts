@@ -60,3 +60,25 @@ function zonedMidnight(year: number, month: number, day: number, timeZone: strin
   guess = naive - offsetMs(new Date(guess), timeZone);
   return new Date(guess);
 }
+
+/**
+ * When a session ran, in the viewer's time zone: "Dec 13, 8:05 PM – 11:30 PM", or with both
+ * dates if it went past midnight. A live session shows "Started Dec 13, 8:05 PM".
+ */
+export function formatSessionTimes(startedAt: string, endedAt: string | null, timeZone?: string): string {
+  const day = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone });
+  const time = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', timeZone });
+  const start = new Date(startedAt);
+  const startText = `${day.format(start)}, ${time.format(start)}`;
+  if (!endedAt) return `Started ${startText}`;
+  const end = new Date(endedAt);
+  const sameDay = day.format(start) === day.format(end);
+  return `${startText} – ${sameDay ? '' : `${day.format(end)}, `}${time.format(end)}`;
+}
+
+/** How long a finished session ran, like "3h 25m" or "45m". */
+export function formatDuration(startedAt: string, endedAt: string): string {
+  const total = Math.max(0, Math.round((new Date(endedAt).getTime() - new Date(startedAt).getTime()) / 60_000));
+  const hours = Math.floor(total / 60);
+  return hours > 0 ? `${hours}h ${total % 60}m` : `${total}m`;
+}
