@@ -1,0 +1,111 @@
+import type { BankrollPointRow } from '../../../api/stats';
+import {
+  axisMoney,
+  buildLines,
+  currenciesIn,
+  filterRows,
+  FRIEND_SLOTS,
+  ME_COLOR,
+  myGroups,
+  niceTicks,
+  toggleFriend,
+  valuesAt,
+} from '../bankrollGraph';
+
+const row = (p: Partial<BankrollPointRow>): BankrollPointRow => ({
+  user_id: 'me',
+  display_name: 'Me',
+  is_me: true,
+  session_id: 's',
+  ended_at: '2026-12-01T00:00:00Z',
+  group_id: 'g1',
+  group_name: 'Friday',
+  currency: 'USD',
+  is_personal: false,
+  result_cents: 0,
+  ...p,
+});
+
+const rows = [
+  row({ session_id: 's1', ended_at: '2026-12-01T00:00:00Z', result_cents: 1000 }),
+  row({ session_id: 's2', ended_at: '2026-12-05T00:00:00Z', result_cents: -400, group_id: 'p', group_name: 'Personal', is_personal: true }),
+  row({ session_id: 's3', ended_at: '2026-12-03T00:00:00Z', result_cents: 250, group_id: 'g2', group_name: 'Sunday' }),
+  row({ session_id: 's4', ended_at: '2026-12-04T00:00:00Z', result_cents: 300, group_id: 'g1' }),
+  row({ session_id: 's1', user_id: 'bob', display_name: 'Bob', is_me: false, result_cents: -700 }),
+];
+
+test('the filter keeps everything, groups, one group, or personal logs', () => {
+  expect(filterRows(rows, { source: 'all' })).toHaveLength(5);
+  expect(filterRows(rows, { source: 'groups' }).map((r) => r.session_id)).toEqual(['s1', 's3', 's4', 's1']);
+  expect(filterRows(rows, { source: 'groups', groupId: 'g2' }).map((r) => r.session_id)).toEqual(['s3']);
+  expect(filterRows(rows, { source: 'personal' }).map((r) => r.session_id)).toEqual(['s2']);
+});
+
+test('your groups come most played first, without personal logs', () => {
+  expect(myGroups(rows)).toEqual([
+    { id: 'g1', name: 'Friday' },
+    { id: 'g2', name: 'Sunday' },
+  ]);
+});
+
+test('currencies put the one you play most first', () => {
+  const mixed = [row({ currency: 'CAD' }), row({ currency: 'USD' }), row({ currency: 'USD' }), row({ currency: 'EUR', is_me: false })];
+  expect(currenciesIn(mixed)).toEqual(['USD', 'CAD', 'EUR']);
+});
+
+test('a line starts at zero, steps by each session in time order, and carries the total to the end', () => {
+  const start = Date.parse('2026-11-30T00:00:00Z');
+  const end = Date.parse('2026-12-10T00:00:00Z');
+  const [me, bob] = buildLines(rows, { me: { id: 'me', name: 'You' }, friends: [{ id: 'bob', name: 'Bob', slot: 0 }] }, 'USD', { start, end });
+  expect(me.points.map((p) => p.cents)).toEqual([0, 1000, 1250, 1550, 1150, 1150]);
+  expect(me.points[0]).toEqual({ t: start, cents: 0, session: false });
+  expect(me.points[me.points.length - 1]).toEqual({ t: end, cents: 1150, session: false });
+  expect(me.totalCents).toBe(1150);
+  expect(me.sessions).toBe(4);
+  expect(me.color).toBe(ME_COLOR);
+  expect(bob.points.map((p) => p.cents)).toEqual([0, -700, -700]);
+  expect(bob.color).toBe(FRIEND_SLOTS[0].color);
+});
+
+test('other currencies are left out of the line', () => {
+  const [me] = buildLines([...rows, row({ currency: 'CAD', result_cents: 99999 })], { me: { id: 'me', name: 'You' }, friends: [] }, 'USD', {
+    start: 0,
+    end: Date.parse('2027-01-01T00:00:00Z'),
+  });
+  expect(me.totalCents).toBe(1150);
+});
+
+test('reading the graph at a day gives each running total so far', () => {
+  const lines = buildLines(rows, { me: { id: 'me', name: 'You' }, friends: [] }, 'USD', {
+    start: Date.parse('2026-11-30T00:00:00Z'),
+    end: Date.parse('2026-12-10T00:00:00Z'),
+  });
+  expect(valuesAt(lines, Date.parse('2026-12-03T12:00:00Z'))[0].cents).toBe(1250);
+  expect(valuesAt(lines, Date.parse('2026-11-30T12:00:00Z'))[0].cents).toBe(0);
+});
+
+test('friends keep their colour when someone else is removed, and 4 is the most', () => {
+  let picked = toggleFriend([], { id: 'a', name: 'A' });
+  picked = toggleFriend(picked, { id: 'b', name: 'B' });
+  picked = toggleFriend(picked, { id: 'a', name: 'A' });
+  expect(picked).toEqual([{ id: 'b', name: 'B', slot: 1 }]);
+  picked = toggleFriend(picked, { id: 'c', name: 'C' });
+  expect(picked.find((f) => f.id === 'c')?.slot).toBe(0);
+  picked = toggleFriend(picked, { id: 'd', name: 'D' });
+  picked = toggleFriend(picked, { id: 'e', name: 'E' });
+  expect(picked).toHaveLength(4);
+  expect(toggleFriend(picked, { id: 'f', name: 'F' })).toBe(picked);
+});
+
+test('axis ticks are round numbers that include zero', () => {
+  expect(niceTicks(250, 1550)).toEqual([0, 500, 1000, 1500, 2000]);
+  expect(niceTicks(-700, 1150)).toContain(0);
+  expect(niceTicks(0, 0)).toEqual([-1000, 0, 1000]);
+});
+
+test('axis money is short', () => {
+  expect(axisMoney(0, 'USD')).toBe('$0');
+  expect(axisMoney(5000, 'USD')).toBe('+$50');
+  expect(axisMoney(-120000, 'USD')).toBe('-$1.2k');
+  expect(axisMoney(2500000, 'USD')).toBe('+$25k');
+});

@@ -564,6 +564,11 @@ isOneToOne: false
 "approve_join_request":
 { Args: { "p_group": string,"p_user": string }; Returns: undefined
                            },
+"bankroll_series":
+{ Args: { "p_friends"?: string[],"p_from"?: string,"p_to"?: string }; Returns: {
+              "currency": string,"display_name": string,"ended_at": string,"group_id": string,"group_name": string,"is_me": boolean,"is_personal": boolean,"result_cents": number,"session_id": string,"user_id": string
+            }[]
+                           },
 "block_user":
 { Args: { "p_user": string }; Returns: undefined
                            },
