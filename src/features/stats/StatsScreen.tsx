@@ -1,47 +1,42 @@
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActionSheetIOS, Alert, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { listMyGroups } from '../../api/groups';
 import { listFriends } from '../../api/people';
-import { filterBySource, getBankrollSeries, getGroupBankrollSeries, getMyTotals, type BankrollSource } from '../../api/stats';
+import { getBankrollSeries, getGroupBankrollSeries, getMyResults } from '../../api/stats';
+import { formatMoney, moneyTone } from '../../lib/money';
 import { useAsync } from '../../lib/useAsync';
 import { Button } from '../../ui/Button';
 import { Chips } from '../../ui/Chips';
+import { Collapsible } from '../../ui/Collapsible';
+import { Dropdown } from '../../ui/Dropdown';
 import { Screen } from '../../ui/Screen';
-import { colors, space } from '../../ui/theme';
-import { Body, Title } from '../../ui/Title';
+import { colors, radius, space } from '../../ui/theme';
+import { Body } from '../../ui/Title';
+import { LogFilterBar } from '../filters/LogFilterBar';
+import { gameTypeOptions, matchesFilters, NO_FILTERS, type LogFilters } from '../filters/logFilters';
 import { BankrollGraphCard } from './BankrollGraphCard';
-import {
-  buildLines,
-  currenciesIn,
-  filterRows,
-  friendPeople,
-  graphDomain,
-  groupPeople,
-  ME,
-  shortDate,
-  toggleFriend,
-  type ComparedFriend,
-} from './bankrollGraph';
+import { buildLines, currenciesIn, friendPeople, graphDomain, groupPeople, ME, shortDate, toggleFriend, type ComparedFriend } from './bankrollGraph';
 import { BANKROLL_PERIODS, bankrollRange, DEFAULT_PERIOD, periodLabel, startOfDay, type BankrollPeriod } from './bankrollRange';
 import { FriendPicker } from './FriendPicker';
-import { MyTotalsSection } from './MyTotalsSection';
 import { PeopleToggles } from './PeopleToggles';
+import { summarize, type StatsSummary } from './statsSummary';
 
-const SOURCES: BankrollSource[] = ['all', 'groups', 'personal'];
+/** What the graph holds: just you, you and friends you pick, or everyone in one group (its id). */
+const PERSONAL = 'personal';
+const FRIENDS = 'friends';
 
 /**
- * The Stats tab: your bankroll for a time frame, as totals and a graph over time.
- * - All: everything you played (groups and personal logs), compared with up to 4 friends you pick.
- * - Groups: pick one of your groups from a menu; everyone who played in it is on the graph,
- *   and you can tap people to hide them.
- * - Personal: your personal logs only, just your own line.
+ * The Stats tab. The time frame is pinned at the top and drives everything below it:
+ * - Win / Loss (open): your net for the time frame, filtered by game types and logs.
+ * - Advanced stats (closed): average buy-in, sessions, hourly rate, win rate and more, with the same filters.
+ * - Graphs (closed): a game type, and Contents: Personal (just you), a group (everyone in it,
+ *   tap to hide people) or Friends (you and up to 4 friends you pick).
  */
 export function StatsScreen() {
   const [period, setPeriod] = useState<BankrollPeriod>(DEFAULT_PERIOD);
-  const [source, setSource] = useState<BankrollSource>('all');
   const [customFrom, setCustomFrom] = useState(() => {
     const d = startOfDay(new Date());
     d.setMonth(d.getMonth() - 1);
@@ -51,24 +46,28 @@ export function StatsScreen() {
   const range = bankrollRange(period, new Date(), { from: customFrom, to: customTo });
   // Re-query when the period or the custom days change (not on every render's new "now").
   const key = period === 'custom' ? `${customFrom.toISOString()}|${customTo.toISOString()}` : period;
-  const totals = useAsync(() => getMyTotals(range), [key]);
-  const [group, setGroup] = useState<{ id: string; name: string } | null>(null);
+
+  const [filters, setFilters] = useState<LogFilters>(NO_FILTERS);
+  const [graphKind, setGraphKind] = useState<string | null>(null);
+  const [contents, setContents] = useState<string>(PERSONAL);
   const [hidden, setHidden] = useState<Set<string>>(() => new Set());
   const [compared, setCompared] = useState<ComparedFriend[]>([]);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [currencyPick, setCurrencyPick] = useState<string | null>(null);
+
+  const results = useAsync(() => getMyResults(range), [key]);
   const friends = useAsync(listFriends, []);
   const groups = useAsync(listMyGroups, []);
-  const friendIds = source === 'all' ? compared.map((f) => f.id) : [];
-  const groupId = source === 'groups' ? (group?.id ?? null) : null;
+  const groupId = contents !== PERSONAL && contents !== FRIENDS ? contents : null;
+  const friendIds = contents === FRIENDS ? compared.map((f) => f.id) : [];
   const series = useAsync(
-    () => (groupId ? getGroupBankrollSeries(groupId, range) : getBankrollSeries(friendIds, range)),
-    [key, groupId, friendIds.join(',')],
+    () => (groupId ? getGroupBankrollSeries(groupId, range, graphKind) : getBankrollSeries(friendIds, range, graphKind)),
+    [key, groupId, friendIds.join(','), graphKind],
   );
 
   useFocusEffect(
     useCallback(() => {
-      void totals.reload();
+      void results.reload();
       void series.reload();
       void friends.reload();
       void groups.reload();
@@ -76,51 +75,36 @@ export function StatsScreen() {
     }, []),
   );
 
-  // Groups opens a menu of your groups; All asks which friends to compare with the first time.
-  const pickGroup = () => {
-    const list = groups.data ?? [];
-    if (list.length === 0) {
-      Alert.alert('No groups yet', 'Join or create a group on the Groups tab to see its graph.');
-      return;
-    }
-    const choose = (g: { id: string; name: string }) => {
-      if (g.id !== group?.id) setHidden(new Set());
-      setGroup({ id: g.id, name: g.name });
-      setSource('groups');
-    };
-    ActionSheetIOS.showActionSheetWithOptions(
-      { title: 'Show a group', options: [...list.map((g) => g.name), 'Cancel'], cancelButtonIndex: list.length },
-      (i) => {
-        if (i < list.length) choose(list[i]);
-      },
-    );
-  };
-  const onSource = (s: BankrollSource) => {
-    if (s === 'groups') return pickGroup();
-    setSource(s);
-    if (s === 'all' && compared.length === 0 && (friends.data?.length ?? 0) > 0) setPickerOpen(true);
-  };
-  const sourceText = (s: BankrollSource) =>
-    s === 'all' ? 'All' : s === 'personal' ? 'Personal' : source === 'groups' && group ? `${group.name} ▾` : 'Groups ▾';
+  const groupList = groups.data ?? [];
+  const summaries = summarize((results.data ?? []).filter((r) => matchesFilters(r, filters)));
 
-  // The graph: rows for the filter, one currency at a time, from the start of the time frame to now.
-  const waitingForGroup = source === 'groups' && !group;
-  const rows = waitingForGroup ? [] : filterRows(series.data ?? [], { source: source === 'groups' ? 'all' : source });
+  const onContents = (next: string) => {
+    if (next !== contents) setHidden(new Set());
+    setContents(next);
+    if (next === FRIENDS && compared.length === 0 && (friends.data?.length ?? 0) > 0) setPickerOpen(true);
+  };
+  const contentsOptions = [
+    { key: PERSONAL, label: 'Personal', hint: 'Just you' },
+    ...groupList.map((g) => ({ key: g.id, label: g.name, hint: 'Everyone in the group' })),
+    { key: FRIENDS, label: 'Friends', hint: 'You and up to 4 friends' },
+  ];
+  const contentsText = contentsOptions.find((o) => o.key === contents)?.label ?? 'Personal';
+
+  // The graph: one currency at a time, from the start of the time frame to now.
+  const rows = series.data ?? [];
   const currencies = currenciesIn(rows);
   const currency = currencyPick && currencies.includes(currencyPick) ? currencyPick : currencies[0];
   const { start, end } = graphDomain(range);
-  const others = source === 'groups' ? groupPeople(rows) : source === 'all' ? friendPeople(compared) : [];
+  const others = groupId ? groupPeople(rows) : contents === FRIENDS ? friendPeople(compared) : [];
   const people = [ME, ...others.filter((p) => !hidden.has(p.key))];
   const lines = currency ? buildLines(rows, people, currency, { start, end }) : [];
-  const filterText = source === 'groups' ? (group?.name ?? 'Groups') : source === 'all' ? 'All' : 'Personal';
+  const kindText = graphKind ? (gameTypeOptions().find((o) => o.key === graphKind)?.label ?? '') : '';
   const periodText =
     period === 'custom' ? `${shortDate(start, true)} – ${shortDate(end - 1, true)}` : `${periodLabel[period]} (since ${shortDate(start, true)})`;
-  const myTotals = totals.data ? filterBySource(totals.data, source) : totals.data;
 
-  return (
-    <Screen scroll>
-      <Title>Bankroll</Title>
-      <Chips<BankrollPeriod> label="Time frame" options={BANKROLL_PERIODS} value={period} onChange={setPeriod} format={(p) => periodLabel[p]} />
+  const header = (
+    <>
+      <Chips<BankrollPeriod> label="Time frame" options={BANKROLL_PERIODS} value={period} onChange={setPeriod} format={(p) => periodLabel[p]} fill />
       {period === 'custom' ? (
         <View style={styles.dates}>
           <View style={styles.date}>
@@ -148,41 +132,84 @@ export function StatsScreen() {
           </View>
         </View>
       ) : null}
-      <Chips<BankrollSource> label="Show" options={SOURCES} value={source} onChange={onSource} format={sourceText} />
+    </>
+  );
 
-      {source === 'all' ? (
-        <View style={styles.compare}>
-          <Text style={styles.compareText} numberOfLines={2}>
-            {compared.length === 0 ? 'Just you. Add friends to compare.' : `With ${compared.map((f) => f.name).join(', ')}`}
-          </Text>
-          <Button
-            title={compared.length === 0 ? 'Compare with friends' : 'Change friends'}
-            variant="secondary"
-            onPress={() => setPickerOpen(true)}
-          />
+  return (
+    <Screen scroll header={header}>
+      <Collapsible title="Win / Loss" initiallyOpen>
+        <LogFilterBar label="View:" filters={filters} onChange={setFilters} groups={groupList} />
+        <View style={styles.box}>
+          {results.error ? <Body muted>Couldn’t load your results. Switch tabs and come back to try again.</Body> : null}
+          {results.data && summaries.length === 0 ? <Body muted>Nothing in this time frame.</Body> : null}
+          {summaries.map((s) => {
+            const tone = moneyTone(s.netCents);
+            return (
+              <Text key={s.currency} style={[styles.net, tone && { color: colors[tone] }]}>
+                {formatMoney(s.netCents, s.currency, { sign: true })}
+              </Text>
+            );
+          })}
         </View>
-      ) : null}
-      {source === 'groups' && group ? (
-        <PeopleToggles
-          people={others}
-          hidden={hidden}
-          onToggle={(k) =>
-            setHidden((h) => {
-              const next = new Set(h);
-              if (next.has(k)) next.delete(k);
-              else next.add(k);
-              return next;
-            })
-          }
-          onShowAll={() => setHidden(new Set())}
-        />
-      ) : null}
+      </Collapsible>
 
-      {source !== 'groups' ? <MyTotalsSection state={{ ...totals, data: myTotals }} /> : null}
-      {!waitingForGroup && series.data && rows.length === 0 ? <Body muted>No finished sessions in this time frame.</Body> : null}
-      {series.error ? <Body muted>Couldn’t load the graph. Switch tabs and come back to try again.</Body> : null}
-      {currencies.length > 1 ? <Chips<string> label="Currency" options={currencies} value={currency ?? ''} onChange={setCurrencyPick} /> : null}
-      {currency ? <BankrollGraphCard lines={lines} currency={currency} start={start} end={end} subtitle={`${periodText} · ${filterText}`} /> : null}
+      <Collapsible title="Advanced stats">
+        {summaries.length === 0 ? <Body muted>Nothing in this time frame.</Body> : null}
+        {summaries.map((s) => (
+          <AdvancedStats key={s.currency} s={s} showCurrency={summaries.length > 1} />
+        ))}
+      </Collapsible>
+
+      <Collapsible title="Graphs">
+        <View style={styles.filters}>
+          <Text style={styles.filterLabel}>View:</Text>
+          <Dropdown
+            label="Game type"
+            single
+            allLabel="All game types"
+            emptyText="Game type"
+            options={gameTypeOptions()}
+            selected={graphKind ? [graphKind] : []}
+            onChange={(k) => setGraphKind(k[0] ?? null)}
+          />
+          <Dropdown label="Contents" title="Show on the graph" single options={contentsOptions} selected={[contents]} onChange={(k) => onContents(k[0] ?? PERSONAL)} />
+        </View>
+        {contents === FRIENDS ? (
+          <View style={styles.compare}>
+            <Text style={styles.compareText} numberOfLines={2}>
+              {compared.length === 0 ? 'Just you. Add friends to compare.' : `With ${compared.map((f) => f.name).join(', ')}`}
+            </Text>
+            <Button title={compared.length === 0 ? 'Compare with friends' : 'Change friends'} variant="secondary" onPress={() => setPickerOpen(true)} />
+          </View>
+        ) : null}
+        {groupId ? (
+          <PeopleToggles
+            people={others}
+            hidden={hidden}
+            onToggle={(k) =>
+              setHidden((h) => {
+                const next = new Set(h);
+                if (next.has(k)) next.delete(k);
+                else next.add(k);
+                return next;
+              })
+            }
+            onShowAll={() => setHidden(new Set())}
+          />
+        ) : null}
+        {series.data && rows.length === 0 ? <Body muted>No finished sessions in this time frame.</Body> : null}
+        {series.error ? <Body muted>Couldn’t load the graph. Switch tabs and come back to try again.</Body> : null}
+        {currencies.length > 1 ? <Chips<string> label="Currency" options={currencies} value={currency ?? ''} onChange={setCurrencyPick} /> : null}
+        {currency ? (
+          <BankrollGraphCard
+            lines={lines}
+            currency={currency}
+            start={start}
+            end={end}
+            subtitle={[periodText, contentsText, kindText].filter(Boolean).join(' · ')}
+          />
+        ) : null}
+      </Collapsible>
 
       <FriendPicker
         visible={pickerOpen}
@@ -195,10 +222,52 @@ export function StatsScreen() {
   );
 }
 
+function AdvancedStats({ s, showCurrency }: { s: StatsSummary; showCurrency: boolean }) {
+  const money = (c: number, sign = false) => formatMoney(c, s.currency, { sign });
+  const items: { label: string; value: string; cents?: number | null }[] = [
+    { label: 'Average buy-in', value: money(s.averageStakeCents) },
+    { label: 'Sessions played', value: String(s.sessions) },
+    { label: 'Hourly rate', value: s.hourlyCents === null ? '–' : `${money(s.hourlyCents, true)}/hr`, cents: s.hourlyCents },
+    { label: 'Win rate', value: `${Math.round(s.winRate * 100)}%` },
+    { label: 'Biggest win', value: s.biggestWinCents === null ? '–' : money(s.biggestWinCents, true), cents: s.biggestWinCents },
+    { label: 'Biggest loss', value: s.biggestLossCents === null ? '–' : money(s.biggestLossCents, true), cents: s.biggestLossCents },
+    { label: 'Longest win streak', value: `${s.longestWinStreak} ${s.longestWinStreak === 1 ? 'session' : 'sessions'}` },
+  ];
+  return (
+    <View style={styles.box}>
+      {showCurrency ? <Text style={styles.currency}>{s.currency}</Text> : null}
+      {items.map((i) => {
+        const tone = i.cents === undefined || i.cents === null ? undefined : moneyTone(i.cents);
+        return (
+          <View key={i.label} style={styles.stat}>
+            <Text style={styles.statLabel}>{i.label}</Text>
+            <Text style={[styles.statValue, tone && { color: colors[tone] }]}>{i.value}</Text>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   dates: { flexDirection: 'row', gap: space.md },
   date: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   dateLabel: { color: colors.muted, fontSize: 15 },
+  box: {
+    padding: space.md,
+    gap: space.sm,
+    borderRadius: radius.md,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  net: { color: colors.text, fontSize: 28, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  currency: { color: colors.muted, fontSize: 13, fontWeight: '700' },
+  stat: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  statLabel: { color: colors.muted, fontSize: 16 },
+  statValue: { color: colors.text, fontSize: 16, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  filters: { flexDirection: 'row', alignItems: 'center', gap: space.sm, flexWrap: 'wrap' },
+  filterLabel: { color: colors.muted, fontSize: 14, fontWeight: '600' },
   compare: { gap: space.sm },
   compareText: { color: colors.text, fontSize: 15 },
 });

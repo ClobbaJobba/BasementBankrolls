@@ -23,6 +23,7 @@ import { formatSessionTimes } from '../../lib/time';
 import { inOutText } from '../feed/inOut';
 import { pickResult } from '../../lib/results';
 import { useAsync } from '../../lib/useAsync';
+import { Avatar } from '../../ui/Avatar';
 import { Button } from '../../ui/Button';
 import { Card, Row, SectionTitle } from '../../ui/Card';
 import { Screen } from '../../ui/Screen';
@@ -89,8 +90,13 @@ export function ProfileScreen() {
   return (
     <Screen scroll>
       <Stack.Screen options={{ title: view.isMe ? 'Your profile' : `@${view.username}` }} />
-      <Title>{view.displayName}</Title>
-      <Body muted>{`@${view.username} · ${view.visibility === 'public' ? 'Public' : 'Private'} profile`}</Body>
+      <View style={styles.head}>
+        <Avatar name={view.displayName} path={view.avatarUrl} size={64} />
+        <View style={styles.flex}>
+          <Title>{view.displayName}</Title>
+          <Body muted>{`@${view.username} · ${view.visibility === 'public' ? 'Public' : 'Private'} profile`}</Body>
+        </View>
+      </View>
       <View style={styles.counts}>
         <Count n={view.friendsCount} label="Friends" />
         <Count n={view.followersCount} label="Followers" />
@@ -205,6 +211,7 @@ function SessionCard({ s }: { s: ProfileSession }) {
 }
 
 const styles = StyleSheet.create({
+  head: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   counts: { flexDirection: 'row', justifyContent: 'space-around', paddingVertical: space.md },
   count: { alignItems: 'center' },
   countN: { color: colors.text, fontSize: 20, fontWeight: '700' },

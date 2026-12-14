@@ -1,10 +1,8 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
-import { ActionSheetIOS } from 'react-native';
-
 import { listMyGroups } from '../../../api/groups';
 import { listFriends } from '../../../api/people';
-import { getBankrollSeries, getGroupBankrollSeries, getMyTotals } from '../../../api/stats';
+import { getBankrollSeries, getGroupBankrollSeries, getMyResults } from '../../../api/stats';
 import { captureImage, saveToPhotos, sendImage } from '../../../lib/shareImage';
 import { StatsScreen } from '../StatsScreen';
 
@@ -13,7 +11,7 @@ jest.mock('@react-native-community/datetimepicker', () => () => null);
 jest.mock('../../../lib/supabase', () => ({ supabase: {} }));
 jest.mock('../../../api/stats', () => ({
   ...jest.requireActual('../../../api/stats'),
-  getMyTotals: jest.fn(),
+  getMyResults: jest.fn(),
   getBankrollSeries: jest.fn(),
   getGroupBankrollSeries: jest.fn(),
 }));
@@ -25,12 +23,11 @@ jest.mock('../../../lib/shareImage', () => ({
   sendImage: jest.fn(async () => undefined),
 }));
 
-const totals = getMyTotals as jest.Mock;
+const results = getMyResults as jest.Mock;
 const series = getBankrollSeries as jest.Mock;
 const friends = listFriends as jest.Mock;
 const groupSeries = getGroupBankrollSeries as jest.Mock;
 const myGroups = listMyGroups as jest.Mock;
-let sheetSpy: jest.SpyInstance;
 
 const point = (p: Record<string, unknown>) => ({
   user_id: 'me',
@@ -47,9 +44,14 @@ const point = (p: Record<string, unknown>) => ({
 });
 
 beforeEach(() => {
-  totals.mockReset().mockResolvedValue([
-    { group_id: 'g1', group_name: 'Friday', currency: 'USD', game_kind: 'poker_cash', result_cents: 2500, is_personal: false },
-    { group_id: 'p1', group_name: 'Personal', currency: 'USD', game_kind: 'poker_cash', result_cents: -1000, is_personal: true },
+  const r = (p: Record<string, unknown>) => ({
+    session_id: 's1', group_id: 'g1', group_name: 'Friday', currency: 'USD', game_kind: 'poker_cash', is_personal: false,
+    started_at: '2026-12-01T18:00:00Z', ended_at: '2026-12-01T22:00:00Z', result_cents: 2500, stake_cents: 10000, ...p,
+  });
+  results.mockReset().mockResolvedValue([
+    r({}),
+    r({ session_id: 's2', game_kind: 'flips', result_cents: 400, stake_cents: 200, started_at: '2026-12-02T18:00:00Z', ended_at: '2026-12-02T18:00:00Z' }),
+    r({ session_id: 's3', group_id: 'p1', group_name: 'Personal', is_personal: true, result_cents: -1000, started_at: '2026-12-03T18:00:00Z', ended_at: '2026-12-03T20:00:00Z' }),
   ]);
   series.mockReset().mockImplementation(async (ids: string[]) => [
     point({}),
@@ -67,26 +69,21 @@ beforeEach(() => {
     point({ user_id: 'bob', display_name: 'Bob', is_me: false, result_cents: -1500 }),
     point({ user_id: 'cy', display_name: 'Cy', is_me: false, result_cents: -1000 }),
   ]);
-  // Pick the first group from the Groups menu.
-  sheetSpy = jest.spyOn(ActionSheetIOS, 'showActionSheetWithOptions').mockImplementation((_o, cb) => cb(0));
 });
 
-afterEach(() => sheetSpy.mockRestore());
 
-test('says Bankroll, shows your total, and defaults to the past year', async () => {
+test('the time frame defaults to the past year, and Win / Loss shows your net', async () => {
   await render(<StatsScreen />);
-  expect(screen.getByRole('header', { name: 'Bankroll' })).toBeTruthy();
-  expect(screen.queryByText(/Your up\/down/)).toBeNull();
-  expect(await screen.findByText('+$15.00')).toBeTruthy();
+  expect(await screen.findByText('+$19.00')).toBeTruthy();
   expect(screen.getByRole('radio', { name: 'Past year' }).props.accessibilityState.selected).toBe(true);
-  expect(totals.mock.calls[0][0].from).toBeTruthy();
+  expect(results.mock.calls[0][0].from).toBeTruthy();
 });
 
-test('picking another time frame reloads the totals', async () => {
+test('picking another time frame reloads your results', async () => {
   await render(<StatsScreen />);
   await fireEvent.press(screen.getByRole('radio', { name: 'Past week' }));
-  await waitFor(() => expect(totals).toHaveBeenCalledTimes(2));
-  const weekFrom = new Date(totals.mock.calls[1][0].from).getTime();
+  await waitFor(() => expect(results).toHaveBeenCalledTimes(2));
+  const weekFrom = new Date(results.mock.calls[1][0].from).getTime();
   expect(Date.now() - weekFrom).toBeGreaterThan(6.9 * 24 * 3600 * 1000);
   expect(Date.now() - weekFrom).toBeLessThan(7.1 * 24 * 3600 * 1000);
 });
@@ -98,61 +95,71 @@ test('custom shows from and to dates', async () => {
   expect(screen.getByText('To')).toBeTruthy();
 });
 
-test('Personal shows only your own personal logs, with no comparing', async () => {
+test('Win / Loss filters by logs and game types', async () => {
   await render(<StatsScreen />);
-  expect(await screen.findByText('+$15.00')).toBeTruthy();
-  await fireEvent.press(screen.getByRole('radio', { name: 'Personal' }));
-  // The totals card and the graph's legend agree.
-  expect(screen.getAllByText('-$10.00')).toHaveLength(2);
-  expect(screen.queryByRole('button', { name: /friends/ })).toBeNull();
-  expect(screen.getByText('1 session')).toBeTruthy();
+  expect(await screen.findByText('+$19.00')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Logs: All logs' }));
+  await fireEvent.press(screen.getByRole('checkbox', { name: 'Personal logs' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
+  expect(screen.getByText('-$10.00')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Logs: Personal logs' }));
+  await fireEvent.press(screen.getByRole('checkbox', { name: 'All logs' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Game types: Game types' }));
+  await fireEvent.press(screen.getByRole('checkbox', { name: 'Flips' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
+  expect(screen.getByText('+$4.00')).toBeTruthy();
 });
 
-test('the graph shows your running total and the time frame', async () => {
+test('Advanced stats start closed and open on a tap', async () => {
   await render(<StatsScreen />);
+  await screen.findByText('+$19.00');
+  expect(screen.queryByText('Win rate')).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: 'Advanced stats' }));
+  expect(screen.getByText('Win rate')).toBeTruthy();
+  expect(screen.getByText('67%')).toBeTruthy();
+  expect(screen.getByText('2 sessions')).toBeTruthy(); // longest win streak
+  // $15 over 6 timed hours (the flip has no times).
+  expect(screen.getByText('+$2.50/hr')).toBeTruthy();
+});
+
+async function openGraphs() {
+  await render(<StatsScreen />);
+  await screen.findByText('+$19.00');
+  await fireEvent.press(screen.getByRole('button', { name: 'Graphs' }));
   expect(await screen.findByText('You')).toBeTruthy();
-  expect(screen.getByText('3 sessions')).toBeTruthy();
-  expect(screen.getByText(/Past year \(since .*\) · All/)).toBeTruthy();
+}
+
+test('the graph starts with just you over the time frame', async () => {
+  await openGraphs();
+  expect(screen.getByText(/Past year \(since .*\) · Personal/)).toBeTruthy();
   expect(series.mock.calls[0][0]).toEqual([]);
 });
 
-test('All lets you pick friends to compare with', async () => {
-  await render(<StatsScreen />);
-  await screen.findByText('You');
-  await fireEvent.press(screen.getByRole('button', { name: 'Compare with friends' }));
+test('a game type narrows the graph', async () => {
+  await openGraphs();
+  await fireEvent.press(screen.getByRole('button', { name: 'Game type: Game type' }));
+  await fireEvent.press(screen.getByRole('radio', { name: 'Poker' }));
+  await waitFor(() => expect(series).toHaveBeenLastCalledWith([], expect.anything(), 'poker_cash'));
+});
+
+test('Friends asks which friends to compare with', async () => {
+  await openGraphs();
+  await fireEvent.press(screen.getByRole('button', { name: 'Contents: Personal' }));
+  await fireEvent.press(screen.getByRole('radio', { name: 'Friends' }));
+  expect(await screen.findByText('Pick up to 4.')).toBeTruthy();
   await fireEvent.press(await screen.findByRole('checkbox', { name: 'Bob' }));
   await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
-  await waitFor(() => expect(series).toHaveBeenLastCalledWith(['bob'], expect.anything()));
-  expect(await screen.findByText('-$25.00')).toBeTruthy();
+  await waitFor(() => expect(series).toHaveBeenLastCalledWith(['bob'], expect.anything(), null));
   expect(screen.getByText('With Bob')).toBeTruthy();
 });
 
-test('tapping All asks which friends to compare with', async () => {
-  await render(<StatsScreen />);
-  await screen.findByText('You');
-  await fireEvent.press(screen.getByRole('radio', { name: 'Personal' }));
-  await fireEvent.press(screen.getByRole('radio', { name: 'All' }));
-  expect(await screen.findByText('Pick up to 4.')).toBeTruthy();
-});
-
-test('Groups opens a menu of your groups and puts everyone in it on the graph', async () => {
-  await render(<StatsScreen />);
-  await screen.findByText('You');
+test('a group puts everyone in it on the graph, and you can hide people', async () => {
+  await openGraphs();
   await waitFor(() => expect(myGroups).toHaveBeenCalled());
-  await fireEvent.press(screen.getByRole('radio', { name: 'Groups ▾' }));
-  expect(sheetSpy.mock.calls[0][0].options).toEqual(['Friday', 'Sunday', 'Cancel']);
-  await waitFor(() => expect(groupSeries).toHaveBeenCalledWith('g1', expect.anything()));
-  expect(await screen.findByRole('radio', { name: 'Friday ▾' })).toBeTruthy();
-  expect(await screen.findByText('-$15.00')).toBeTruthy();
-  expect(screen.getByText('-$10.00')).toBeTruthy();
-  expect(screen.getByText(/· Friday$/)).toBeTruthy();
-});
-
-test('in a group you can hide people and show them again', async () => {
-  await render(<StatsScreen />);
-  await screen.findByText('You');
-  await waitFor(() => expect(myGroups).toHaveBeenCalled());
-  await fireEvent.press(screen.getByRole('radio', { name: 'Groups ▾' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Contents: Personal' }));
+  await fireEvent.press(screen.getByRole('radio', { name: 'Friday' }));
+  await waitFor(() => expect(groupSeries).toHaveBeenCalledWith('g1', expect.anything(), null));
   expect(await screen.findByText('-$15.00')).toBeTruthy();
   await fireEvent.press(screen.getByRole('checkbox', { name: 'Bob' }));
   expect(screen.queryByText('-$15.00')).toBeNull();
@@ -161,8 +168,7 @@ test('in a group you can hide people and show them again', async () => {
 });
 
 test('Send shares a picture and Save puts it in Photos', async () => {
-  await render(<StatsScreen />);
-  await screen.findByText('You');
+  await openGraphs();
   await fireEvent.press(screen.getByRole('button', { name: 'Send' }));
   await waitFor(() => expect(sendImage).toHaveBeenCalledWith('file:///tmp/graph.png'));
   await fireEvent.press(screen.getByRole('button', { name: 'Save to Photos' }));

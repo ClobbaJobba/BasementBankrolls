@@ -72,10 +72,15 @@ export interface BankrollPointRow {
  * Your finished sessions in [from, to), plus those of up to 4 friends, oldest first.
  * The database refuses anyone who isn't your friend.
  */
-export async function getBankrollSeries(friendIds: string[], range: { from?: string; to?: string } = {}): Promise<BankrollPointRow[]> {
+export async function getBankrollSeries(
+  friendIds: string[],
+  range: { from?: string; to?: string } = {},
+  gameKind?: string | null,
+): Promise<BankrollPointRow[]> {
   return unwrap(
     await supabase.rpc('bankroll_series', {
       p_friends: friendIds,
+      ...(gameKind ? { p_game_kind: gameKind } : {}),
       ...(range.from ? { p_from: range.from } : {}),
       ...(range.to ? { p_to: range.to } : {}),
     }),
@@ -83,10 +88,40 @@ export async function getBankrollSeries(friendIds: string[], range: { from?: str
 }
 
 /** Everyone's finished sessions in one of your groups, in [from, to), oldest first. */
-export async function getGroupBankrollSeries(groupId: string, range: { from?: string; to?: string } = {}): Promise<BankrollPointRow[]> {
+export async function getGroupBankrollSeries(
+  groupId: string,
+  range: { from?: string; to?: string } = {},
+  gameKind?: string | null,
+): Promise<BankrollPointRow[]> {
   return unwrap(
     await supabase.rpc('group_bankroll_series', {
       p_group: groupId,
+      ...(gameKind ? { p_game_kind: gameKind } : {}),
+      ...(range.from ? { p_from: range.from } : {}),
+      ...(range.to ? { p_to: range.to } : {}),
+    }),
+  );
+}
+
+/** One of your results: a finished session and game type, with what you put in. */
+export interface MyResultRow {
+  session_id: string;
+  group_id: string;
+  group_name: string;
+  is_personal: boolean;
+  currency: string;
+  game_kind: string;
+  started_at: string;
+  ended_at: string;
+  result_cents: number;
+  /** What you put in: poker buy-ins, a flip's price. */
+  stake_cents: number;
+}
+
+/** Your results for sessions that ended in [from, to), oldest first. No range: all time. */
+export async function getMyResults(range: { from?: string; to?: string } = {}): Promise<MyResultRow[]> {
+  return unwrap(
+    await supabase.rpc('my_results', {
       ...(range.from ? { p_from: range.from } : {}),
       ...(range.to ? { p_to: range.to } : {}),
     }),
