@@ -50,11 +50,13 @@ export async function getMyTotals(range: { from?: string; to?: string } = {}): P
   );
 }
 
-addKnownErrors(['too_many_people', 'not_friends']);
+addKnownErrors(['too_many_people', 'not_friends', 'not_member']);
 
 /** One person's result for one finished session, for the bankroll graph. */
 export interface BankrollPointRow {
-  user_id: string;
+  /** Who the row belongs to; for a deleted account, 'deleted:<name>' (group graphs only). */
+  person_key?: string;
+  user_id: string | null;
   display_name: string;
   is_me: boolean;
   session_id: string;
@@ -74,6 +76,17 @@ export async function getBankrollSeries(friendIds: string[], range: { from?: str
   return unwrap(
     await supabase.rpc('bankroll_series', {
       p_friends: friendIds,
+      ...(range.from ? { p_from: range.from } : {}),
+      ...(range.to ? { p_to: range.to } : {}),
+    }),
+  );
+}
+
+/** Everyone's finished sessions in one of your groups, in [from, to), oldest first. */
+export async function getGroupBankrollSeries(groupId: string, range: { from?: string; to?: string } = {}): Promise<BankrollPointRow[]> {
+  return unwrap(
+    await supabase.rpc('group_bankroll_series', {
+      p_group: groupId,
       ...(range.from ? { p_from: range.from } : {}),
       ...(range.to ? { p_to: range.to } : {}),
     }),

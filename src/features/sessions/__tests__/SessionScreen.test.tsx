@@ -1,8 +1,8 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { ActionSheetIOS, Alert } from 'react-native';
 
 import { SessionScreen } from '../SessionScreen';
-import { endSession, setMyLog, transferSessionOwner } from '../../../api/sessions';
+import { endSession, transferSessionOwner } from '../../../api/sessions';
 import { ApiError } from '../../../api/rpc';
 
 const mockBack = jest.fn();
@@ -173,41 +173,28 @@ describe('handing over a session', () => {
   });
 });
 
-describe('your log', () => {
-  test('saves itself a moment after you stop typing, with no save button', async () => {
-    jest.useFakeTimers();
-    try {
-      (setMyLog as jest.Mock).mockClear();
-      mockData = sessionData('live'); // Alice (you) has cashed out
-      await render(<SessionScreen />);
-      expect(screen.queryByLabelText('Group log')).toBeNull();
-      await fireEvent.changeText(screen.getByLabelText('Your log'), 'Ran hot');
-      expect(screen.queryByRole('button', { name: 'Save log' })).toBeNull();
-      expect(setMyLog).not.toHaveBeenCalled();
-      await act(() => jest.advanceTimersByTime(1000));
-      expect(setMyLog).toHaveBeenCalledWith('s1', 'Ran hot');
-      expect(await screen.findByText('Saved')).toBeTruthy();
-    } finally {
-      jest.useRealTimers();
-    }
-  });
-
-  test('saves when you tap away from the box', async () => {
-    (setMyLog as jest.Mock).mockClear();
-    mockData = sessionData('live');
+describe('your log and photos', () => {
+  // They're written on the cash-out screen (Your night), never on the session page.
+  test('are not on the page after you cash out', async () => {
+    mockData = sessionData('live'); // Alice (you) has cashed out
     await render(<SessionScreen />);
-    await fireEvent.changeText(screen.getByLabelText('Your log'), 'Ran cold');
-    await fireEvent(screen.getByLabelText('Your log'), 'blur');
-    await waitFor(() => expect(setMyLog).toHaveBeenCalledWith('s1', 'Ran cold'));
+    expect(screen.queryByLabelText('Your log')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Add a photo/ })).toBeNull();
   });
 
-  test('is hidden until you cash out', async () => {
+  test('are not on the page after the session ends, even for the host', async () => {
+    mockData = sessionData('ended');
+    await render(<SessionScreen />);
+    expect(screen.queryByLabelText('Your log')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Add a photo/ })).toBeNull();
+  });
+
+  test('are hidden while you are still playing', async () => {
     const d = sessionData('live');
     d.players[0] = player('p1', 'Alice', null); // still playing
     mockData = d;
     await render(<SessionScreen />);
     expect(screen.queryByLabelText('Your log')).toBeNull();
-    expect(screen.queryByText(/After you cash out/)).toBeNull();
   });
 });
 

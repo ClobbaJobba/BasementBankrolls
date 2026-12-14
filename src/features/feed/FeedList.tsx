@@ -44,7 +44,7 @@ export function FeedList({ view, userId, emptyText }: { view: FeedView; userId?:
     if (!last) return;
     setLoadingMore(true);
     try {
-      const next = await withUrls(await getFeed({ view, userId, before: last.endedAt, limit: PAGE }));
+      const next = await withUrls(await getFeed({ view, userId, before: last.sortAt ?? last.endedAt, limit: PAGE }));
       setMore((m) => ({ posts: [...m.posts, ...next.posts], urls: { ...m.urls, ...next.urls }, done: next.posts.length < PAGE }));
     } finally {
       setLoadingMore(false);

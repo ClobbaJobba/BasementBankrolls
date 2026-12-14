@@ -1,15 +1,16 @@
 import type { BankrollPointRow, BankrollSource } from '../../api/stats';
 
-/** Line colours: you in the app's gold, then up to 4 friends. Each friend keeps their slot
- *  while they're on the graph, so adding or removing someone never repaints the others. */
+/** Line colours: you in the app's gold; everyone else takes a numbered slot. Green and red
+ *  are left out because they mean win and loss. Only a few hues stay apart for colour-blind
+ *  readers, so each slot also has its own dash pattern (5 hues x 4 patterns = 20 looks). */
 export const ME_COLOR = '#E3B341';
-export const FRIEND_SLOTS = [
-  { color: '#338CED', dash: undefined }, // blue, solid
-  { color: '#E24D8B', dash: '7 4' }, // magenta, dashed
-  { color: '#00A888', dash: '2 4' }, // aqua, dotted
-  { color: '#9887EF', dash: '10 4 2 4' }, // violet, dash-dot
-] as const;
-export const MAX_FRIENDS = FRIEND_SLOTS.length;
+const HUES = ['#338CED', '#E24D8B', '#00A888', '#9887EF', '#E76624']; // blue, magenta, aqua, violet, orange
+const DASHES = [undefined, '7 4', '2 4', '10 4 2 4'];
+export function slotStyle(slot: number): { color: string; dash?: string } {
+  return { color: HUES[slot % HUES.length], dash: DASHES[slot % DASHES.length] };
+}
+/** The most friends on the All graph at once. */
+export const MAX_FRIENDS = 4;
 
 /** A friend picked for the comparison, and the colour slot they hold. */
 export interface ComparedFriend {
@@ -18,13 +19,47 @@ export interface ComparedFriend {
   slot: number;
 }
 
-/** Adds or removes a friend. A new friend takes the first free slot; past 4 nothing changes. */
+/** Adds or removes a friend. A new friend takes the first free slot; past 4 nothing changes.
+ *  A friend keeps their slot while they're on the graph, so others never get repainted. */
 export function toggleFriend(current: ComparedFriend[], friend: { id: string; name: string }): ComparedFriend[] {
   if (current.some((f) => f.id === friend.id)) return current.filter((f) => f.id !== friend.id);
   if (current.length >= MAX_FRIENDS) return current;
   const used = new Set(current.map((f) => f.slot));
-  const slot = FRIEND_SLOTS.findIndex((_s, i) => !used.has(i));
+  let slot = 0;
+  while (used.has(slot)) slot += 1;
   return [...current, { ...friend, slot }];
+}
+
+/** Who a row belongs to. */
+export function rowKey(r: BankrollPointRow): string {
+  return r.person_key ?? r.user_id ?? `name:${r.display_name}`;
+}
+
+/** Someone with a line on the graph. */
+export interface GraphPerson {
+  key: string;
+  name: string;
+  isMe: boolean;
+  color: string;
+  dash?: string;
+}
+
+/** You, always first. */
+export const ME: GraphPerson = { key: 'me', name: 'You', isMe: true, color: ME_COLOR };
+
+export function friendPeople(friends: ComparedFriend[]): GraphPerson[] {
+  return [...friends]
+    .sort((a, b) => a.slot - b.slot)
+    .map((f) => ({ key: f.id, name: f.name, isMe: false, ...slotStyle(f.slot) }));
+}
+
+/** Everyone else who played in the rows (a group's graph), by name, each with a slot. */
+export function groupPeople(rows: BankrollPointRow[]): GraphPerson[] {
+  const names = new Map<string, string>();
+  for (const r of rows) if (!r.is_me) names.set(rowKey(r), r.display_name);
+  return [...names.entries()]
+    .sort((a, b) => a[1].localeCompare(b[1]) || a[0].localeCompare(b[0]))
+    .map(([key, name], i) => ({ key, name, isMe: false, ...slotStyle(i) }));
 }
 
 /** What the graph shows: everything, all groups, one group, or personal logs. */
@@ -40,18 +75,6 @@ export function filterRows(rows: BankrollPointRow[], filter: GraphFilter): Bankr
     if (filter.source === 'groups') return !r.is_personal && (!filter.groupId || r.group_id === filter.groupId);
     return true;
   });
-}
-
-/** The groups you played in (not personal logs), most played first, for the group picker. */
-export function myGroups(rows: BankrollPointRow[]): { id: string; name: string }[] {
-  const counts = new Map<string, { id: string; name: string; n: number }>();
-  for (const r of rows) {
-    if (!r.is_me || r.is_personal) continue;
-    const g = counts.get(r.group_id) ?? { id: r.group_id, name: r.group_name, n: 0 };
-    g.n += 1;
-    counts.set(r.group_id, g);
-  }
-  return [...counts.values()].sort((a, b) => b.n - a.n || a.name.localeCompare(b.name)).map(({ id, name }) => ({ id, name }));
 }
 
 /** Currencies in the rows, yours first by how often you played in them. Money in different
@@ -88,30 +111,24 @@ export interface GraphLine {
  */
 export function buildLines(
   rows: BankrollPointRow[],
-  people: { me: { id: string; name: string }; friends: ComparedFriend[] },
+  people: GraphPerson[],
   currency: string,
   domain: { start: number; end: number },
 ): GraphLine[] {
   const inCurrency = rows.filter((r) => r.currency === currency);
-  const make = (id: string, name: string, isMe: boolean, color: string, dash?: string): GraphLine => {
-    const mine = inCurrency
-      .filter((r) => (isMe ? r.is_me : r.user_id === id))
+  return people.map((person) => {
+    const theirs = inCurrency
+      .filter((r) => (person.isMe ? r.is_me : !r.is_me && rowKey(r) === person.key))
       .sort((a, b) => Date.parse(a.ended_at) - Date.parse(b.ended_at));
     const points: GraphPoint[] = [{ t: domain.start, cents: 0, session: false }];
     let total = 0;
-    for (const r of mine) {
+    for (const r of theirs) {
       total += r.result_cents;
       points.push({ t: Math.min(Math.max(Date.parse(r.ended_at), domain.start), domain.end), cents: total, session: true });
     }
     points.push({ t: domain.end, cents: total, session: false });
-    return { id, name, isMe, color, dash, points, totalCents: total, sessions: mine.length };
-  };
-  return [
-    make(people.me.id, people.me.name, true, ME_COLOR),
-    ...[...people.friends]
-      .sort((a, b) => a.slot - b.slot)
-      .map((f) => make(f.id, f.name, false, FRIEND_SLOTS[f.slot].color, FRIEND_SLOTS[f.slot].dash)),
-  ];
+    return { id: person.key, name: person.name, isMe: person.isMe, color: person.color, dash: person.dash, points, totalCents: total, sessions: theirs.length };
+  });
 }
 
 /** Each line's running total at time t (the last session at or before t). */

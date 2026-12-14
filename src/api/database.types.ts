@@ -664,6 +664,11 @@ isOneToOne: false
 "follow_user":
 { Args: { "p_user": string }; Returns: string
                            },
+"group_bankroll_series":
+{ Args: { "p_from"?: string,"p_group": string,"p_to"?: string }; Returns: {
+              "currency": string,"display_name": string,"ended_at": string,"group_id": string,"group_name": string,"is_me": boolean,"is_personal": boolean,"person_key": string,"result_cents": number,"session_id": string,"user_id": string | null
+            }[]
+                           },
 "group_leaderboard":
 { Args: { "p_from"?: string,"p_group": string,"p_to"?: string }; Returns: {
               "display_name": string,"game_kind": string,"result_cents": number,"sessions_played": number,"user_id": string

@@ -58,9 +58,9 @@ export function SessionScreen() {
     (session.created_by === profile?.id || myRole.data === 'owner' || (!!loggedGame && myRole.data === 'admin'));
   // What to call it on the Delete button: "session", or the logged game's name ("flip").
   const thing = loggedGame?.logEntry?.screenTitle.toLowerCase() ?? 'session';
-  // Your note and photos come after you've played: once you cash out, or once the
-  // session ends (a logged flip is ended from the start).
-  const canPost = !!me && (!me.is_live || !isLive);
+  // Your note and photos are written on the cash-out screen (Your night), not here
+  // (Lucas, 2026-12-14). Only a logged game (a flip) has no cash-out, so its page keeps them.
+  const canPost = !!me && !!loggedGame;
   const candidates = players.filter((p) => p.is_live && p.user_id && p.user_id !== session.owner_id);
   const ownerName = players.find((p) => p.user_id === session.owner_id)?.display_name;
   const view: SessionView = {
