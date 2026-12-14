@@ -27,6 +27,8 @@ export interface FeedPost {
   currency: string;
   startedAt: string;
   endedAt: string;
+  /** What the list is ordered by: when the game ended, or on your Logs, when the log was made. */
+  sortAt?: string;
   playerCount: number;
   players: FeedPlayer[];
   /** A personal log (a game outside the app's groups). */
@@ -49,8 +51,8 @@ export interface OtherPlayer {
 export type FeedView = 'sessions' | 'people';
 
 /**
- * Newest first. Pass the last post's endedAt as `before` to load the next page, and a
- * `userId` to see only that person's posts (the Account tab passes your own).
+ * Newest first. Pass the last post's sortAt as `before` to load the next page, and a
+ * `userId` to see only that person's posts, newest made first (the Logs tab passes your own).
  */
 export async function getFeed(opts: { view?: FeedView; before?: string; limit?: number; userId?: string } = {}): Promise<FeedPost[]> {
   return unwrap(

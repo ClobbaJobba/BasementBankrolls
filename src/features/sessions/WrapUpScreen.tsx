@@ -25,7 +25,7 @@ export function WrapUpScreen() {
 
   return (
     <Screen scroll>
-      <Body muted>Add a note and photos for your post. Both are optional, and you can change them later.</Body>
+      <Body muted>Add a note and photos for your post. Both are optional.</Body>
       {me ? (
         <LogEditor
           key={`me:${session.id}`}

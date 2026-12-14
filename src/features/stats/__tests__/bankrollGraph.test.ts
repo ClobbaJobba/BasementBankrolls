@@ -4,10 +4,12 @@ import {
   buildLines,
   currenciesIn,
   filterRows,
-  FRIEND_SLOTS,
+  friendPeople,
+  groupPeople,
+  ME,
   ME_COLOR,
-  myGroups,
   niceTicks,
+  slotStyle,
   toggleFriend,
   valuesAt,
 } from '../bankrollGraph';
@@ -41,11 +43,22 @@ test('the filter keeps everything, groups, one group, or personal logs', () => {
   expect(filterRows(rows, { source: 'personal' }).map((r) => r.session_id)).toEqual(['s2']);
 });
 
-test('your groups come most played first, without personal logs', () => {
-  expect(myGroups(rows)).toEqual([
-    { id: 'g1', name: 'Friday' },
-    { id: 'g2', name: 'Sunday' },
-  ]);
+test('a group graph lists everyone else by name, each with their own colour and dash', () => {
+  const group = [
+    row({ user_id: 'z', display_name: 'Zed', is_me: false }),
+    row({ user_id: 'a', display_name: 'Amy', is_me: false }),
+    row({ user_id: null, person_key: 'deleted:Old Carl', display_name: 'Old Carl', is_me: false }),
+    row({}),
+  ];
+  const people = groupPeople(group);
+  expect(people.map((p) => p.name)).toEqual(['Amy', 'Old Carl', 'Zed']);
+  expect(people.map((p) => p.key)).toEqual(['a', 'deleted:Old Carl', 'z']);
+  expect(new Set(people.map((p) => `${p.color}|${p.dash}`)).size).toBe(3);
+});
+
+test('20 people all get a different look before any repeats', () => {
+  const looks = new Set(Array.from({ length: 20 }, (_v, i) => JSON.stringify(slotStyle(i))));
+  expect(looks.size).toBe(20);
 });
 
 test('currencies put the one you play most first', () => {
@@ -56,7 +69,7 @@ test('currencies put the one you play most first', () => {
 test('a line starts at zero, steps by each session in time order, and carries the total to the end', () => {
   const start = Date.parse('2026-11-30T00:00:00Z');
   const end = Date.parse('2026-12-10T00:00:00Z');
-  const [me, bob] = buildLines(rows, { me: { id: 'me', name: 'You' }, friends: [{ id: 'bob', name: 'Bob', slot: 0 }] }, 'USD', { start, end });
+  const [me, bob] = buildLines(rows, [ME, ...friendPeople([{ id: 'bob', name: 'Bob', slot: 0 }])], 'USD', { start, end });
   expect(me.points.map((p) => p.cents)).toEqual([0, 1000, 1250, 1550, 1150, 1150]);
   expect(me.points[0]).toEqual({ t: start, cents: 0, session: false });
   expect(me.points[me.points.length - 1]).toEqual({ t: end, cents: 1150, session: false });
@@ -64,11 +77,11 @@ test('a line starts at zero, steps by each session in time order, and carries th
   expect(me.sessions).toBe(4);
   expect(me.color).toBe(ME_COLOR);
   expect(bob.points.map((p) => p.cents)).toEqual([0, -700, -700]);
-  expect(bob.color).toBe(FRIEND_SLOTS[0].color);
+  expect(bob.color).toBe(slotStyle(0).color);
 });
 
 test('other currencies are left out of the line', () => {
-  const [me] = buildLines([...rows, row({ currency: 'CAD', result_cents: 99999 })], { me: { id: 'me', name: 'You' }, friends: [] }, 'USD', {
+  const [me] = buildLines([...rows, row({ currency: 'CAD', result_cents: 99999 })], [ME], 'USD', {
     start: 0,
     end: Date.parse('2027-01-01T00:00:00Z'),
   });
@@ -76,7 +89,7 @@ test('other currencies are left out of the line', () => {
 });
 
 test('reading the graph at a day gives each running total so far', () => {
-  const lines = buildLines(rows, { me: { id: 'me', name: 'You' }, friends: [] }, 'USD', {
+  const lines = buildLines(rows, [ME], 'USD', {
     start: Date.parse('2026-11-30T00:00:00Z'),
     end: Date.parse('2026-12-10T00:00:00Z'),
   });
