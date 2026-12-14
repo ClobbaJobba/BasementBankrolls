@@ -251,4 +251,39 @@ describe('deleting a session', () => {
     await render(<SessionScreen />);
     expect(await screen.findByRole('button', { name: 'Delete session' })).toBeTruthy();
   });
+
+  /** A flip: an ended flips session. Old flips sessions from before flips were logs have no flip log. */
+  function flipData(flipLog: unknown) {
+    const d = sessionData('ended');
+    Object.assign(d.session as Record<string, unknown>, { game_kind: 'flips', created_by: 'someone-else', ended_at: '2026-12-13T00:00:00Z' });
+    d.gameData = { flips: flipLog } as never;
+    return d;
+  }
+
+  test('a group admin can delete a flip, which is called a flip', async () => {
+    const { deleteSession } = jest.requireMock('../../../api/sessions') as { deleteSession: jest.Mock };
+    deleteSession.mockClear();
+    mockData = flipData({ session_id: 's1', price_cents: 500, winner_id: 'p1' });
+    mockRole = 'admin';
+    await render(<SessionScreen />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Delete flip' }));
+    pressAlertButton('Delete flip');
+    await waitFor(() => expect(deleteSession).toHaveBeenCalledWith('s1'));
+  });
+
+  test('an old flips session (from before flips were logs) can be deleted too', async () => {
+    mockData = flipData(null);
+    mockRole = 'owner';
+    await render(<SessionScreen />);
+    expect(await screen.findByRole('button', { name: 'Delete flip' })).toBeTruthy();
+  });
+
+  test('a group admin still cannot delete someone else\'s poker session', async () => {
+    const d = sessionData('ended');
+    (d.session as Record<string, unknown>).created_by = 'someone-else';
+    mockData = d;
+    mockRole = 'admin';
+    await render(<SessionScreen />);
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Delete session' })).toBeNull());
+  });
 });

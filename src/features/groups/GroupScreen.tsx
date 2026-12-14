@@ -13,11 +13,10 @@ import {
 import { listPresets } from '../../api/presets';
 import { toApiError } from '../../api/rpc';
 import { listGroupSessions } from '../../api/sessions';
-import { loggedGames } from '../../games/registry';
+import { getGame, loggedGames } from '../../games/registry';
 import type { GroupMember } from '../../api/types';
 import { useAuth } from '../../lib/auth';
 import { sessionTitle } from '../../lib/sessionTitle';
-import { getGame } from '../../games/registry';
 import { formatDuration, formatElapsed, formatSessionTimes } from '../../lib/time';
 import { LeaderboardSection } from '../stats/LeaderboardSection';
 import { useAsync } from '../../lib/useAsync';
