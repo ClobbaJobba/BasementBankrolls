@@ -5,6 +5,7 @@ import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { getGroup, listGroupMembers } from '../../api/groups';
 import { toApiError } from '../../api/rpc';
+import { removePhotoFiles } from '../../api/photos';
 import { deleteSession, loadSession } from '../../api/sessions';
 import type { FlipLogRow, GroupMember } from '../../api/types';
 import { useAuth } from '../../lib/auth';
@@ -128,10 +129,10 @@ function Form({ groupId, sessionId, loaded }: LogFormProps & { loaded: Loaded })
         style: 'destructive',
         onPress: async () => {
           try {
-            await deleteSession(sessionId);
+            await removePhotoFiles(await deleteSession(sessionId));
             router.dismissTo(`/group/${groupId}`);
           } catch {
-            Alert.alert("Couldn't delete the flip", 'Only whoever logged it, or the group owner, can delete it.');
+            Alert.alert("Couldn't delete the flip", 'Only whoever logged it, or the group owner or admins, can delete it.');
           }
         },
       },
