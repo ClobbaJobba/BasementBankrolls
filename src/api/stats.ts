@@ -1,6 +1,6 @@
 import { supabase } from '../lib/supabase';
 import type { DateWindow } from '../lib/time';
-import { unwrap } from './rpc';
+import { addKnownErrors, unwrap } from './rpc';
 
 /** One row per player per game type, straight from the database. */
 export interface LeaderboardDbRow {
@@ -44,6 +44,36 @@ export function filterBySource(rows: MyTotalsDbRow[], source: BankrollSource): M
 export async function getMyTotals(range: { from?: string; to?: string } = {}): Promise<MyTotalsDbRow[]> {
   return unwrap(
     await supabase.rpc('my_totals', {
+      ...(range.from ? { p_from: range.from } : {}),
+      ...(range.to ? { p_to: range.to } : {}),
+    }),
+  );
+}
+
+addKnownErrors(['too_many_people', 'not_friends']);
+
+/** One person's result for one finished session, for the bankroll graph. */
+export interface BankrollPointRow {
+  user_id: string;
+  display_name: string;
+  is_me: boolean;
+  session_id: string;
+  ended_at: string;
+  group_id: string;
+  group_name: string;
+  currency: string;
+  is_personal: boolean;
+  result_cents: number;
+}
+
+/**
+ * Your finished sessions in [from, to), plus those of up to 4 friends, oldest first.
+ * The database refuses anyone who isn't your friend.
+ */
+export async function getBankrollSeries(friendIds: string[], range: { from?: string; to?: string } = {}): Promise<BankrollPointRow[]> {
+  return unwrap(
+    await supabase.rpc('bankroll_series', {
+      p_friends: friendIds,
       ...(range.from ? { p_from: range.from } : {}),
       ...(range.to ? { p_to: range.to } : {}),
     }),

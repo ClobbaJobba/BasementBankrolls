@@ -34,6 +34,13 @@
           "cameraPermission": false,
           "microphonePermission": false
         }
+      ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Basement Bankrolls lets you add photos from your game night to your session log.",
+          "savePhotosPermission": "Basement Bankrolls saves your bankroll graphs to Photos when you tap Save to Photos."
+        }
       ]
     ],
     "experiments": {
