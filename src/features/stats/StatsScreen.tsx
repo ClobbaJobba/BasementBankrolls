@@ -7,6 +7,7 @@ import { listGroupMembers, listMyGroups } from '../../api/groups';
 import { listFriends } from '../../api/people';
 import { getBankrollSeries, getGroupBankrollSeries, getMyResults } from '../../api/stats';
 import { formatMoney, moneyTone } from '../../lib/money';
+import { useAuth } from '../../lib/auth';
 import { useAsync } from '../../lib/useAsync';
 import { Chips } from '../../ui/Chips';
 import { Collapsible } from '../../ui/Collapsible';
@@ -21,6 +22,7 @@ import {
   currenciesIn,
   friendPeople,
   graphDomain,
+  graphTitle,
   groupPeople,
   MAX_FRIENDS,
   ME,
@@ -45,6 +47,7 @@ const FRIENDS = 'friends';
  *   with a Players menu to take people off) or Friends (you and up to 10 friends picked from a Friends menu).
  */
 export function StatsScreen() {
+  const { profile } = useAuth();
   const [period, setPeriod] = useState<BankrollPeriod>(DEFAULT_PERIOD);
   const [customFrom, setCustomFrom] = useState(() => {
     const d = startOfDay(new Date());
@@ -259,7 +262,14 @@ export function StatsScreen() {
             currency={currency}
             start={start}
             end={end}
-            subtitle={[periodText, contentsText, kindText].filter(Boolean).join(' · ')}
+            title={graphTitle(
+              groupId
+                ? { kind: 'group', groupName: contentsText }
+                : contents === FRIENDS
+                  ? { kind: 'friends', myName: profile?.display_name ?? 'You', friends: compared.map((f) => f.name) }
+                  : { kind: 'personal', myName: profile?.display_name ?? 'You' },
+            )}
+            subtitle={[periodText, kindText || 'All game types'].join(' · ')}
           />
         ) : null}
       </Collapsible>

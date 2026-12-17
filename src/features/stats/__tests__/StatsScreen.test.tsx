@@ -9,6 +9,7 @@ import { StatsScreen } from '../StatsScreen';
 jest.mock('expo-router', () => ({ useFocusEffect: () => undefined }));
 jest.mock('@react-native-community/datetimepicker', () => () => null);
 jest.mock('../../../lib/supabase', () => ({ supabase: {} }));
+jest.mock('../../../lib/auth', () => ({ useAuth: () => ({ profile: { display_name: 'Lucas' } }) }));
 jest.mock('../../../api/stats', () => ({
   ...jest.requireActual('../../../api/stats'),
   getMyResults: jest.fn(),
@@ -26,6 +27,7 @@ jest.mock('../../../lib/shareImage', () => ({
   captureImage: jest.fn(async () => 'file:///tmp/graph.png'),
   saveToPhotos: jest.fn(async () => 'saved'),
   sendImage: jest.fn(async () => undefined),
+  SHARE_IMAGE: { width: 1080, height: 1920 },
 }));
 
 const results = getMyResults as jest.Mock;
@@ -137,7 +139,10 @@ async function openGraphs() {
 
 test('the graph starts with just you over the time frame', async () => {
   await openGraphs();
-  expect(screen.getByText(/Past year \(since .*\) · Personal/)).toBeTruthy();
+  // Titled with your name, not "Bankroll".
+  expect(screen.getByText('Lucas')).toBeTruthy();
+  expect(screen.queryByText('Bankroll')).toBeNull();
+  expect(screen.getByText(/Past year \(since .*\) · All game types/)).toBeTruthy();
   expect(series.mock.calls[0][0]).toEqual([]);
 });
 
@@ -150,7 +155,7 @@ test('the header game type narrows Win / Loss, Advanced stats and the graph toge
   await waitFor(() => expect(series).toHaveBeenLastCalledWith([], expect.anything(), 'flips'));
   expect(screen.getAllByText('+$4.00').length).toBeGreaterThan(0);
   expect(screen.queryByText('67%')).toBeNull();
-  expect(screen.getByText(/· Personal · Flips$/)).toBeTruthy();
+  expect(screen.getByText(/· Flips$/)).toBeTruthy();
   // There's only one game type menu on the screen.
   expect(screen.getAllByRole('button', { name: /^Game type/ })).toHaveLength(1);
 });
@@ -166,6 +171,7 @@ test('Friends asks which friends to compare with', async () => {
   await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
   await waitFor(() => expect(series).toHaveBeenLastCalledWith(['bob'], expect.anything(), null));
   expect(screen.getByRole('button', { name: 'Friends: Bob' })).toBeTruthy();
+  expect(screen.getByText('You vs Bob')).toBeTruthy();
 });
 
 test('a group puts everyone in it on the graph, and you can hide people', async () => {
@@ -187,11 +193,13 @@ test('a group puts everyone in it on the graph, and you can hide people', async 
   expect(screen.getByText('-$15.00')).toBeTruthy();
 });
 
-test('Send shares a picture and Save puts it in Photos', async () => {
+test('Send shares a full-size picture and Save puts it in Photos', async () => {
   await openGraphs();
   await fireEvent.press(screen.getByRole('button', { name: 'Send' }));
   await waitFor(() => expect(sendImage).toHaveBeenCalledWith('file:///tmp/graph.png'));
   await fireEvent.press(screen.getByRole('button', { name: 'Save to Photos' }));
   await waitFor(() => expect(saveToPhotos).toHaveBeenCalledWith('file:///tmp/graph.png'));
   expect(captureImage).toHaveBeenCalledTimes(2);
+  // A phone-screen-shaped 1080x1920 picture, not the small on-screen card.
+  expect((captureImage as jest.Mock).mock.calls[0][1]).toEqual({ width: 1080, height: 1920 });
 });

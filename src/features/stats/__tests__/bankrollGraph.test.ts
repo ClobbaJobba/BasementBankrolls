@@ -5,6 +5,7 @@ import {
   currenciesIn,
   filterRows,
   friendPeople,
+  graphTitle,
   groupPeople,
   ME,
   ME_COLOR,
@@ -121,4 +122,13 @@ test('axis money is short', () => {
   expect(axisMoney(5000, 'USD')).toBe('+$50');
   expect(axisMoney(-120000, 'USD')).toBe('-$1.2k');
   expect(axisMoney(2500000, 'USD')).toBe('+$25k');
+});
+
+test('the graph is titled by what it shows, never just "Bankroll"', () => {
+  expect(graphTitle({ kind: 'group', groupName: 'Friday Poker' })).toBe('Friday Poker');
+  expect(graphTitle({ kind: 'personal', myName: 'Lucas' })).toBe('Lucas');
+  expect(graphTitle({ kind: 'friends', myName: 'Lucas', friends: [] })).toBe('Lucas');
+  expect(graphTitle({ kind: 'friends', myName: 'Lucas', friends: ['Bob'] })).toBe('You vs Bob');
+  expect(graphTitle({ kind: 'friends', myName: 'Lucas', friends: ['Bob', 'Amy'] })).toBe('You vs Bob and Amy');
+  expect(graphTitle({ kind: 'friends', myName: 'Lucas', friends: ['Bob', 'Amy', 'Cy', 'Di', 'Ed'] })).toBe('You vs Bob, Amy, Cy and 2 more');
 });

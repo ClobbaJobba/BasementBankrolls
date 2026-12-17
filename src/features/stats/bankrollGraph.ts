@@ -179,3 +179,16 @@ export function shortDate(t: number, withYear = false): string {
 export function graphDomain(range: { from: string; to?: string }, now = Date.now()): { start: number; end: number } {
   return { start: Date.parse(range.from), end: Math.min(range.to ? Date.parse(range.to) : now, now) };
 }
+
+/**
+ * The graph's title, in the app and on the shared picture: the group's name, who you're
+ * up against ("You vs Bob, Amy and 3 more"), or your own name when it's just you.
+ */
+export function graphTitle(contents: { kind: 'personal'; myName: string } | { kind: 'group'; groupName: string } | { kind: 'friends'; myName: string; friends: string[] }): string {
+  if (contents.kind === 'group') return contents.groupName;
+  if (contents.kind === 'personal' || contents.friends.length === 0) return contents.myName;
+  const shown = contents.friends.slice(0, 3);
+  const more = contents.friends.length - shown.length;
+  const names = more > 0 ? `${shown.join(', ')} and ${more} more` : shown.length > 1 ? `${shown.slice(0, -1).join(', ')} and ${shown[shown.length - 1]}` : shown[0];
+  return `You vs ${names}`;
+}
