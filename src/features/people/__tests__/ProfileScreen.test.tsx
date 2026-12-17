@@ -62,3 +62,11 @@ test('followers see totals and the profile owner’s own numbers', async () => {
   expect(screen.getByText('In $20.00 · out $10.00')).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Following ✓' })).toBeTruthy();
 });
+
+test('Compare with me opens the rivalry screen', async () => {
+  const { router } = jest.requireMock('expo-router');
+  (getProfileView as jest.Mock).mockResolvedValue(base);
+  await render(<ProfileScreen />);
+  await fireEvent.press(await screen.findByRole('button', { name: 'Compare with me' }));
+  expect(router.push).toHaveBeenCalledWith({ pathname: '/rival/[id]', params: { id: 'u2' } });
+});

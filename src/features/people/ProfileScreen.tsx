@@ -103,6 +103,13 @@ export function ProfileScreen() {
         <Count n={view.followingCount} label="Following" />
       </View>
       {view.isMe ? null : <ConnectionButtons view={view} busy={busy} act={act} onMore={moreActions} />}
+      {view.isMe ? null : (
+        <Button
+          title="Compare with me"
+          variant="secondary"
+          onPress={() => router.push({ pathname: '/rival/[id]', params: { id: view.id } })}
+        />
+      )}
 
       {view.access === 'none' ? (
         <Body muted>This profile is private. Become friends, or follow and get approved, to see their results.</Body>

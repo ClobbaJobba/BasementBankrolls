@@ -50,7 +50,7 @@ export async function getMyTotals(range: { from?: string; to?: string } = {}): P
   );
 }
 
-addKnownErrors(['too_many_people', 'not_friends', 'not_member']);
+addKnownErrors(['too_many_people', 'not_friends', 'not_member', 'invalid_user']);
 
 /** One person's result for one finished session, for the bankroll graph. */
 export interface BankrollPointRow {
@@ -122,6 +122,71 @@ export interface MyResultRow {
 export async function getMyResults(range: { from?: string; to?: string } = {}): Promise<MyResultRow[]> {
   return unwrap(
     await supabase.rpc('my_results', {
+      ...(range.from ? { p_from: range.from } : {}),
+      ...(range.to ? { p_to: range.to } : {}),
+    }),
+  );
+}
+
+/** Someone you've played with: only the sessions you both played, in one currency. */
+export interface RivalRow {
+  user_id: string;
+  display_name: string;
+  username: string;
+  avatar_url: string | null;
+  currency: string;
+  sessions: number;
+  /** Sessions you finished ahead of them, behind them, and level to the cent. */
+  wins: number;
+  losses: number;
+  ties: number;
+  my_net_cents: number;
+  their_net_cents: number;
+  /** How far ahead of them you finished on your best night; null if you never beat them. */
+  best_margin_cents: number | null;
+  /** How far behind on your worst night (negative); null if they never beat you. */
+  worst_margin_cents: number | null;
+  last_played_at: string;
+}
+
+/**
+ * Everyone you've played with in [from, to), most played first. Only groups you're still in;
+ * blocked and deleted accounts are left out.
+ */
+export async function getRivals(range: { from?: string; to?: string } = {}, gameKind?: string | null): Promise<RivalRow[]> {
+  return unwrap(
+    await supabase.rpc('rivals', {
+      ...(gameKind ? { p_game_kind: gameKind } : {}),
+      ...(range.from ? { p_from: range.from } : {}),
+      ...(range.to ? { p_to: range.to } : {}),
+    }),
+  );
+}
+
+/** One session you and a rival both played, with both results. */
+export interface RivalrySessionRow {
+  session_id: string;
+  /** The session's name, else its preset's, else the group's. */
+  title: string;
+  started_at: string;
+  ended_at: string;
+  group_id: string;
+  group_name: string;
+  currency: string;
+  my_result_cents: number;
+  their_result_cents: number;
+}
+
+/** Every session you and one person both played in [from, to), oldest first. */
+export async function getRivalrySessions(
+  otherId: string,
+  range: { from?: string; to?: string } = {},
+  gameKind?: string | null,
+): Promise<RivalrySessionRow[]> {
+  return unwrap(
+    await supabase.rpc('rivalry_sessions', {
+      p_other: otherId,
+      ...(gameKind ? { p_game_kind: gameKind } : {}),
       ...(range.from ? { p_from: range.from } : {}),
       ...(range.to ? { p_to: range.to } : {}),
     }),
