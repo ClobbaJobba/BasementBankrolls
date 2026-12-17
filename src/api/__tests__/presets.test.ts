@@ -12,6 +12,7 @@ test('createPreset sends the poker settings', async () => {
   await createPreset('g1', 'Friday', { variant: 'NLH', smallBlindCents: 10, bigBlindCents: 20 });
   expect(rpc).toHaveBeenCalledWith('create_preset', {
     p_group: 'g1',
+    p_money_mode: 'bank',
     p_name: 'Friday',
     p_game_kind: 'poker_cash',
     p_settings: { variant: 'NLH', smallBlindCents: 10, bigBlindCents: 20 },

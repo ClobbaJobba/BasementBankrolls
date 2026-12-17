@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { ActionSheetIOS, Alert } from 'react-native';
+import { ActionSheetIOS, Alert, Share } from 'react-native';
 
 import { SessionScreen } from '../SessionScreen';
 import { endSession, transferSessionOwner } from '../../../api/sessions';
@@ -126,6 +126,45 @@ test('an ended session shows only its own buy-ins and cash-outs, with no leaderb
   expect(screen.queryByText('Results')).toBeNull();
   expect(screen.getByText(/cashed out \$25\.00/)).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'End session' })).toBeNull();
+});
+
+describe('settle up after (no bank)', () => {
+  const results = [
+    { session_id: 's1', player_id: 'p2', game_kind: 'poker_cash', result_cents: -500 },
+    { session_id: 's1', player_id: 'p1', game_kind: 'poker_cash', result_cents: 500 },
+  ];
+
+  test('an ended settle-up session shows who pays who, and shares it as text', async () => {
+    const d = sessionData('ended', results);
+    (d.session as Record<string, unknown>).money_mode = 'settle';
+    (d.session as Record<string, unknown>).name = 'Friday night';
+    mockData = d;
+    const shareSpy = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction', activityType: undefined });
+    await render(<SessionScreen />);
+    expect(screen.getByText('Who pays who')).toBeTruthy();
+    expect(screen.getByText('Bob pays Alice')).toBeTruthy();
+    expect(screen.getByText('$5.00')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Share who pays who' }));
+    expect(shareSpy).toHaveBeenCalledWith({ message: 'Friday night: who pays who\nBob pays Alice $5.00' });
+    shareSpy.mockRestore();
+  });
+
+  test('a live settle-up session says there is no bank', async () => {
+    const d = sessionData('live');
+    (d.session as Record<string, unknown>).money_mode = 'settle';
+    mockData = d;
+    await render(<SessionScreen />);
+    expect(screen.getByText(/No bank tonight/)).toBeTruthy();
+    expect(screen.queryByText('Who pays who')).toBeNull();
+  });
+
+  test('a bank session shows no payments', async () => {
+    const d = sessionData('ended', results);
+    (d.session as Record<string, unknown>).money_mode = 'bank';
+    mockData = d;
+    await render(<SessionScreen />);
+    expect(screen.queryByText('Who pays who')).toBeNull();
+  });
 });
 
 describe('handing over a session', () => {
