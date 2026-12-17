@@ -6,7 +6,7 @@ import { getGroup } from '../../api/groups';
 import { listPresets } from '../../api/presets';
 import { toApiError } from '../../api/rpc';
 import { startSession } from '../../api/sessions';
-import type { GamePreset } from '../../api/types';
+import { MONEY_MODES, moneyModeLabel, type GamePreset, type MoneyMode } from '../../api/types';
 import { describePokerSettings, type PokerSettings } from '../../games/poker_cash/settings';
 import { liveGames } from '../../games/registry';
 import type { GameKind } from '../../games/types';
@@ -43,6 +43,8 @@ export function NewSessionScreen() {
   const games = liveGames();
   const [game, setGame] = useState<GameKind>(games[0].key);
   const [presetId, setPresetId] = useState<string>(NO_PRESET);
+  // Bank unless a preset says otherwise; picking a preset sets it, and it can still be changed.
+  const [moneyMode, setMoneyMode] = useState<MoneyMode>('bank');
   const [busy, setBusy] = useState(false);
 
   if (state.loading && !state.data) return <Loading />;
@@ -55,7 +57,7 @@ export function NewSessionScreen() {
   async function start() {
     setBusy(true);
     try {
-      const session = await startSession(group.id, { gameKind: game, presetId: chosen?.id });
+      const session = await startSession(group.id, { gameKind: game, presetId: chosen?.id, moneyMode });
       router.replace(`/session/${session.id}`);
     } catch (e) {
       Alert.alert("Couldn't start a session", startErrorText(toApiError(e).code));
@@ -81,7 +83,11 @@ export function NewSessionScreen() {
           label="Preset"
           options={[...gamePresets.map((p) => p.id), NO_PRESET]}
           value={chosen ? chosen.id : NO_PRESET}
-          onChange={setPresetId}
+          onChange={(pid) => {
+            setPresetId(pid);
+            const preset = gamePresets.find((p) => p.id === pid);
+            setMoneyMode(preset ? (preset.money_mode as MoneyMode) : 'bank');
+          }}
           format={(pid) => (pid === NO_PRESET ? 'No preset' : (gamePresets.find((p) => p.id === pid)?.name ?? ''))}
         />
       ) : game === 'poker_cash' ? (
@@ -90,6 +96,12 @@ export function NewSessionScreen() {
       {chosen && game === 'poker_cash' ? (
         <Text style={styles.detail}>{describePokerSettings(chosen.settings as PokerSettings, group.currency)}</Text>
       ) : null}
+      <Chips label="Money" options={MONEY_MODES} value={moneyMode} onChange={setMoneyMode} format={moneyModeLabel} fill />
+      <Text style={styles.detail}>
+        {moneyMode === 'bank'
+          ? 'Everyone pays the bank up front and the bank pays out the cash-outs.'
+          : "No bank: when the session ends, the app shows who pays who, in the fewest payments."}
+      </Text>
       <Button title="Start session" onPress={start} busy={busy} />
     </Screen>
   );

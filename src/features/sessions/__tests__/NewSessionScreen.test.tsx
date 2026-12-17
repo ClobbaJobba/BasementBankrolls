@@ -10,7 +10,8 @@ jest.mock('../../../api/groups', () => ({ getGroup: () => Promise.resolve({ id: 
 jest.mock('../../../api/presets', () => ({
   listPresets: () =>
     Promise.resolve([
-      { id: 'pr1', name: 'Friday 1/2', game_kind: 'poker_cash', settings: { variant: 'NLH', smallBlindCents: 100, bigBlindCents: 200 } },
+      { id: 'pr1', name: 'Friday 1/2', game_kind: 'poker_cash', money_mode: 'bank', settings: { variant: 'NLH', smallBlindCents: 100, bigBlindCents: 200 } },
+      { id: 'pr2', name: 'No bank 1/2', game_kind: 'poker_cash', money_mode: 'settle', settings: { variant: 'NLH', smallBlindCents: 100, bigBlindCents: 200 } },
     ]),
 }));
 jest.mock('../../../api/sessions', () => ({ startSession: jest.fn() }));
@@ -25,7 +26,7 @@ beforeEach(() => {
 test('starting poker with no preset is the default', async () => {
   await render(<NewSessionScreen />);
   await fireEvent.press(await screen.findByRole('button', { name: 'Start session' }));
-  await waitFor(() => expect(start).toHaveBeenCalledWith('g1', { gameKind: 'poker_cash', presetId: undefined }));
+  await waitFor(() => expect(start).toHaveBeenCalledWith('g1', { gameKind: 'poker_cash', presetId: undefined, moneyMode: 'bank' }));
   expect(mockReplace).toHaveBeenCalledWith('/session/s9');
 });
 
@@ -33,7 +34,23 @@ test('you can pick a preset', async () => {
   await render(<NewSessionScreen />);
   await fireEvent.press(await screen.findByRole('radio', { name: 'Friday 1/2' }));
   await fireEvent.press(screen.getByRole('button', { name: 'Start session' }));
-  await waitFor(() => expect(start).toHaveBeenCalledWith('g1', { gameKind: 'poker_cash', presetId: 'pr1' }));
+  await waitFor(() => expect(start).toHaveBeenCalledWith('g1', { gameKind: 'poker_cash', presetId: 'pr1', moneyMode: 'bank' }));
+});
+
+test('you can choose settle up after instead of a bank', async () => {
+  await render(<NewSessionScreen />);
+  await fireEvent.press(await screen.findByRole('radio', { name: 'Settle up after' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Start session' }));
+  await waitFor(() => expect(start).toHaveBeenCalledWith('g1', { gameKind: 'poker_cash', presetId: undefined, moneyMode: 'settle' }));
+});
+
+test("picking a preset takes its money choice, which can still be changed", async () => {
+  await render(<NewSessionScreen />);
+  await fireEvent.press(await screen.findByRole('radio', { name: 'No bank 1/2' }));
+  expect(screen.getByRole('radio', { name: 'Settle up after' }).props.accessibilityState.selected).toBe(true);
+  await fireEvent.press(screen.getByRole('radio', { name: 'Bank' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Start session' }));
+  await waitFor(() => expect(start).toHaveBeenCalledWith('g1', { gameKind: 'poker_cash', presetId: 'pr2', moneyMode: 'bank' }));
 });
 
 test('flips are logged from the group page, not started as a live session', async () => {

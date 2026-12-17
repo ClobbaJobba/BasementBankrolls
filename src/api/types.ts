@@ -23,3 +23,8 @@ export type BuyIn = Tables['buy_ins']['Row'];
 export type FlipLogRow = Tables['flip_logs']['Row'];
 export type GamePreset = Tables['game_presets']['Row'];
 export type SessionResult = Tables['session_results']['Row'];
+
+/** How a session's money is handled: a bank pays out the cash-outs (the default), or no bank and losers pay winners after. */
+export type MoneyMode = 'bank' | 'settle';
+export const MONEY_MODES: readonly MoneyMode[] = ['bank', 'settle'];
+export const moneyModeLabel = (m: MoneyMode) => (m === 'bank' ? 'Bank' : 'Settle up after');
