@@ -30,6 +30,13 @@ insert into public.friendships (user_a, user_b) values
   ('00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-000000000012'),
   ('00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-000000000013'),
   ('00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-000000000014');
+-- Six more friends, for the 10-friend limit.
+insert into auth.users (id, email)
+  select ('00000000-0000-0000-0000-0000000001' || lpad(n::text, 2, '0'))::uuid, 'x' || n || '@test.local' from generate_series(1, 6) n;
+insert into public.profiles (id, username, display_name)
+  select ('00000000-0000-0000-0000-0000000001' || lpad(n::text, 2, '0'))::uuid, 'x' || n, 'X' || n from generate_series(1, 6) n;
+insert into public.friendships (user_a, user_b)
+  select '00000000-0000-0000-0000-00000000000a', ('00000000-0000-0000-0000-0000000001' || lpad(n::text, 2, '0'))::uuid from generate_series(1, 6) n;
 insert into public.follows (follower_id, followee_id, status) values
   ('00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-00000000000c', 'active');
 insert into public.blocks (blocker_id, blocked_id) values
@@ -94,13 +101,14 @@ select throws_ok($$ select * from public.bankroll_series(array['00000000-0000-00
   'not_friends', 'someone you only follow is refused');
 select throws_ok($$ select * from public.bankroll_series(array['00000000-0000-0000-0000-00000000000e']::uuid[]) $$,
   'not_friends', 'a friend you blocked is refused');
-select throws_ok($$ select * from public.bankroll_series(array[
-    '00000000-0000-0000-0000-00000000000b', '00000000-0000-0000-0000-000000000011', '00000000-0000-0000-0000-000000000012',
-    '00000000-0000-0000-0000-000000000013', '00000000-0000-0000-0000-000000000014']::uuid[]) $$,
-  'too_many_people', 'at most 4 friends at once');
-select lives_ok($$ select * from public.bankroll_series(array[
-    '00000000-0000-0000-0000-00000000000b', '00000000-0000-0000-0000-000000000011', '00000000-0000-0000-0000-000000000012',
-    '00000000-0000-0000-0000-000000000013']::uuid[]) $$, '4 friends is fine');
+-- Up to 10 friends at once (Lucas, 2026-12-17): Bob, F1-F4 and 6 more make 11.
+select throws_ok($$ select * from public.bankroll_series(array(
+    select id from public.profiles where id <> '00000000-0000-0000-0000-00000000000a' and username <> 'carl' and username <> 'eve'
+     order by username limit 11)) $$,
+  'too_many_people', 'at most 10 friends at once');
+select lives_ok($$ select * from public.bankroll_series(array(
+    select id from public.profiles where id <> '00000000-0000-0000-0000-00000000000a' and username <> 'carl' and username <> 'eve'
+     order by username limit 10)) $$, '10 friends is fine');
 
 -- Signed out: nothing.
 select set_config('role', 'anon', true);

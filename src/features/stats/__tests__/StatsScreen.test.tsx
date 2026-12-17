@@ -15,7 +15,12 @@ jest.mock('../../../api/stats', () => ({
   getBankrollSeries: jest.fn(),
   getGroupBankrollSeries: jest.fn(),
 }));
-jest.mock('../../../api/groups', () => ({ listMyGroups: jest.fn() }));
+jest.mock('../../../api/groups', () => ({
+  listMyGroups: jest.fn(),
+  listGroupMembers: jest.fn(async () => [
+    { userId: 'bob', role: 'member', joinedAt: '', username: 'bobby', displayName: 'Bob', avatarUrl: null },
+  ]),
+}));
 jest.mock('../../../api/people', () => ({ listFriends: jest.fn() }));
 jest.mock('../../../lib/shareImage', () => ({
   captureImage: jest.fn(async () => 'file:///tmp/graph.png'),
@@ -147,11 +152,13 @@ test('Friends asks which friends to compare with', async () => {
   await openGraphs();
   await fireEvent.press(screen.getByRole('button', { name: 'Contents: Personal' }));
   await fireEvent.press(screen.getByRole('radio', { name: 'Friends' }));
-  expect(await screen.findByText('Pick up to 4.')).toBeTruthy();
+  // The Friends menu opens by itself the first time, showing each friend like the Account tab.
+  expect(await screen.findByText('Pick up to 10.')).toBeTruthy();
+  expect(screen.getByText('@bob')).toBeTruthy();
   await fireEvent.press(await screen.findByRole('checkbox', { name: 'Bob' }));
   await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
   await waitFor(() => expect(series).toHaveBeenLastCalledWith(['bob'], expect.anything(), null));
-  expect(screen.getByText('With Bob')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Friends: Bob' })).toBeTruthy();
 });
 
 test('a group puts everyone in it on the graph, and you can hide people', async () => {
@@ -161,9 +168,15 @@ test('a group puts everyone in it on the graph, and you can hide people', async 
   await fireEvent.press(screen.getByRole('radio', { name: 'Friday' }));
   await waitFor(() => expect(groupSeries).toHaveBeenCalledWith('g1', expect.anything(), null));
   expect(await screen.findByText('-$15.00')).toBeTruthy();
+  await fireEvent.press(await screen.findByRole('button', { name: 'Players: Everyone' }));
+  expect(await screen.findByText('@bobby')).toBeTruthy();
   await fireEvent.press(screen.getByRole('checkbox', { name: 'Bob' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
   expect(screen.queryByText('-$15.00')).toBeNull();
-  await fireEvent.press(screen.getByRole('button', { name: 'Show everyone' }));
+  expect(screen.getByRole('button', { name: 'Players: Cy' })).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Players: Cy' }));
+  await fireEvent.press(screen.getByRole('checkbox', { name: 'Show everyone' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
   expect(screen.getByText('-$15.00')).toBeTruthy();
 });
 
