@@ -6,7 +6,6 @@ import {
   getGroup,
   leaveGroup,
   listGroupMembers,
-  resetInviteToken,
   setMemberRole,
   updateGroupSettings,
 } from '../../api/groups';
@@ -109,11 +108,6 @@ function SettingsForm({
               void run(() => updateGroupSettings(group.id, { name, currency, sessionStarters: starters }), 'Saved.')
             }
           />
-          <Button
-            title="Make a new invite code"
-            variant="secondary"
-            onPress={() => void run(() => resetInviteToken(group.id), 'New invite code made. The old one no longer works.')}
-          />
         </>
       ) : (
         <Card>
@@ -122,6 +116,11 @@ function SettingsForm({
         </Card>
       )}
       {message ? <Text style={{ color: colors.muted }}>{message}</Text> : null}
+
+      <SectionTitle>Game presets</SectionTitle>
+      <Card onPress={() => router.push(`/group/${group.id}/presets`)} label="Game presets">
+        <Row left="Game presets" sub="Saved game setups, like Friday 10/20 NLH" right="›" />
+      </Card>
 
       {isOwner ? (
         <>

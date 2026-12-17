@@ -1,14 +1,17 @@
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 
-import { getFeed, type FeedPost as Post, type FeedView } from '../../api/feed';
+import { getFeed, markFeedSeen, type FeedFilters, type FeedPost as Post, type FeedView } from '../../api/feed';
 import { signPhotoUrls } from '../../api/photos';
 import { useAuth } from '../../lib/auth';
 import { useAsync } from '../../lib/useAsync';
 import { Button } from '../../ui/Button';
 import { ErrorView, Loading } from '../../ui/StateViews';
+import { colors, space } from '../../ui/theme';
 import { Body } from '../../ui/Title';
 import { FeedPost } from './FeedPost';
+import { newlySeen, splitBySeen, type Viewport } from './seen';
 
 const PAGE = 20;
 
@@ -17,10 +20,29 @@ async function withUrls(posts: Post[]) {
   return { posts, urls: await signPhotoUrls(paths) };
 }
 
-/** A page of feed posts with "Load more". Used by the Feed tab and by your own posts on Account. */
-export function FeedList({ view, userId, emptyText }: { view: FeedView; userId?: string; emptyText: string }) {
+const postKey = (p: Post) => p.key ?? `${p.kind}:${p.sessionId ?? ''}:${p.endedAt}:${p.players[0]?.userId ?? ''}`;
+
+/**
+ * A page of feed posts with "Load more". Used by the Feed tab and the Logs tab.
+ * With `viewport` (the Feed), posts you haven't seen come first under "Unseen", and each is
+ * remembered as seen once you've scrolled to its bottom; the rest sit under "Old logs".
+ */
+export function FeedList({
+  view,
+  userId,
+  emptyText,
+  filters,
+  viewport,
+}: {
+  view: FeedView;
+  userId?: string;
+  emptyText: string;
+  filters?: FeedFilters;
+  viewport?: Viewport;
+}) {
   const { profile } = useAuth();
-  const first = useAsync(async () => withUrls(await getFeed({ view, userId, limit: PAGE })), [view, userId]);
+  const filterKey = JSON.stringify(filters ?? {});
+  const first = useAsync(async () => withUrls(await getFeed({ view, userId, filters, limit: PAGE })), [view, userId, filterKey]);
   const [more, setMore] = useState<{ posts: Post[]; urls: Record<string, string>; done: boolean }>({ posts: [], urls: {}, done: false });
   const [loadingMore, setLoadingMore] = useState(false);
 
@@ -28,9 +50,40 @@ export function FeedList({ view, userId, emptyText }: { view: FeedView; userId?:
     setMore({ posts: [], urls: {}, done: false });
     void first.reload();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [view, userId]);
+  }, [view, userId, filterKey]);
 
   useFocusEffect(refresh);
+
+  // Seen tracking: where each unseen post sits, and which we've already sent.
+  const layouts = useRef(new Map<string, { y: number; height: number }>());
+  const sent = useRef(new Set<string>());
+  const pending = useRef(new Set<string>());
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const flush = useCallback(() => {
+    const keys = [...pending.current];
+    pending.current.clear();
+    if (keys.length) void markFeedSeen(keys).catch(() => keys.forEach((k) => sent.current.delete(k)));
+  }, []);
+  useEffect(() => {
+    if (!viewport) return;
+    for (const key of newlySeen(layouts.current, viewport, sent.current)) {
+      sent.current.add(key);
+      pending.current.add(key);
+    }
+    if (pending.current.size && !timer.current) {
+      timer.current = setTimeout(() => {
+        timer.current = null;
+        flush();
+      }, 800);
+    }
+  });
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+      flush();
+    },
+    [flush],
+  );
 
   if (first.loading && !first.data) return <Loading />;
   if (!first.data) return <ErrorView onRetry={first.reload} />;
@@ -44,26 +97,62 @@ export function FeedList({ view, userId, emptyText }: { view: FeedView; userId?:
     if (!last) return;
     setLoadingMore(true);
     try {
-      const next = await withUrls(await getFeed({ view, userId, before: last.sortAt ?? last.endedAt, limit: PAGE }));
+      const next = await withUrls(await getFeed({ view, userId, filters, before: last.sortAt ?? last.endedAt, limit: PAGE }));
       setMore((m) => ({ posts: [...m.posts, ...next.posts], urls: { ...m.urls, ...next.urls }, done: next.posts.length < PAGE }));
     } finally {
       setLoadingMore(false);
     }
   }
 
+  const render = (p: Post, track: boolean) => (
+    <View
+      key={postKey(p)}
+      onLayout={
+        track && p.key
+          ? (e) => layouts.current.set(p.key!, { y: e.nativeEvent.layout.y, height: e.nativeEvent.layout.height })
+          : undefined
+      }
+    >
+      <FeedPost post={p} urls={urls} myUserId={profile?.id ?? null} onChange={refresh} />
+    </View>
+  );
+
+  if (posts.length === 0) return <Body muted>{emptyText}</Body>;
+
+  if (!viewport) {
+    return (
+      <>
+        {posts.map((p) => render(p, false))}
+        {canLoadMore ? <Button title="Load more" variant="secondary" onPress={loadMore} busy={loadingMore} /> : null}
+      </>
+    );
+  }
+
+  const { unseen, seen } = splitBySeen(posts);
   return (
     <>
-      {posts.length === 0 ? <Body muted>{emptyText}</Body> : null}
-      {posts.map((p) => (
-        <FeedPost
-          key={`${p.kind}:${p.sessionId ?? ''}:${p.endedAt}:${p.players[0]?.userId ?? ''}`}
-          post={p}
-          urls={urls}
-          myUserId={profile?.id ?? null}
-          onChange={refresh}
-        />
-      ))}
+      {unseen.length > 0 ? <Divider text="Unseen" /> : <Text style={styles.caughtUp}>{"You're all caught up"}</Text>}
+      {unseen.map((p) => render(p, true))}
+      {seen.length > 0 ? <Divider text="Old logs" /> : null}
+      {seen.map((p) => render(p, false))}
       {canLoadMore ? <Button title="Load more" variant="secondary" onPress={loadMore} busy={loadingMore} /> : null}
     </>
   );
 }
+
+function Divider({ text }: { text: string }) {
+  return (
+    <View style={styles.divider} accessibilityRole="header">
+      <View style={styles.line} />
+      <Text style={styles.dividerText}>{text}</Text>
+      <View style={styles.line} />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  divider: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  line: { flex: 1, height: 1, backgroundColor: colors.border },
+  dividerText: { color: colors.accent, fontSize: 13, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.8 },
+  caughtUp: { color: colors.win, fontSize: 15, fontWeight: '700', textAlign: 'center', paddingVertical: space.sm },
+});

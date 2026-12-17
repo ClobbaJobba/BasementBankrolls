@@ -18,6 +18,10 @@ export interface FeedPlayer {
  * game ('person'): yours, a friend's, or someone you follow.
  */
 export interface FeedPost {
+  /** Identifies the post for "seen": '<kind>:<session id>:<user id or empty>'. */
+  key?: string;
+  /** Whether you've scrolled past this post before. */
+  seen?: boolean;
   kind: 'group' | 'person';
   /** Set when you're in the session's group (or it's your own log), so you can open it. */
   sessionId: string | null;
@@ -48,19 +52,41 @@ export interface OtherPlayer {
  * Which posts: 'sessions' are whole-session summaries from your groups; 'people' are each
  * player's own post (you, friends and people you follow).
  */
-export type FeedView = 'sessions' | 'people';
+export type FeedView = 'sessions' | 'people' | 'all';
+
+/** Filters for the Logs tab. Empty lists mean "any". */
+export interface FeedFilters {
+  gameKinds?: string[];
+  /** Personal logs (outside groups). With groupIds, either matches; with neither, everything. */
+  personal?: boolean;
+  groupIds?: string[];
+  /** Sessions that started in [from, to), as ISO times. */
+  from?: string;
+  to?: string;
+  /** Key words in the session's name or the note. */
+  query?: string;
+}
 
 /**
  * Newest first. Pass the last post's sortAt as `before` to load the next page, and a
  * `userId` to see only that person's posts, newest made first (the Logs tab passes your own).
  */
-export async function getFeed(opts: { view?: FeedView; before?: string; limit?: number; userId?: string } = {}): Promise<FeedPost[]> {
+export async function getFeed(
+  opts: { view?: FeedView; before?: string; limit?: number; userId?: string; filters?: FeedFilters } = {},
+): Promise<FeedPost[]> {
   return unwrap(
     await supabase.rpc('feed', {
       p_limit: opts.limit ?? 20,
       p_view: opts.view ?? 'sessions',
       ...(opts.before ? { p_before: opts.before } : {}),
       ...(opts.userId ? { p_user: opts.userId } : {}),
+      ...(opts.filters ? { p_filters: { ...opts.filters } } : {}),
     }),
   ) as unknown as FeedPost[];
+}
+
+/** Remembers that you've scrolled past these posts (by their key). */
+export async function markFeedSeen(keys: string[]): Promise<void> {
+  if (keys.length === 0) return;
+  unwrap(await supabase.rpc('mark_feed_seen', { p_keys: keys.slice(0, 200) }));
 }

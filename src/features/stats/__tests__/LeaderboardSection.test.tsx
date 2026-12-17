@@ -16,7 +16,7 @@ const rows = [
 
 beforeEach(() => load.mockReset());
 
-test('shows combined results this month, and switches to flips', async () => {
+test('shows combined results this week, and switches to flips', async () => {
   load.mockResolvedValue(rows);
   await render(<LeaderboardSection groupId="g1" currency="USD" />);
   expect(await screen.findByText('1. Alice')).toBeTruthy();
@@ -42,4 +42,21 @@ test('wins are green with a plus, losses are red', async () => {
   await fireEvent.press(await screen.findByRole('radio', { name: 'Flips' }));
   expect(screen.getByText('+$3.00')).toHaveStyle({ color: colors.win });
   expect(screen.getByText('-$3.00')).toHaveStyle({ color: colors.loss });
+});
+
+test('shows the top 5, and View more shows the rest', async () => {
+  load.mockResolvedValue(
+    Array.from({ length: 7 }, (_, i) => ({ user_id: `u${i}`, display_name: `P${i}`, sessions_played: 1, game_kind: 'poker_cash', result_cents: 100 * (7 - i) })),
+  );
+  await render(<LeaderboardSection groupId="g1" currency="USD" />);
+  expect(await screen.findByText('5. P4')).toBeTruthy();
+  expect(screen.queryByText('6. P5')).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: '+ View more' }));
+  expect(screen.getByText('7. P6')).toBeTruthy();
+});
+
+test('weekly is the past 7 days', () => {
+  const { leaderboardWindow } = jest.requireActual('../LeaderboardSection');
+  const w = leaderboardWindow('week', new Date(2026, 11, 14, 9));
+  expect(w.from).toEqual(new Date(2026, 11, 7, 9));
 });

@@ -8,15 +8,15 @@ jest.mock('expo-image', () => ({ Image: () => null }));
 jest.mock('../../../lib/supabase', () => ({ supabase: {} }));
 jest.mock('../../../lib/auth', () => ({ useAuth: () => ({ profile: { id: 'u1' } }) }));
 jest.mock('../../../api/photos', () => ({ signPhotoUrls: () => Promise.resolve({}) }));
-jest.mock('../../../api/feed', () => ({ getFeed: jest.fn() }));
+jest.mock('../../../api/feed', () => ({ getFeed: jest.fn(), markFeedSeen: jest.fn().mockResolvedValue(undefined) }));
 
 const feed = getFeed as jest.Mock;
 
 beforeEach(() => feed.mockReset().mockResolvedValue([]));
 
-test('opens on session summaries, and Friends switches to everyone\'s own posts', async () => {
+test('opens on All, and Friends switches to everyone\'s own posts', async () => {
   await render(<FeedScreen />);
-  await waitFor(() => expect(feed).toHaveBeenCalledWith({ view: 'sessions', userId: undefined, limit: 20 }));
+  await waitFor(() => expect(feed).toHaveBeenCalledWith({ view: 'all', userId: undefined, limit: 20 }));
   await fireEvent.press(screen.getByRole('radio', { name: 'Friends' }));
   await waitFor(() => expect(feed).toHaveBeenCalledWith({ view: 'people', userId: undefined, limit: 20 }));
 });

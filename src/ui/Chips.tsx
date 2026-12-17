@@ -8,14 +8,16 @@ interface Props<T extends string> {
   value: T;
   onChange(value: T): void;
   format?: (value: T) => string;
+  /** Share one row equally instead of wrapping (for short lists that must fit across). */
+  fill?: boolean;
 }
 
 /** A row of pill buttons where exactly one is selected (like a segmented control). */
-export function Chips<T extends string>({ label, options, value, onChange, format }: Props<T>) {
+export function Chips<T extends string>({ label, options, value, onChange, format, fill }: Props<T>) {
   return (
     <View style={styles.wrap} accessibilityRole="radiogroup" accessibilityLabel={label}>
       <Text style={styles.label}>{label}</Text>
-      <View style={styles.row}>
+      <View style={[styles.row, fill && styles.fillRow]}>
         {options.map((o) => {
           const selected = o === value;
           return (
@@ -25,9 +27,9 @@ export function Chips<T extends string>({ label, options, value, onChange, forma
               accessibilityLabel={format ? format(o) : o}
               accessibilityState={{ selected }}
               onPress={() => onChange(o)}
-              style={[styles.chip, selected && styles.selected]}
+              style={[styles.chip, fill && styles.fillChip, selected && styles.selected]}
             >
-              <Text style={[styles.text, selected && styles.selectedText]}>{format ? format(o) : o}</Text>
+              <Text style={[styles.text, selected && styles.selectedText]} numberOfLines={1} adjustsFontSizeToFit={fill}>{format ? format(o) : o}</Text>
             </Pressable>
           );
         })}
@@ -48,6 +50,8 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     backgroundColor: colors.surface,
   },
+  fillRow: { flexWrap: 'nowrap' },
+  fillChip: { flex: 1, paddingHorizontal: space.xs, alignItems: 'center' },
   selected: { backgroundColor: colors.accent, borderColor: colors.accent },
   text: { color: colors.text, fontWeight: '600' },
   selectedText: { color: colors.background },

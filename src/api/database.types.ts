@@ -565,7 +565,7 @@ isOneToOne: false
 { Args: { "p_group": string,"p_user": string }; Returns: undefined
                            },
 "bankroll_series":
-{ Args: { "p_friends"?: string[],"p_from"?: string,"p_to"?: string }; Returns: {
+{ Args: { "p_friends"?: string[],"p_from"?: string,"p_game_kind"?: string,"p_to"?: string }; Returns: {
               "currency": string,"display_name": string,"ended_at": string,"group_id": string,"group_name": string,"is_me": boolean,"is_personal": boolean,"result_cents": number,"session_id": string,"user_id": string
             }[]
                            },
@@ -659,13 +659,13 @@ isOneToOne: false
         isSetofReturn: false
       } },
 "feed":
-{ Args: { "p_before"?: string,"p_limit"?: number,"p_user"?: string,"p_view"?: string }; Returns: Json
+{ Args: { "p_before"?: string,"p_filters"?: Json,"p_limit"?: number,"p_user"?: string,"p_view"?: string }; Returns: Json
                            },
 "follow_user":
 { Args: { "p_user": string }; Returns: string
                            },
 "group_bankroll_series":
-{ Args: { "p_from"?: string,"p_group": string,"p_to"?: string }; Returns: {
+{ Args: { "p_from"?: string,"p_game_kind"?: string,"p_group": string,"p_to"?: string }; Returns: {
               "currency": string,"display_name": string,"ended_at": string,"group_id": string,"group_name": string,"is_me": boolean,"is_personal": boolean,"person_key": string,"result_cents": number,"session_id": string,"user_id": string | null
             }[]
                            },
@@ -698,6 +698,14 @@ isOneToOne: false
 "my_live_session":
 { Args: Record<PropertyKey, never>; Returns: {
               "group_id": string,"group_name": string,"session_id": string,"started_at": string
+            }[]
+                           },
+"mark_feed_seen":
+{ Args: { "p_keys": string[] }; Returns: undefined
+                           },
+"my_results":
+{ Args: { "p_from"?: string,"p_to"?: string }; Returns: {
+              "currency": string,"ended_at": string,"game_kind": string,"group_id": string,"group_name": string,"is_personal": boolean,"result_cents": number,"session_id": string,"stake_cents": number,"started_at": string
             }[]
                            },
 "my_totals":
@@ -803,6 +811,9 @@ isOneToOne: false
                            },
 "set_my_log":
 { Args: { "p_session": string,"p_text": string }; Returns: undefined
+                           },
+"set_avatar":
+{ Args: { "p_path": string | null }; Returns: undefined
                            },
 "set_profile_visibility":
 { Args: { "p_visibility": string }; Returns: undefined

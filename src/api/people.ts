@@ -8,6 +8,8 @@ export interface PersonSummary {
   id: string;
   username: string;
   displayName: string;
+  /** Their profile picture's path (see avatarUrl), if they have one. */
+  avatarPath?: string | null;
 }
 
 /** What you can see on someone's profile (worked out by the database). */
@@ -119,8 +121,9 @@ export async function setProfileVisibility(visibility: 'private' | 'public'): Pr
 }
 
 
-type ProfileJoin = { id: string; username: string; display_name: string } | null;
-const person = (p: ProfileJoin): PersonSummary[] => (p ? [{ id: p.id, username: p.username, displayName: p.display_name }] : []);
+type ProfileJoin = { id: string; username: string; display_name: string; avatar_url: string | null } | null;
+const person = (p: ProfileJoin): PersonSummary[] =>
+  p ? [{ id: p.id, username: p.username, displayName: p.display_name, avatarPath: p.avatar_url }] : [];
 
 export interface IncomingRequests {
   friends: PersonSummary[];
@@ -133,12 +136,12 @@ export async function listIncomingRequests(): Promise<IncomingRequests> {
   const [friends, follows] = await Promise.all([
     supabase
       .from('friend_requests')
-      .select('profiles!friend_requests_from_id_fkey(id, username, display_name)')
+      .select('profiles!friend_requests_from_id_fkey(id, username, display_name, avatar_url)')
       .eq('to_id', me)
       .order('created_at'),
     supabase
       .from('follows')
-      .select('profiles!follows_follower_id_fkey(id, username, display_name)')
+      .select('profiles!follows_follower_id_fkey(id, username, display_name, avatar_url)')
       .eq('followee_id', me)
       .eq('status', 'pending')
       .order('created_at'),
@@ -155,7 +158,7 @@ export async function listFriends(): Promise<PersonSummary[]> {
   const rows = unwrap(
     await supabase
       .from('friendships')
-      .select('a:profiles!friendships_user_a_fkey(id, username, display_name), b:profiles!friendships_user_b_fkey(id, username, display_name)'),
+      .select('a:profiles!friendships_user_a_fkey(id, username, display_name, avatar_url), b:profiles!friendships_user_b_fkey(id, username, display_name, avatar_url)'),
   );
   return rows
     .flatMap((r) => person(r.a?.id === me ? r.b : r.a))

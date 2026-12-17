@@ -1,47 +1,52 @@
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback } from 'react';
-import { ActionSheetIOS, Alert, Share, StyleSheet, View } from 'react-native';
+import { useCallback, useState } from 'react';
+import { ActionSheetIOS, StyleSheet, Text, View } from 'react-native';
 
-import { blockUser, listBlockedIds, reportUser, unblockUser } from '../../api/account';
-import {
-  approveJoinRequest,
-  declineJoinRequest,
-  getGroup,
-  listGroupMembers,
-  listJoinRequests,
-} from '../../api/groups';
+import { getGroup, listGroupMembers, listJoinRequests } from '../../api/groups';
 import { listPresets } from '../../api/presets';
-import { toApiError } from '../../api/rpc';
 import { listGroupSessions } from '../../api/sessions';
 import { getGame, loggedGames } from '../../games/registry';
-import type { GroupMember } from '../../api/types';
 import { useAuth } from '../../lib/auth';
 import { sessionTitle } from '../../lib/sessionTitle';
 import { formatDuration, formatElapsed, formatSessionTimes } from '../../lib/time';
-import { LeaderboardSection } from '../stats/LeaderboardSection';
 import { useAsync } from '../../lib/useAsync';
 import { Button } from '../../ui/Button';
 import { Card, Row, SectionTitle } from '../../ui/Card';
+import { IconButton } from '../../ui/IconButton';
 import { Screen } from '../../ui/Screen';
 import { ErrorView, Loading } from '../../ui/StateViews';
-import { space } from '../../ui/theme';
-import { groupErrorText } from './messages';
+import { colors, space } from '../../ui/theme';
+import { LeaderboardSection } from '../stats/LeaderboardSection';
 
-const roleLabel = { owner: 'Owner', admin: 'Admin', member: '' } as const;
+/** Recent sessions show this many at a time. */
+export const SESSIONS_PAGE = 5;
 
+/** What "Start a game" offers: a live session, then each game that's logged afterwards. */
+export function startGameOptions(): { title: string; route: (groupId: string) => string }[] {
+  return [
+    { title: 'Start a live session', route: (id) => `/group/${id}/new-session` },
+    ...loggedGames().map((g) => ({ title: g.logEntry?.buttonTitle ?? `Log ${g.label}`, route: (id: string) => `/group/${id}/log/${g.key}` })),
+  ];
+}
+
+/**
+ * A group's page: the cog (settings) in the header and, for owners and admins, the invite
+ * icon under it; any live session; Start a game and View members; the leaderboard; and
+ * recent sessions, five at a time.
+ */
 export function GroupScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { profile } = useAuth();
+  const [sessionCount, setSessionCount] = useState(SESSIONS_PAGE);
   const state = useAsync(async () => {
-    const [group, members, sessions, presets, blocked, requests] = await Promise.all([
+    const [group, members, sessions, presets, requests] = await Promise.all([
       getGroup(id),
       listGroupMembers(id),
       listGroupSessions(id),
       listPresets(id),
-      listBlockedIds(),
       listJoinRequests(id),
     ]);
-    return { group, members, sessions, presets, blocked, requests };
+    return { group, members, sessions, presets, requests };
   }, [id]);
 
   useFocusEffect(
@@ -54,135 +59,90 @@ export function GroupScreen() {
   if (state.loading && !state.data) return <Loading />;
   if (!state.data) return <ErrorView onRetry={state.reload} />;
 
-  const { group, members, sessions, presets, blocked, requests } = state.data;
+  const { group, members, sessions, presets, requests } = state.data;
   const myRole = members.find((m) => m.userId === profile?.id)?.role;
   const canManage = myRole === 'owner' || myRole === 'admin';
   const liveSessions = sessions.filter((s) => s.status === 'live');
   const pastSessions = sessions.filter((s) => s.status === 'ended');
+  const title = (s: (typeof sessions)[number]) => sessionTitle(s, presets.find((p) => p.id === s.preset_id)?.name ?? group.name);
 
-  /** Block, unblock or report another member (App Store rules require both). */
-  function memberActions(m: GroupMember) {
-    const isBlocked = blocked.includes(m.userId);
-    const options = ['View profile', isBlocked ? 'Unblock' : 'Block', 'Report', 'Cancel'];
+  function startGame() {
+    const options = startGameOptions();
     ActionSheetIOS.showActionSheetWithOptions(
-      { title: m.displayName, options, cancelButtonIndex: 3, destructiveButtonIndex: isBlocked ? undefined : 1 },
-      (index) => {
-        if (index === 0) {
-          router.push(`/user/${m.userId}`);
-        } else if (index === 1) {
-          void (isBlocked ? unblockUser(m.userId) : blockUser(m.userId)).then(state.reload, () =>
-            Alert.alert('Something went wrong', 'Check your connection and try again.'),
-          );
-        } else if (index === 2) {
-          Alert.prompt(`Report ${m.displayName}`, "What happened? We'll review it.", [
-            { text: 'Cancel', style: 'cancel' },
-            {
-              text: 'Send report',
-              onPress: (reason?: string) => {
-                if (!reason?.trim()) return;
-                reportUser(m.userId, reason).then(
-                  () => Alert.alert('Thanks', 'Your report was sent.'),
-                  () => Alert.alert("Couldn't send the report", 'Check your connection and try again.'),
-                );
-              },
-            },
-          ]);
-        }
+      { title: 'Start a game', options: [...options.map((o) => o.title), 'Cancel'], cancelButtonIndex: options.length },
+      (i) => {
+        if (i < options.length) router.push(options[i].route(group.id));
       },
     );
   }
 
-  function answerRequest(userId: string, approve: boolean) {
-    (approve ? approveJoinRequest(group.id, userId) : declineJoinRequest(group.id, userId)).then(state.reload, (e: unknown) =>
-      Alert.alert('Something went wrong', groupErrorText(toApiError(e).code)),
-    );
-  }
-
-  async function invite() {
-    await Share.share({
-      message: `Join ${group.name} on Basement Bankrolls: open the Groups tab, tap Join a group and enter ${group.invite_token}`,
-    });
-  }
-
   return (
     <Screen scroll>
-      <Stack.Screen options={{ title: group.name, headerShown: true }} />
+      <Stack.Screen
+        options={{
+          title: group.name,
+          headerShown: true,
+          headerRight: () => (
+            <IconButton symbol="gearshape" fallback="⚙︎" label="Group settings" onPress={() => router.push(`/group/${group.id}/settings`)} />
+          ),
+        }}
+      />
+      {canManage ? (
+        <View style={styles.iconRow}>
+          <IconButton
+            symbol="person.badge.plus"
+            fallback="👤"
+            label="Invite people and join requests"
+            badge={requests.length}
+            onPress={() => router.push(`/group/${group.id}/invite`)}
+          />
+        </View>
+      ) : null}
       {liveSessions.map((s) => (
         <Card key={s.id} onPress={() => router.push(`/session/${s.id}`)} label="Open live session">
+          <View style={styles.live}>
+            <View style={styles.liveDot} />
+            <Text style={styles.liveText}>LIVE</Text>
+          </View>
           <Row
-            left={sessionTitle(s, presets.find((p) => p.id === s.preset_id)?.name ?? group.name)}
+            left={title(s)}
             aside={sessionWhen(s)}
             sub={[s.hostName ? `Hosted by ${s.hostName}` : 'Live now', gameLabel(s.game_kind)].join('\n')}
             right={formatElapsed(new Date(s.started_at), new Date())}
           />
         </Card>
       ))}
-      <Button title="Start a session" onPress={() => router.push(`/group/${group.id}/new-session`)} />
-      {loggedGames().map((g) => (
-        <Button
-          key={g.key}
-          title={g.logEntry?.buttonTitle ?? `Log ${g.label}`}
-          variant="secondary"
-          onPress={() => router.push(`/group/${group.id}/log/${g.key}`)}
-        />
-      ))}
-      {canManage ? (
-        <Card onPress={invite} label={`Share invite code ${group.invite_token}`}>
-          <Row left="Invite code" sub="Tap to share. New people still need your approval." right={group.invite_token} />
-        </Card>
-      ) : null}
-      {canManage && requests.length > 0 ? <SectionTitle>{`Join requests (${requests.length})`}</SectionTitle> : null}
-      {canManage
-        ? requests.map((r) => (
-            <Card key={r.userId}>
-              <Row left={r.displayName} sub={`@${r.username} wants to join`} />
-              <View style={styles.requestActions}>
-                <View style={styles.requestAction}>
-                  <Button title="Approve" onPress={() => answerRequest(r.userId, true)} />
-                </View>
-                <View style={styles.requestAction}>
-                  <Button title="Decline" variant="secondary" onPress={() => answerRequest(r.userId, false)} />
-                </View>
-              </View>
-            </Card>
-          ))
-        : null}
+      <View style={styles.actions}>
+        <View style={styles.flex}>
+          <Button title="Start a game" onPress={startGame} />
+        </View>
+        <View style={styles.flex}>
+          <Button title="View members" variant="secondary" onPress={() => router.push(`/group/${group.id}/members`)} />
+        </View>
+      </View>
       <LeaderboardSection groupId={group.id} currency={group.currency} version={pastSessions.length} />
-      <SectionTitle>{`Members (${members.length})`}</SectionTitle>
-      {members.map((m) =>
-        m.userId === profile?.id ? (
-          <Card key={m.userId}>
-            <Row left={`${m.displayName} (you)`} sub={`@${m.username}`} right={roleLabel[m.role]} />
-          </Card>
-        ) : (
-          <Card key={m.userId} onPress={() => memberActions(m)} label={`Options for ${m.displayName}`}>
-            <Row
-              left={m.displayName}
-              sub={`@${m.username}`}
-              right={blocked.includes(m.userId) ? 'Blocked' : roleLabel[m.role]}
-            />
-          </Card>
-        ),
-      )}
-      {pastSessions.length > 0 ? <SectionTitle>Past sessions</SectionTitle> : null}
-      {pastSessions.map((s) => (
+      <SectionTitle>Recent sessions</SectionTitle>
+      {pastSessions.length === 0 ? <Text style={styles.muted}>No finished sessions yet.</Text> : null}
+      {pastSessions.slice(0, sessionCount).map((s) => (
         <Card key={s.id} onPress={() => router.push(`/session/${s.id}`)} label="Open session">
-          <Row
-            left={sessionTitle(s, presets.find((p) => p.id === s.preset_id)?.name ?? group.name)}
-            aside={sessionWhen(s)}
-            sub={pastSessionLine(s)}
-          />
+          <Row left={title(s)} aside={sessionWhen(s)} sub={pastSessionLine(s)} />
         </Card>
       ))}
-      <Button title="Game presets" variant="secondary" onPress={() => router.push(`/group/${group.id}/presets`)} />
-      <Button title="Group settings" variant="secondary" onPress={() => router.push(`/group/${group.id}/settings`)} />
+      {pastSessions.length > sessionCount ? (
+        <Button title="Load more" variant="secondary" onPress={() => setSessionCount((n) => n + SESSIONS_PAGE)} />
+      ) : null}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  requestActions: { flexDirection: 'row', gap: space.sm },
-  requestAction: { flex: 1 },
+  iconRow: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: -space.sm },
+  actions: { flexDirection: 'row', gap: space.sm },
+  flex: { flex: 1 },
+  live: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  liveDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.win },
+  liveText: { color: colors.win, fontSize: 12, fontWeight: '800', letterSpacing: 0.5 },
+  muted: { color: colors.muted, fontSize: 15 },
 });
 
 /** When a session ran, shown beside its name: "Dec 13, 8:00 PM – 10:15 PM · 2h 15m", or "Started …" while live. */
