@@ -60,3 +60,40 @@ test('a preset can remember settle up after', async () => {
     expect(create).toHaveBeenCalledWith('g1', 'No bank', { variant: 'NLH', smallBlindCents: 10, bigBlindCents: 20 }, undefined, 'settle'),
   );
 });
+
+test('a preset can set chip values and a standard stack', async () => {
+  list.mockResolvedValue([]);
+  create.mockResolvedValue({ id: 'p4' });
+  await render(<PresetsScreen />);
+  await fireEvent.press(await screen.findByRole('button', { name: 'Add a preset' }));
+  await fireEvent.changeText(screen.getByLabelText('Name'), 'Chips');
+  await fireEvent.changeText(screen.getByLabelText('Small blind'), '0.10');
+  await fireEvent.changeText(screen.getByLabelText('Big blind'), '0.20');
+  await fireEvent.press(screen.getByRole('button', { name: 'Add a chip colour' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Add a chip colour' }));
+  await fireEvent.changeText(screen.getByLabelText('White value'), '0.25');
+  await fireEvent.changeText(screen.getByLabelText('Red value'), '1');
+  await fireEvent.changeText(screen.getAllByLabelText('In standard stack')[0], '8');
+  await fireEvent.changeText(screen.getAllByLabelText('In standard stack')[1], '4');
+  expect(screen.getByText('Usual buy-in: $6.00, the standard stack below.')).toBeTruthy();
+  expect(screen.queryByLabelText('Usual buy-in (optional)')).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() =>
+    expect(create).toHaveBeenCalledWith(
+      'g1',
+      'Chips',
+      {
+        variant: 'NLH',
+        smallBlindCents: 10,
+        bigBlindCents: 20,
+        defaultBuyInCents: 600,
+        chips: [
+          { color: 'white', valueCents: 25, standardCount: 8 },
+          { color: 'red', valueCents: 100, standardCount: 4 },
+        ],
+      },
+      undefined,
+      'bank',
+    ),
+  );
+});

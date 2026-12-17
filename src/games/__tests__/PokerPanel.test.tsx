@@ -133,3 +133,52 @@ test('your own cash-out asks you to confirm, then opens your note and photos', a
   expect(mockPush).toHaveBeenCalledWith('/session/s1/wrap-up');
   alert.mockRestore();
 });
+
+describe('with chips', () => {
+  const chips = [
+    { color: 'white', valueCents: 25, standardCount: 8 },
+    { color: 'red', valueCents: 100, standardCount: 4 },
+  ];
+  const chipView = (meId: string): SessionView => {
+    const v = view(false, meId);
+    return { ...v, session: { ...v.session, settings: { variant: 'NLH', smallBlindCents: 10, bigBlindCents: 20, chips } } };
+  };
+
+  test('buying in starts from the standard stack', async () => {
+    const add = jest.requireMock('../poker_cash/api').addBuyIn as jest.Mock;
+    add.mockResolvedValue({});
+    (promptMoney as jest.Mock).mockClear();
+    await render(<PokerPanel {...chipView('p1')} />);
+    // Not awaited: the press waits for the chip sheet to close.
+    void fireEvent.press(screen.getByRole('button', { name: 'Buy in' }));
+    expect(await screen.findByText('Total $6.00')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'More red' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Buy in $7.00' }));
+    await waitFor(() => expect(add).toHaveBeenCalledWith('p1', 700));
+    expect(promptMoney).not.toHaveBeenCalled();
+  });
+
+  test('cashing out is a count of each colour', async () => {
+    (setCashOut as jest.Mock).mockClear();
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    await render(<PokerPanel {...chipView('p1')} />);
+    // Not awaited: the press waits for the chip sheet to close.
+    void fireEvent.press(screen.getByRole('button', { name: 'Cash out' }));
+    expect(await screen.findByText('Total $0.00')).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText('White chips'), '6');
+    await fireEvent.changeText(screen.getByLabelText('Red chips'), '10');
+    await fireEvent.press(screen.getByRole('button', { name: 'Cash out $11.50' }));
+    await waitFor(() => expect(alert).toHaveBeenCalled());
+    expect(alert.mock.calls[0][0]).toBe('Cash out $11.50?');
+    alert.mockRestore();
+  });
+
+  test('a typed amount is still possible', async () => {
+    (promptMoney as jest.Mock).mockReset().mockResolvedValue(null);
+    await render(<PokerPanel {...chipView('p1')} />);
+    // Not awaited: the press waits for the chip sheet to close.
+    void fireEvent.press(screen.getByRole('button', { name: 'Buy in' }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Type an amount instead' }));
+    await waitFor(() => expect(promptMoney).toHaveBeenCalled());
+  });
+});
