@@ -10,6 +10,10 @@ export interface FeedPlayer {
   /** Each game's details, e.g. poker's { buyInCents, cashOutCents }. */
   details: Record<string, Record<string, number | null>>;
   log: string | null;
+  /** The name this player gave their own post when they cashed out, if any. */
+  title?: string | null;
+  /** Their profile picture's path in 'avatars'. */
+  avatar?: string | null;
   photos: { id: string; path: string }[];
 }
 
@@ -28,6 +32,13 @@ export interface FeedPost {
   name: string | null;
   fallbackName: string;
   groupName: string | null;
+  /** The group's picture's path in 'group-pictures'. */
+  groupAvatar?: string | null;
+  /** How many people like this post, and whether you're one of them. */
+  likes?: number;
+  liked?: boolean;
+  /** How many comments you can see on it. */
+  comments?: number;
   currency: string;
   startedAt: string;
   endedAt: string;
@@ -44,6 +55,10 @@ export interface FeedPost {
 /** Someone else at the table: "Unknown Player 1" unless you're in the group or friends with them. */
 export interface OtherPlayer {
   name: string;
+  /** Set for people you can see by name, so the post can tag them and open their profile. */
+  userId?: string | null;
+  username?: string | null;
+  avatar?: string | null;
   results: Record<string, number>;
   details: Record<string, Record<string, number | null>>;
 }
@@ -89,4 +104,35 @@ export async function getFeed(
 export async function markFeedSeen(keys: string[]): Promise<void> {
   if (keys.length === 0) return;
   unwrap(await supabase.rpc('mark_feed_seen', { p_keys: keys.slice(0, 200) }));
+}
+
+/** A comment on a post. */
+export interface PostComment {
+  id: string;
+  userId: string;
+  name: string;
+  username: string | null;
+  avatar: string | null;
+  body: string;
+  createdAt: string;
+  /** Yours, on your own post, or on a group post in a group you run. */
+  canDelete: boolean;
+}
+
+/** Likes a post (by its key), or takes your like back. */
+export async function togglePostLike(key: string): Promise<{ liked: boolean; likes: number }> {
+  return unwrap(await supabase.rpc('toggle_post_like', { p_key: key })) as unknown as { liked: boolean; likes: number };
+}
+
+/** A post's comments, oldest first. */
+export async function getPostComments(key: string): Promise<PostComment[]> {
+  return unwrap(await supabase.rpc('post_comments', { p_key: key })) as unknown as PostComment[];
+}
+
+export async function addPostComment(key: string, body: string): Promise<PostComment> {
+  return unwrap(await supabase.rpc('add_post_comment', { p_key: key, p_body: body })) as unknown as PostComment;
+}
+
+export async function deletePostComment(id: string): Promise<void> {
+  unwrap(await supabase.rpc('delete_post_comment', { p_comment: id }));
 }

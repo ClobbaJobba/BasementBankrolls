@@ -66,6 +66,12 @@ export interface GameModule {
    */
   detailLine?(detail: Record<string, number | null>, currency: string): string | null;
   /**
+   * The labelled numbers across one player's own feed post, from the same details, e.g.
+   * poker's Buy in / Cash out. The shared post adds Time played after them. `resultCents`
+   * is the player's result in this game, for games with no cash-out to show it by.
+   */
+  postStats?(detail: Record<string, number | null>, currency: string, resultCents: number): PostStat[];
+  /**
    * For the session recap card, from the same details: what this player put in (it adds up
    * to the pot) and how many separate times (poker's buy-ins and rebuys; 1 for a flip).
    */
@@ -75,6 +81,13 @@ export interface GameModule {
    * own data, keyed by session_players id. The session page builds its recap card from these.
    */
   sessionDetails?(view: Pick<SessionView, 'players' | 'gameData'>): Record<string, Record<string, number | null>>;
+}
+
+/** One labelled number on a feed post. `tone` colours it as a win or a loss. */
+export interface PostStat {
+  label: string;
+  value: string;
+  tone?: 'win' | 'loss' | null;
 }
 
 export interface LogFormProps {

@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 
-import { setMyLog } from '../../api/sessions';
+import { setMyLog, setMyPostTitle } from '../../api/sessions';
 import { useAuth } from '../../lib/auth';
 import { Button } from '../../ui/Button';
 import { Screen } from '../../ui/Screen';
@@ -11,8 +11,8 @@ import { SessionPhotos } from './SessionPhotos';
 import { useLiveSession } from './useLiveSession';
 
 /**
- * Opens right after you cash out: your note for the night and
- * your photos, both optional. The note saves itself; Done just closes the screen.
+ * Opens right after you cash out: your post's title, a caption for the night and
+ * your photos, all optional. Each saves itself; Done just closes the screen.
  */
 export function WrapUpScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -25,15 +25,26 @@ export function WrapUpScreen() {
 
   return (
     <Screen scroll>
-      <Body muted>Add a note and photos for your post. Both are optional.</Body>
+      <Body muted>{"Name your post, add a caption and photos. All optional: without a title your post goes by the session's name."}</Body>
       {me ? (
-        <LogEditor
-          key={`me:${session.id}`}
-          label="Your log"
-          placeholder="Your notes from the night. They go on the feed with your result."
-          initial={me.log}
-          onSave={(t) => setMyLog(session.id, t)}
-        />
+        <>
+          <LogEditor
+            key={`title:${session.id}`}
+            label="Post title"
+            placeholder={`e.g. "Rivered twice and still up"`}
+            initial={me.post_title}
+            onSave={(t) => setMyPostTitle(session.id, t)}
+            maxLength={80}
+            multiline={false}
+          />
+          <LogEditor
+            key={`me:${session.id}`}
+            label="Caption"
+            placeholder="Your notes from the night. They go on the feed with your result."
+            initial={me.log}
+            onSave={(t) => setMyLog(session.id, t)}
+          />
+        </>
       ) : null}
       <SessionPhotos
         sessionId={session.id}
