@@ -17,6 +17,7 @@ import {
   removeBuyIn,
   setCashOut,
 } from "./api";
+import { ActivityLog } from "./ActivityLog";
 import { describePokerSettings, type PokerSettings } from "./settings";
 import { summarizePoker, unaccountedFor } from "./summary";
 
@@ -202,6 +203,7 @@ export function PokerPanel(view: SessionView) {
           </Text>
         </Card>
       ) : null}
+      <ActivityLog players={players} buyIns={buyIns} currency={currency} startedAt={session.started_at} myPlayerId={me?.id} />
     </View>
   );
 }
