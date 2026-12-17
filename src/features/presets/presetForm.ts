@@ -1,4 +1,5 @@
 import { parseMoney } from '../../lib/money';
+import { CHIP_COLORS, MAX_CHIP_COUNT, standardStackCents, type PokerChip } from '../../games/poker_cash/chips';
 import { validatePokerSettings, type PokerSettings, type PokerSettingsError } from '../../games/poker_cash/settings';
 
 /** What the preset form's text boxes hold. Money boxes are plain text until saved. */
@@ -12,9 +13,68 @@ export interface PresetFormValues {
   maxBuyIn: string;
 }
 
-export type PresetFormError = 'name' | 'money' | PokerSettingsError;
+/** One chip colour on the form: its value and standard-stack count, as typed. */
+export interface ChipFormRow {
+  color: string;
+  value: string;
+  standard: string;
+}
+
+export type PresetFormError = 'name' | 'money' | 'chip_value' | 'chip_count' | PokerSettingsError;
+/** Which box a problem belongs to: a text box, or the chip at this index. */
+export type PresetFormField = keyof PresetFormValues | `chip:${number}`;
 
 const centsText = (c: number | undefined) => (c === undefined ? '' : (c / 100).toFixed(2));
+
+export function chipRowsFrom(s: PokerSettings): ChipFormRow[] {
+  return (s.chips ?? []).map((c) => ({
+    color: c.color,
+    value: centsText(c.valueCents),
+    standard: c.standardCount ? String(c.standardCount) : '',
+  }));
+}
+
+/** A new chip row in the first colour not used yet, or null when every colour is taken. */
+export function nextChipRow(rows: ChipFormRow[]): ChipFormRow | null {
+  const free = CHIP_COLORS.find((c) => !rows.some((r) => r.color === c.key));
+  return free ? { color: free.key, value: '', standard: '' } : null;
+}
+
+/**
+ * What the standard stack on the form is worth so far, skipping rows that can't be read
+ * yet, or undefined when no row has a standard count (then the usual buy-in is typed).
+ */
+export function standardStackFromRows(rows: ChipFormRow[]): number | undefined {
+  let total = 0;
+  let any = false;
+  for (const row of rows) {
+    const value = parseMoney(row.value);
+    const n = /^\d+$/.test(row.standard.trim()) ? Number(row.standard.trim()) : 0;
+    if (n > 0) any = true;
+    if (value.ok) total += value.cents * n;
+  }
+  return any ? total : undefined;
+}
+
+/** Turns the chip rows into chips, or the first row with a problem. */
+export function chipsFromRows(
+  rows: ChipFormRow[],
+): { ok: true; chips: PokerChip[] } | { ok: false; error: 'chip_value' | 'chip_count'; index: number } {
+  const chips: PokerChip[] = [];
+  for (const [index, row] of rows.entries()) {
+    const value = parseMoney(row.value);
+    if (!value.ok || value.cents <= 0) return { ok: false, error: 'chip_value', index };
+    const chip: PokerChip = { color: row.color, valueCents: value.cents };
+    const text = row.standard.trim();
+    if (text !== '') {
+      const n = Number(text);
+      if (!/^\d+$/.test(text) || n > MAX_CHIP_COUNT) return { ok: false, error: 'chip_count', index };
+      if (n > 0) chip.standardCount = n;
+    }
+    chips.push(chip);
+  }
+  return { ok: true, chips };
+}
 
 export function formValuesFrom(name: string, s: PokerSettings): PresetFormValues {
   return {
@@ -34,7 +94,8 @@ export function formValuesFrom(name: string, s: PokerSettings): PresetFormValues
  */
 export function settingsFromForm(
   v: PresetFormValues,
-): { ok: true; name: string; settings: PokerSettings } | { ok: false; error: PresetFormError; field: keyof PresetFormValues } {
+  chipRows: ChipFormRow[] = [],
+): { ok: true; name: string; settings: PokerSettings } | { ok: false; error: PresetFormError; field: PresetFormField } {
   const name = v.name.trim();
   if (name.length < 1 || name.length > 40) return { ok: false, error: 'name', field: 'name' };
 
@@ -53,9 +114,17 @@ export function settingsFromForm(
     if (!r.ok) return { ok: false, error: 'money', field };
     (settings as Record<string, unknown>)[key] = r.cents;
   }
+  if (chipRows.length > 0) {
+    const chips = chipsFromRows(chipRows);
+    if (!chips.ok) return { ok: false, error: chips.error, field: `chip:${chips.index}` };
+    settings.chips = chips.chips;
+    // With a standard stack, the usual buy-in is what that stack is worth.
+    const stack = standardStackCents(chips.chips);
+    if (stack !== undefined) settings.defaultBuyInCents = stack;
+  }
   const error = validatePokerSettings(settings);
   if (error) {
-    const field: Record<PokerSettingsError, keyof PresetFormValues> = {
+    const field: Record<PokerSettingsError, PresetFormField> = {
       variant: 'variant',
       small_blind: 'smallBlind',
       big_blind: 'bigBlind',
@@ -63,6 +132,7 @@ export function settingsFromForm(
       min_buy_in: 'minBuyIn',
       max_buy_in: 'maxBuyIn',
       max_below_min: 'maxBuyIn',
+      chips: 'chip:0',
     };
     return { ok: false, error, field: field[error] };
   }

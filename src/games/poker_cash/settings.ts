@@ -1,4 +1,5 @@
 import { formatMoney, formatStakes } from '../../lib/money';
+import { validChips, type PokerChip } from './chips';
 
 /**
  * The settings a poker cash game can carry (stored as JSON on the session and on presets).
@@ -12,6 +13,8 @@ export interface PokerSettings {
   defaultBuyInCents?: number;
   minBuyInCents?: number;
   maxBuyInCents?: number;
+  /** The chips this game plays with (see chips.ts). Left out: no chips, money is typed in. */
+  chips?: PokerChip[];
 }
 
 export type PokerSettingsError =
@@ -21,7 +24,8 @@ export type PokerSettingsError =
   | 'default_buy_in'
   | 'min_buy_in'
   | 'max_buy_in'
-  | 'max_below_min';
+  | 'max_below_min'
+  | 'chips';
 
 const positive = (n: number | undefined) => n === undefined || (Number.isSafeInteger(n) && n > 0);
 
@@ -40,6 +44,7 @@ export function validatePokerSettings(s: PokerSettings): PokerSettingsError | nu
   if (s.minBuyInCents !== undefined && s.maxBuyInCents !== undefined && s.maxBuyInCents < s.minBuyInCents) {
     return 'max_below_min';
   }
+  if (s.chips !== undefined && !validChips(s.chips)) return 'chips';
   return null;
 }
 
@@ -61,4 +66,5 @@ export const pokerSettingsErrorText: Record<PokerSettingsError, string> = {
   min_buy_in: 'The minimum buy-in must be above zero.',
   max_buy_in: 'The maximum buy-in must be above zero.',
   max_below_min: "The maximum buy-in can't be below the minimum.",
+  chips: 'Give each chip colour a value above zero, and use each colour once.',
 };

@@ -18,6 +18,9 @@ import {
   setCashOut,
 } from "./api";
 import { ActivityLog } from "./ActivityLog";
+import { chipsOf, standardCounts, type ChipCounts } from "./chips";
+import { useChipCount } from "./ChipCountSheet";
+import { ChipLegend } from "./ChipLegend";
 import { describePokerSettings, type PokerSettings } from "./settings";
 import { summarizePoker, unaccountedFor } from "./summary";
 
@@ -42,6 +45,28 @@ export function PokerPanel(view: SessionView) {
   const live = session.status === "live";
   const settings = (session.settings ?? {}) as PokerSettings;
   const money = (c: number, sign = false) => formatMoney(c, currency, { sign });
+  const chips = chipsOf(settings);
+  const chipCount = useChipCount();
+
+  /**
+   * Asks for an amount: a count of each chip colour when the game has chips (starting
+   * from `initial`), otherwise the typed-amount prompt. Null if cancelled.
+   */
+  async function askAmount(title: string, opts: { message?: string; typed?: number; initial?: ChipCounts; confirm: string }) {
+    if (chips.length > 0) {
+      const r = await chipCount.count({
+        title,
+        message: opts.message,
+        chips,
+        initial: opts.initial,
+        confirmLabel: (total) => `${opts.confirm} ${total}`,
+        currency,
+      });
+      if (r === null) return null;
+      if (r.kind === "cents") return r.cents;
+    }
+    return promptMoney(title, opts.message, opts.typed);
+  }
 
   /** Runs an action and reloads; returns false (after saying why) if it failed. */
   async function act(action: () => Promise<unknown>): Promise<boolean> {
@@ -58,9 +83,11 @@ export function PokerPanel(view: SessionView) {
   return (
     <View style={styles.wrap}>
       <SectionTitle>{`Poker · pot ${money(summary.pot)}`}</SectionTitle>
+      {chipCount.sheet}
       <Text style={styles.detail}>
         {describePokerSettings(settings, currency)}
       </Text>
+      {chips.length > 0 ? <ChipLegend chips={chips} currency={currency} /> : null}
       {summary.lines.map((line) => {
         const isMe = line.player.id === me?.id;
         const canEdit = (isOwner || isMe) && (live || isOwner);
@@ -75,15 +102,21 @@ export function PokerPanel(view: SessionView) {
         const cashOutTitle = line.cashOut === null ? "Cash out" : "Change cash-out";
 
         const buyInAction = async () => {
-          const cents = await promptMoney(`Buy-in for ${line.player.display_name}`, undefined, settings.defaultBuyInCents);
+          const cents = await askAmount(`Buy-in for ${line.player.display_name}`, {
+            typed: settings.defaultBuyInCents,
+            initial: standardCounts(chips),
+            confirm: "Buy in",
+          });
           if (cents !== null) await act(() => addBuyIn(line.player.id, cents));
         };
         const cashOutAction = async () => {
-          const cents = await promptMoney(
-            `Cash out ${line.player.display_name}`,
-            potMessage(unaccountedFor(summary), money),
-            line.cashOut ?? undefined,
-          );
+          const cents = await askAmount(`Cash out ${line.player.display_name}`, {
+            message: chips.length > 0
+              ? `Count each colour. ${potMessage(unaccountedFor(summary), money)}`
+              : potMessage(unaccountedFor(summary), money),
+            typed: line.cashOut ?? undefined,
+            confirm: "Cash out",
+          });
           if (cents === null) return;
           if (!isMe) {
             await act(() => setCashOut(line.player.id, cents));
