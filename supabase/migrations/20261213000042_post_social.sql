@@ -9,7 +9,7 @@
 --     reads return nothing.
 --  3. toggle_post_like, post_comments, add_post_comment, delete_post_comment.
 --  4. feed_player gains each player's title and picture; feed() gains the group's picture
---     and each post's like and comment counts.
+--     and each post's like and comment counts; other_players tags the people you can name.
 
 -- 1. Post titles ----------------------------------------------------------------------
 
@@ -385,6 +385,50 @@ begin
       'sortAt', v_item.sort_at,
       'playerCount', (select count(*) from public.session_players where session_id = v_item.session_id),
       'players', v_players
+    ));
+  end loop;
+  return v_out;
+end;
+$$;
+
+-- Everyone else at the table on a player's post (..._everything_public.sql), now tagged:
+-- the people you can see by name come with their id, username and picture.
+create or replace function private.other_players(p_session uuid, p_user uuid, p_viewer uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_member boolean := exists (
+    select 1 from public.group_members gm join public.sessions s on s.group_id = gm.group_id
+     where s.id = p_session and gm.user_id = p_viewer);
+  v_out jsonb := '[]'::jsonb;
+  v_unknown int := 0;
+  v_player public.session_players;
+  v_line jsonb;
+  v_named boolean;
+begin
+  for v_player in
+    select * from public.session_players
+     where session_id = p_session and user_id is distinct from p_user
+     order by created_at
+  loop
+    v_line := private.feed_player(v_player);
+    v_named := v_member or v_player.user_id = p_viewer
+               or (v_player.user_id is not null and private.are_friends(p_viewer, v_player.user_id));
+    if not v_named then
+      v_unknown := v_unknown + 1;
+    end if;
+    v_out := v_out || jsonb_build_array(jsonb_build_object(
+      'name', case when v_named then v_player.display_name else 'Unknown Player ' || v_unknown end,
+      -- Named players are tagged on the post: their profile opens from their name.
+      'userId', case when v_named and not private.blocked_between(p_viewer, v_player.user_id) then v_player.user_id end,
+      'username', case when v_named then v_line ->> 'username' end,
+      'avatar', case when v_named then v_line ->> 'avatar' end,
+      'results', v_line -> 'results',
+      'details', v_line -> 'details'
     ));
   end loop;
   return v_out;

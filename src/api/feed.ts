@@ -55,6 +55,10 @@ export interface FeedPost {
 /** Someone else at the table: "Unknown Player 1" unless you're in the group or friends with them. */
 export interface OtherPlayer {
   name: string;
+  /** Set for people you can see by name, so the post can tag them and open their profile. */
+  userId?: string | null;
+  username?: string | null;
+  avatar?: string | null;
   results: Record<string, number>;
   details: Record<string, Record<string, number | null>>;
 }

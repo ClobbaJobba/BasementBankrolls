@@ -1,11 +1,12 @@
 import { router } from 'expo-router';
 import { SymbolView, type SFSymbol } from 'expo-symbols';
 import { useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import type { PictureBucket } from '../../api/avatars';
 import { togglePostLike, type FeedPost } from '../../api/feed';
 import { Avatar } from '../../ui/Avatar';
+import { ProfileLink } from '../../ui/ProfileLink';
 import { colors, radius, space } from '../../ui/theme';
 
 /**
@@ -80,6 +81,81 @@ export function StatRow({ stats }: { stats: Stat[] }) {
           </Text>
         </View>
       ))}
+    </View>
+  );
+}
+
+export interface BoardRow {
+  key: string;
+  name: string;
+  /** Tags the player: their name opens their profile. Null for yourself or an unknown player. */
+  userId?: string | null;
+  username?: string | null;
+  avatar?: string | null;
+  /** Their numbers, e.g. "In $20.00 · out $35.00". */
+  detail?: string | null;
+  result: string;
+  tone?: 'win' | 'loss';
+  title?: string | null;
+  log?: string | null;
+}
+
+/** How many players show before the list scrolls. */
+export const BOARD_ROWS = 3;
+
+/**
+ * A list of players: picture, name (tapping it opens their profile), their numbers and
+ * result. It's as tall as its first 3 players; the rest scroll inside it.
+ */
+export function PlayerBoard({ rows, ranked = false, heading }: { rows: BoardRow[]; ranked?: boolean; heading?: string }) {
+  const [heights, setHeights] = useState<Record<number, number>>({});
+  if (rows.length === 0) return null;
+  const visible = rows.slice(0, BOARD_ROWS).map((_, i) => heights[i]);
+  const maxHeight = rows.length > BOARD_ROWS && visible.every((h) => h !== undefined) ? visible.reduce((a, b) => a + b, 0) : undefined;
+  const hidden = rows.length - BOARD_ROWS;
+  return (
+    <View style={styles.board}>
+      {heading ? <Text style={styles.boardHead}>{heading}</Text> : null}
+      <ScrollView
+        style={maxHeight ? { maxHeight } : null}
+        scrollEnabled={rows.length > BOARD_ROWS}
+        nestedScrollEnabled
+        showsVerticalScrollIndicator
+        accessibilityLabel="Players"
+      >
+        {rows.map((r, i) => (
+          <View
+            key={r.key}
+            style={[styles.row, i > 0 && styles.rowDivider]}
+            onLayout={
+              i < BOARD_ROWS
+                ? (e) => {
+                    const h = e.nativeEvent.layout.height;
+                    setHeights((old) => (old[i] === h ? old : { ...old, [i]: h }));
+                  }
+                : undefined
+            }
+          >
+            {ranked ? <Text style={[styles.place, i === 0 && r.tone === 'win' && styles.first]}>{i + 1}</Text> : null}
+            <Avatar name={r.name} path={r.avatar} size={32} />
+            <View style={styles.rowText}>
+              <View style={styles.rowLine}>
+                <Text style={styles.rowName} numberOfLines={1}>
+                  <ProfileLink userId={r.userId} name={r.name} style={r.userId ? styles.tagged : undefined}>
+                    {r.name}
+                  </ProfileLink>
+                  {r.username ? <Text style={styles.handle}>{`  @${r.username}`}</Text> : null}
+                </Text>
+                <Text style={[styles.rowResult, r.tone && { color: colors[r.tone] }]}>{r.result}</Text>
+              </View>
+              {r.detail ? <Text style={styles.rowDetail}>{r.detail}</Text> : null}
+              {r.title ? <Text style={styles.rowTitle}>{r.title}</Text> : null}
+              {r.log ? <Text style={styles.rowLog}>{r.log}</Text> : null}
+            </View>
+          </View>
+        ))}
+      </ScrollView>
+      {hidden > 0 ? <Text style={styles.more}>{`Scroll for ${hidden} more`}</Text> : null}
     </View>
   );
 }
@@ -183,6 +259,22 @@ function Action({
 }
 
 const styles = StyleSheet.create({
+  board: { borderRadius: radius.sm, backgroundColor: colors.background, paddingHorizontal: space.sm, paddingVertical: space.xs },
+  boardHead: { color: colors.muted, fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.6, paddingTop: space.xs },
+  row: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm, paddingVertical: space.sm },
+  rowDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  place: { color: colors.muted, fontSize: 15, fontWeight: '800', width: 18, textAlign: 'center', paddingTop: 6 },
+  first: { color: colors.accent },
+  rowText: { flex: 1, gap: 2 },
+  rowLine: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: space.sm },
+  rowName: { color: colors.text, fontWeight: '600', flexShrink: 1 },
+  tagged: { color: colors.text, fontWeight: '700' },
+  handle: { color: colors.muted, fontWeight: '400', fontSize: 13 },
+  rowResult: { color: colors.text, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  rowDetail: { color: colors.muted, fontSize: 13 },
+  rowTitle: { color: colors.text, fontWeight: '700' },
+  rowLog: { color: colors.text, fontStyle: 'italic' },
+  more: { color: colors.muted, fontSize: 12, textAlign: 'center', paddingBottom: space.xs },
   header: { flexDirection: 'row', alignItems: 'center', gap: space.sm + 4 },
   headerText: { flex: 1, gap: 2 },
   nameLine: { flexDirection: 'row', alignItems: 'center', gap: space.sm },

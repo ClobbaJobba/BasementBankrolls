@@ -2,7 +2,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(24);
+select plan(26);
 
 -- Alice and Bob are in Friday. Dave is Alice's friend (not in Friday). Erin follows Alice
 -- (private, approved). Frank is a stranger.
@@ -48,6 +48,16 @@ select is((select f -> 'players' -> 0 ->> 'title' from jsonb_array_elements(publ
           'My friends are home', 'the title is trimmed and on the post');
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000f');
 select throws_ok($$ select public.set_my_post_title('20000000-0000-0000-0000-000000000001', 'x') $$, 'P0001', 'not_allowed', 'only players name their posts');
+
+-- Tags: on Alice's own post, named players carry their profile; unknown ones don't.
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000a');
+select is((select f -> 'others' -> 0 ->> 'username' from jsonb_array_elements(public.feed(p_view => 'people')) f
+            where f ->> 'key' = 'person:20000000-0000-0000-0000-000000000001:00000000-0000-0000-0000-00000000000a'),
+          'bob', 'group members see everyone else at the table tagged');
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000d');
+select is((select f -> 'others' -> 0 ->> 'userId' from jsonb_array_elements(public.feed(p_view => 'people')) f
+            where f ->> 'key' = 'person:20000000-0000-0000-0000-000000000001:00000000-0000-0000-0000-00000000000a'),
+          null, 'people you cannot name stay untagged');
 
 -- Likes: Bob likes the group post; Dave (Alice's friend) likes Alice's own post.
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000b');

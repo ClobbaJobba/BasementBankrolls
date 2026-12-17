@@ -36,10 +36,14 @@ test('a group post shows the preset name, everyone winners first, and their logs
   // The times sit on the same line as the name, in the smaller grey text.
   expect(screen.getByText(/^Friday 10\/20/)).toBeTruthy();
   expect(screen.getByText(/^Dec 13, 8:00/)).toHaveStyle({ color: colors.muted });
-  const names = screen.getAllByText(/^\w+ \(@(alice|bob)\)$/).map((n) => n.props.children);
-  expect(names).toEqual(['Alice (@alice)', 'Bob (@bob)']);
+  // Winners first; each name is tagged (opens their profile) with their @username beside it.
+  const names = screen.getAllByText(/^(Alice|Bob)$/).map((n) => n.props.children);
+  expect(names).toEqual(['Alice', 'Bob']);
+  expect(screen.getByLabelText("Open Alice's profile")).toBeTruthy();
+  expect(screen.getByText(/@alice/)).toBeTruthy();
   expect(screen.getByText('Card dead')).toBeTruthy();
-  expect(screen.getByLabelText('Photo from @alice')).toBeTruthy();
+  // Recap photos carry no player's tag: the group is the poster.
+  expect(screen.getByLabelText('Photo')).toBeTruthy();
   expect(screen.getByText('In $20.00 · out $30.00')).toBeTruthy();
   expect(screen.getByText('+$10.00')).toHaveStyle({ color: colors.win });
   expect(screen.getByText('-$10.00')).toHaveStyle({ color: colors.loss });
@@ -70,9 +74,12 @@ test('a person post reads like a social post: name, title, caption, numbers, eve
     <FeedPost
       post={{
         key: 'person:s3:alice', kind: 'person', sessionId: null, name: 'Big Friday', fallbackName: 'Friday', groupName: 'Friday', currency: 'USD',
-        startedAt: '2026-12-13T20:00:00', endedAt: '2026-12-13T22:00:00', playerCount: 2, isPersonal: false, likes: 3, liked: false, comments: 2,
+        startedAt: '2026-12-13T20:00:00', endedAt: '2026-12-13T22:00:00', playerCount: 3, isPersonal: false, likes: 3, liked: false, comments: 2,
         players: [{ ...player('Alice', 'alice', 1000, 'Happy thanksgiving'), title: 'My friends are home' }],
-        others: [{ name: 'Unknown Player 1', results: { poker_cash: -1000 }, details: { poker_cash: { buyInCents: 2000, cashOutCents: 1000 } } }],
+        others: [
+          { name: 'Unknown Player 1', results: { poker_cash: -1000 }, details: { poker_cash: { buyInCents: 2000, cashOutCents: 1000 } } },
+          { name: 'Bob', userId: 'bob-id', username: 'bob', results: { poker_cash: 0 }, details: { poker_cash: { buyInCents: 2000, cashOutCents: 2000 } } },
+        ],
       }}
       urls={{}}
       myUserId="me"
@@ -87,9 +94,13 @@ test('a person post reads like a social post: name, title, caption, numbers, eve
   expect(screen.getByText('Buy in')).toBeTruthy();
   expect(screen.getByText('$30.00')).toHaveStyle({ color: colors.win }); // the cash-out, green for a win
   expect(screen.getByText('2h 0m')).toBeTruthy();
-  expect(screen.getByText('At the table · 2 players')).toBeTruthy();
-  expect(screen.getByText(/^Unknown Player 1/)).toBeTruthy();
+  expect(screen.getByText('At the table · 3 players')).toBeTruthy();
+  expect(screen.getByText('Unknown Player 1')).toBeTruthy();
+  expect(screen.getByText('In $20.00 · out $10.00')).toBeTruthy(); // everyone's numbers show
   expect(screen.getByText('-$10.00')).toHaveStyle({ color: colors.loss });
+  // People you can name are tagged: their name opens their profile.
+  expect(screen.getByLabelText("Open Bob's profile")).toBeTruthy();
+  expect(screen.queryByLabelText("Open Unknown Player 1's profile")).toBeNull();
   expect(screen.getByLabelText('Like, 3 likes')).toBeTruthy();
   expect(screen.getByLabelText('2 comments')).toBeTruthy();
   expect(screen.queryByText('Session recap')).toBeNull();

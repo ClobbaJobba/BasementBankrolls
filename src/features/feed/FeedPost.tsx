@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
 
 import type { FeedPlayer, FeedPost as Post } from '../../api/feed';
 import { getGame } from '../../games/registry';
@@ -7,16 +7,15 @@ import { formatMoney, moneyTone } from '../../lib/money';
 import { pickResult } from '../../lib/results';
 import { sessionTitle } from '../../lib/sessionTitle';
 import { formatDuration, formatSessionTimes } from '../../lib/time';
-import { Avatar } from '../../ui/Avatar';
 import { Card } from '../../ui/Card';
 import { ProfileLink } from '../../ui/ProfileLink';
-import { colors, radius, space } from '../../ui/theme';
+import { colors, space } from '../../ui/theme';
 import { recapFromPost, recapSubtitle } from '../recap/recap';
 import { useRecapShare } from '../recap/RecapCard';
 import { inOutText } from './inOut';
 import { PhotoCarousel, type CarouselPhoto } from './PhotoCarousel';
 import { photoOptions } from './photoActions';
-import { PostActions, PostHeader, postDate, StatRow, type Stat } from './PostParts';
+import { PlayerBoard, PostActions, PostHeader, postDate, StatRow, type Stat } from './PostParts';
 
 interface Props {
   post: Post;
@@ -132,25 +131,22 @@ function PlayerPost({ post, urls, myUserId, onChange }: Props) {
       <StatRow stats={allStats} />
       <PhotoCarousel photos={photosOf(post, urls, myUserId, onChange, false)} />
       {share.offscreen}
-      {others.length > 0 ? (
-        <View style={styles.table}>
-          <Text style={styles.tableHead}>{`At the table · ${post.playerCount} players`}</Text>
-          {others.map((o) => {
-            const r = pickResult(o.results, 'combined');
-            const tone = moneyTone(r);
-            const detail = inOutText(o.details, post.currency);
-            return (
-              <View key={o.name} style={styles.line}>
-                <Text style={styles.otherName} numberOfLines={1}>
-                  {o.name}
-                  {detail ? <Text style={styles.detail}>{`  ${detail}`}</Text> : null}
-                </Text>
-                <Text style={[styles.otherResult, tone && { color: colors[tone] }]}>{formatMoney(r, post.currency, { sign: true })}</Text>
-              </View>
-            );
-          })}
-        </View>
-      ) : null}
+      <PlayerBoard
+        heading={`At the table · ${post.playerCount} players`}
+        rows={others.map((o, n) => {
+          const r = pickResult(o.results, 'combined');
+          return {
+            key: o.userId ?? `${o.name}:${n}`,
+            name: o.name,
+            userId: o.userId === myUserId ? null : o.userId,
+            username: o.username,
+            avatar: o.avatar,
+            detail: inOutText(o.details, post.currency),
+            result: formatMoney(r, post.currency, { sign: true }),
+            tone: moneyTone(r),
+          };
+        })}
+      />
       <PostActions post={post} onShare={share.canShare ? share.open : undefined} />
     </Card>
   );
@@ -180,31 +176,25 @@ function RecapPost({ post, urls, myUserId, onChange }: Props) {
       />
       <Text style={styles.title}>{title}</Text>
       <StatRow stats={stats} />
-      <View style={styles.board}>
-        {players.map((p, i) => {
+      <PlayerBoard
+        ranked
+        rows={players.map((p) => {
           const result = pickResult(p.results, 'combined');
-          const tone = moneyTone(result);
-          const detail = inOutText(p.details, post.currency);
-          return (
-            <View key={p.userId ?? p.name} style={[styles.rank, i > 0 && styles.rankDivider]}>
-              <Text style={[styles.place, i === 0 && result > 0 && styles.first]}>{i + 1}</Text>
-              <Avatar name={p.name} path={p.avatar} size={32} />
-              <View style={styles.rankText}>
-                <View style={styles.line}>
-                  <ProfileLink userId={p.userId === myUserId ? null : p.userId} name={p.name} style={styles.playerName}>
-                    {p.username ? `${p.name} (@${p.username})` : p.name}
-                  </ProfileLink>
-                  <Text style={[styles.result, tone && { color: colors[tone] }]}>{formatMoney(result, post.currency, { sign: true })}</Text>
-                </View>
-                {detail ? <Text style={styles.detail}>{detail}</Text> : null}
-                {p.title ? <Text style={styles.playerTitle}>{p.title}</Text> : null}
-                {p.log ? <Text style={styles.log}>{p.log}</Text> : null}
-              </View>
-            </View>
-          );
+          return {
+            key: p.userId ?? p.name,
+            name: p.name,
+            userId: p.userId === myUserId ? null : p.userId,
+            username: p.username,
+            avatar: p.avatar,
+            detail: inOutText(p.details, post.currency),
+            result: formatMoney(result, post.currency, { sign: true }),
+            tone: moneyTone(result),
+            title: p.title,
+            log: p.log,
+          };
         })}
-      </View>
-      <PhotoCarousel photos={photosOf(post, urls, myUserId, onChange, true)} />
+      />
+      <PhotoCarousel photos={photosOf(post, urls, myUserId, onChange, false)} />
       {share.offscreen}
       <PostActions post={post} onShare={share.canShare ? share.open : undefined} />
     </Card>
@@ -212,68 +202,7 @@ function RecapPost({ post, urls, myUserId, onChange }: Props) {
 }
 
 const styles = StyleSheet.create({
-  title: {
-    color: colors.text,
-    fontSize: 22,
-    fontWeight: '800',
-    marginTop: space.xs,
-  },
+  title: { color: colors.text, fontSize: 22, fontWeight: '800', marginTop: space.xs },
   session: { color: colors.muted, fontSize: 13, marginTop: -space.xs },
   caption: { color: colors.text, fontSize: 16, lineHeight: 22 },
-  line: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'baseline',
-    gap: space.sm,
-  },
-  detail: { color: colors.muted, fontSize: 13, fontWeight: '400' },
-  table: {
-    gap: 2,
-    padding: space.sm,
-    borderRadius: radius.sm,
-    backgroundColor: colors.background,
-  },
-  tableHead: {
-    color: colors.muted,
-    fontSize: 12,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 0.6,
-    marginBottom: 2,
-  },
-  otherName: { color: colors.muted, fontWeight: '600', flexShrink: 1 },
-  otherResult: { color: colors.muted, fontVariant: ['tabular-nums'] },
-  board: {
-    borderRadius: radius.sm,
-    backgroundColor: colors.background,
-    paddingHorizontal: space.sm,
-  },
-  rank: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: space.sm,
-    paddingVertical: space.sm,
-  },
-  rankDivider: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
-  },
-  place: {
-    color: colors.muted,
-    fontSize: 15,
-    fontWeight: '800',
-    width: 18,
-    textAlign: 'center',
-    paddingTop: 6,
-  },
-  first: { color: colors.accent },
-  rankText: { flex: 1, gap: 2 },
-  playerName: { color: colors.text, fontWeight: '600', flexShrink: 1 },
-  result: {
-    color: colors.text,
-    fontWeight: '700',
-    fontVariant: ['tabular-nums'],
-  },
-  playerTitle: { color: colors.text, fontWeight: '700' },
-  log: { color: colors.text, fontStyle: 'italic' },
 });
