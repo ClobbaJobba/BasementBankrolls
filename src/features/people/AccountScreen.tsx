@@ -3,48 +3,35 @@ import { useCallback, useState } from 'react';
 import { ActionSheetIOS, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { pickAvatar, removeAvatar, setAvatar } from '../../api/avatars';
-import { BIO_MAX, listFriends, listIncomingRequests, setBio } from '../../api/people';
+import { BIO_MAX, listIncomingRequests, setBio } from '../../api/people';
 import { getMyResults } from '../../api/stats';
 import { useAuth } from '../../lib/auth';
 import { formatMoney, moneyTone } from '../../lib/money';
 import { useAsync } from '../../lib/useAsync';
 import { Avatar } from '../../ui/Avatar';
-import { SectionTitle } from '../../ui/Card';
-import { IconButton } from '../../ui/IconButton';
-import { PersonRow } from '../../ui/PersonRow';
 import { Screen } from '../../ui/Screen';
-import { TextField } from '../../ui/TextField';
 import { colors, radius, space } from '../../ui/theme';
-import { Body } from '../../ui/Title';
 import { LogEditor } from '../sessions/LogEditor';
 import { summarize } from '../stats/statsSummary';
 import { incomingList } from './FriendRequestsScreen';
 
 const openProfile = (id: string) => router.push(`/user/${id}`);
 
-/** Whether a friend matches what's typed in the search box (name or username). */
-export function friendMatches(p: { displayName: string; username: string }, query: string): boolean {
-  const q = query.trim().toLowerCase().replace(/^@/, '');
-  return !q || p.displayName.toLowerCase().includes(q) || p.username.toLowerCase().includes(q);
-}
-
 /**
- * The Account tab: your picture, name and all-time totals (what you've put in, and your net),
- * with Settings on the gear; your bio (saves as you type); then your friends, with a small Add button beside the heading and
- * a search box and Friend requests on top.
+ * Your account (route /account, opened from your own row on the Players tab): your picture,
+ * name and all-time totals (what you've put in, and your net);
+ * your bio (saves as you type); and Friend requests when any are waiting. Your friends and
+ * guests are on the Players tab.
  */
-export function PeopleScreen() {
+export function AccountScreen() {
   const { profile, refreshProfile } = useAuth();
   const requests = useAsync(listIncomingRequests, []);
-  const friends = useAsync(listFriends, []);
   const results = useAsync(() => getMyResults(), []);
-  const [query, setQuery] = useState('');
   const [uploading, setUploading] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
       void requests.reload();
-      void friends.reload();
       void results.reload();
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []),
@@ -79,7 +66,6 @@ export function PeopleScreen() {
 
   const incoming = incomingList(requests.data);
   const totals = summarize(results.data ?? []);
-  const shownFriends = (friends.data ?? []).filter((p) => friendMatches(p, query));
 
   return (
     <Screen scroll>
@@ -95,7 +81,6 @@ export function PeopleScreen() {
             </Text>
             <Text style={styles.sub}>{`@${profile.username} · ${profile.visibility === 'public' ? 'Public' : 'Private'}`}</Text>
           </Pressable>
-          <IconButton symbol="gearshape" fallback="⚙︎" label="Settings" onPress={() => router.push('/settings')} />
         </View>
       ) : null}
       <View style={styles.totals} accessibilityLabel="Your totals">
@@ -122,18 +107,6 @@ export function PeopleScreen() {
         />
       ) : null}
 
-      <View style={styles.friendsHeader}>
-        <SectionTitle>{`Friends (${friends.data?.length ?? 0})`}</SectionTitle>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Add friends"
-          onPress={() => router.push('/find-people')}
-          hitSlop={10}
-          style={({ pressed }) => [styles.addFriends, pressed && styles.pressed]}
-        >
-          <Text style={styles.addFriendsText}>+ Add</Text>
-        </Pressable>
-      </View>
       {incoming.length > 0 ? (
         <Pressable
           accessibilityRole="button"
@@ -145,12 +118,6 @@ export function PeopleScreen() {
           <Text style={styles.requestsText}>›</Text>
         </Pressable>
       ) : null}
-      <TextField label="Search friends" placeholder="Name or @username" value={query} onChangeText={setQuery} autoCapitalize="none" autoCorrect={false} />
-      {friends.data && friends.data.length === 0 ? <Body muted>No friends yet.</Body> : null}
-      {friends.data && friends.data.length > 0 && shownFriends.length === 0 ? <Body muted>No friends match.</Body> : null}
-      {shownFriends.map((p) => (
-        <PersonRow key={p.id} name={p.displayName} username={p.username} avatarPath={p.avatarPath} label={`Open ${p.displayName}`} onPress={() => openProfile(p.id)} />
-      ))}
     </Screen>
   );
 }
@@ -172,16 +139,6 @@ const styles = StyleSheet.create({
   totalsLabel: { color: colors.muted, fontSize: 13, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.8 },
   totalLine: { color: colors.text, fontSize: 16 },
   net: { fontWeight: '700' },
-  friendsHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  addFriends: {
-    paddingVertical: 3,
-    paddingHorizontal: space.sm,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: colors.accent,
-  },
-  addFriendsText: { color: colors.accent, fontSize: 13, fontWeight: '700' },
-  pressed: { opacity: 0.6 },
   requests: {
     flexDirection: 'row',
     justifyContent: 'space-between',
