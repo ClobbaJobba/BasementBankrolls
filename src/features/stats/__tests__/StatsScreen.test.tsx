@@ -127,6 +127,9 @@ test('Advanced stats start closed and open on a tap', async () => {
   expect(screen.getByText('Win rate')).toBeTruthy();
   expect(screen.getByText('67%')).toBeTruthy();
   expect(screen.getByText('2 sessions')).toBeTruthy(); // longest win streak
+  // Longest loss streak sits right under it: the one personal log you lost.
+  expect(screen.getByText('Longest loss streak')).toBeTruthy();
+  expect(screen.getByText('1 session')).toBeTruthy();
   // $15 over 6 timed hours (the flip has no times).
   expect(screen.getByText('+$2.50/hr')).toBeTruthy();
 });

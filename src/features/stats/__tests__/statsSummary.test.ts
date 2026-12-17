@@ -32,11 +32,27 @@ test('adds up a bankroll', () => {
   expect(s.biggestWinCents).toBe(5000);
   expect(s.biggestLossCents).toBe(-3000);
   expect(s.longestWinStreak).toBe(2);
+  expect(s.longestLossStreak).toBe(1);
+});
+
+test('the longest loss streak counts sessions in a row finished down; breaking even ends it', () => {
+  const [s] = summarize([
+    row('a', 1, -100, 100, 1),
+    row('b', 2, -100, 100, 1),
+    row('c', 3, 0, 100, 1), // even: ends both streaks
+    row('d', 4, -100, 100, 1),
+    row('e', 5, -100, 100, 1),
+    row('f', 6, -100, 100, 1),
+    row('g', 7, 500, 100, 1),
+    row('h', 8, -100, 100, 1),
+  ]);
+  expect(s.longestLossStreak).toBe(3);
+  expect(s.longestWinStreak).toBe(1);
 });
 
 test('keeps currencies apart and copes with nothing', () => {
   expect(summarize([])).toEqual([]);
   const out = summarize([row('a', 1, 100, 100, 1), row('b', 1, 100, 100, 1, { currency: 'EUR' })]);
   expect(out.map((s) => s.currency).sort()).toEqual(['EUR', 'USD']);
-  expect(summarize([row('a', 1, -100, 100, 0)])[0]).toMatchObject({ hourlyCents: null, biggestWinCents: null, longestWinStreak: 0 });
+  expect(summarize([row('a', 1, -100, 100, 0)])[0]).toMatchObject({ hourlyCents: null, biggestWinCents: null, longestWinStreak: 0, longestLossStreak: 1 });
 });
