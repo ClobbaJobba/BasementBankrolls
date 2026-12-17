@@ -9,7 +9,6 @@ import { useAuth } from '../../lib/auth';
 import { formatMoney, moneyTone } from '../../lib/money';
 import { useAsync } from '../../lib/useAsync';
 import { Avatar } from '../../ui/Avatar';
-import { Button } from '../../ui/Button';
 import { SectionTitle } from '../../ui/Card';
 import { IconButton } from '../../ui/IconButton';
 import { PersonRow } from '../../ui/PersonRow';
@@ -30,7 +29,8 @@ export function friendMatches(p: { displayName: string; username: string }, quer
 
 /**
  * The Account tab: your picture, name and all-time totals (what you've put in, and your net),
- * with Settings on the gear; then your friends, with a search box and Friend requests on top.
+ * with Settings on the gear; then your friends, with a small Add button beside the heading and
+ * a search box and Friend requests on top.
  */
 export function PeopleScreen() {
   const { profile, refreshProfile } = useAuth();
@@ -111,7 +111,18 @@ export function PeopleScreen() {
         })}
       </View>
 
-      <SectionTitle>{`Friends (${friends.data?.length ?? 0})`}</SectionTitle>
+      <View style={styles.friendsHeader}>
+        <SectionTitle>{`Friends (${friends.data?.length ?? 0})`}</SectionTitle>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Add friends"
+          onPress={() => router.push('/find-people')}
+          hitSlop={10}
+          style={({ pressed }) => [styles.addFriends, pressed && styles.pressed]}
+        >
+          <Text style={styles.addFriendsText}>+ Add</Text>
+        </Pressable>
+      </View>
       {incoming.length > 0 ? (
         <Pressable
           accessibilityRole="button"
@@ -129,7 +140,6 @@ export function PeopleScreen() {
       {shownFriends.map((p) => (
         <PersonRow key={p.id} name={p.displayName} username={p.username} avatarPath={p.avatarPath} label={`Open ${p.displayName}`} onPress={() => openProfile(p.id)} />
       ))}
-      <Button title="Add friends" variant="secondary" onPress={() => router.push('/find-people')} />
     </Screen>
   );
 }
@@ -151,6 +161,16 @@ const styles = StyleSheet.create({
   totalsLabel: { color: colors.muted, fontSize: 13, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.8 },
   totalLine: { color: colors.text, fontSize: 16 },
   net: { fontWeight: '700' },
+  friendsHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  addFriends: {
+    paddingVertical: 3,
+    paddingHorizontal: space.sm,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: colors.accent,
+  },
+  addFriendsText: { color: colors.accent, fontSize: 13, fontWeight: '700' },
+  pressed: { opacity: 0.6 },
   requests: {
     flexDirection: 'row',
     justifyContent: 'space-between',
