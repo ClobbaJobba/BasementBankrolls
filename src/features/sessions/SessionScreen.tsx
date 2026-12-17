@@ -23,6 +23,8 @@ import { Button } from '../../ui/Button';
 import { Screen } from '../../ui/Screen';
 import { ErrorView, Loading } from '../../ui/StateViews';
 import { colors, space } from '../../ui/theme';
+import { recapFromSession, recapSubtitle } from '../recap/recap';
+import { RecapSlide, useRecapShare } from '../recap/RecapCard';
 import { LogEditor } from './LogEditor';
 import { SessionPhotos } from './SessionPhotos';
 import { SettleUpCard } from './SettleUpCard';
@@ -38,6 +40,16 @@ export function SessionScreen() {
   const [ending, setEnding] = useState(false);
   const groupId = live.data?.session.group_id;
   const myRole = useAsync(async () => (groupId ? getMyGroupRole(groupId) : null), [groupId]);
+  // The recap card, once the session has ended: the first slide above the photos.
+  const recap =
+    live.data && !live.data.isPersonal
+      ? recapFromSession(live.data, gamesForSession(live.data.session).map((g) => g.key), live.data.results)
+      : null;
+  const recapHeader = {
+    title: live.data ? sessionTitle(live.data.session, live.data.fallbackName) : '',
+    subtitle: live.data ? recapSubtitle(live.data.groupName, live.data.session.started_at, live.data.session.ended_at) : '',
+  };
+  const recapShare = useRecapShare(recap, recapHeader, live.data?.currency ?? 'USD');
 
   if (!live.data) return live.error ? <ErrorView onRetry={live.refresh} /> : <Loading />;
   // Personal logs open in their own editor.
@@ -241,7 +253,15 @@ export function SessionScreen() {
           onSave={(t) => setMyLog(session.id, t)}
         />
       ) : null}
-      <SessionPhotos sessionId={session.id} players={players} myUserId={profile?.id ?? null} isHost={isOwner} canAdd={canPost} />
+      <SessionPhotos
+        sessionId={session.id}
+        players={players}
+        myUserId={profile?.id ?? null}
+        isHost={isOwner}
+        canAdd={canPost}
+        lead={recap ? (size) => <RecapSlide key="recap" recap={recap} header={recapHeader} currency={currency} size={size} onShare={recapShare.open} /> : undefined}
+      />
+      {recapShare.offscreen}
       {canHandOver ? <Button title="Hand over session" variant="secondary" onPress={handOver} /> : null}
       {isLive && isOwner ? <Button title="End session" variant="danger" onPress={() => confirmEnd()} busy={ending} /> : null}
       {canDelete ? <Button title={`Delete ${thing}`} variant="danger" onPress={confirmDelete} /> : null}

@@ -65,6 +65,16 @@ export interface GameModule {
    * private.profile_detail_<game> in the database, e.g. "In $20.00 · out $35.00".
    */
   detailLine?(detail: Record<string, number | null>, currency: string): string | null;
+  /**
+   * For the session recap card, from the same details: what this player put in (it adds up
+   * to the pot) and how many separate times (poker's buy-ins and rebuys; 1 for a flip).
+   */
+  recapStake?(detail: Record<string, number | null>): { inCents: number; entries: number } | null;
+  /**
+   * The same details as private.profile_detail_<game>, worked out from an open session's
+   * own data, keyed by session_players id. The session page builds its recap card from these.
+   */
+  sessionDetails?(view: Pick<SessionView, 'players' | 'gameData'>): Record<string, Record<string, number | null>>;
 }
 
 export interface LogFormProps {
