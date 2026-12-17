@@ -2,11 +2,11 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 
 import { listMyGroups } from '../../../api/groups';
 import { listFriends } from '../../../api/people';
-import { getBankrollSeries, getGroupBankrollSeries, getMyResults } from '../../../api/stats';
+import { getBankrollSeries, getGroupBankrollSeries, getMyResults, getRivals } from '../../../api/stats';
 import { captureImage, saveToPhotos, sendImage } from '../../../lib/shareImage';
 import { StatsScreen } from '../StatsScreen';
 
-jest.mock('expo-router', () => ({ useFocusEffect: () => undefined }));
+jest.mock('expo-router', () => ({ useFocusEffect: () => undefined, router: { push: jest.fn() } }));
 jest.mock('@react-native-community/datetimepicker', () => () => null);
 jest.mock('../../../lib/supabase', () => ({ supabase: {} }));
 jest.mock('../../../lib/auth', () => ({ useAuth: () => ({ profile: { display_name: 'Lucas' } }) }));
@@ -15,6 +15,7 @@ jest.mock('../../../api/stats', () => ({
   getMyResults: jest.fn(),
   getBankrollSeries: jest.fn(),
   getGroupBankrollSeries: jest.fn(),
+  getRivals: jest.fn(),
 }));
 jest.mock('../../../api/groups', () => ({
   listMyGroups: jest.fn(),
@@ -202,4 +203,27 @@ test('Send shares a full-size picture and Save puts it in Photos', async () => {
   expect(captureImage).toHaveBeenCalledTimes(2);
   // A phone-screen-shaped 1080x1920 picture, not the small on-screen card.
   expect((captureImage as jest.Mock).mock.calls[0][1]).toEqual({ width: 1080, height: 1920 });
+});
+
+test('Rivals lists the people you played with, sorts them, and opens a rivalry with the same time frame', async () => {
+  const { router } = jest.requireMock('expo-router');
+  const rival = (p: Record<string, unknown>) => ({
+    user_id: 'bob', display_name: 'Bob', username: 'bob', avatar_url: null, currency: 'USD', sessions: 6, wins: 4, losses: 2, ties: 0,
+    my_net_cents: 3000, their_net_cents: -1000, best_margin_cents: 2000, worst_margin_cents: -500, last_played_at: '2026-12-10T00:00:00Z', ...p,
+  });
+  (getRivals as jest.Mock).mockReset().mockResolvedValue([
+    rival({}),
+    rival({ user_id: 'amy', display_name: 'Amy', sessions: 3, wins: 1, losses: 2, my_net_cents: -500, their_net_cents: 800 }),
+  ]);
+  await render(<StatsScreen />);
+  expect(getRivals).not.toHaveBeenCalled();
+  await fireEvent.press(screen.getByRole('button', { name: 'Rivals' }));
+  expect(await screen.findByText('4–2 · 6 sessions')).toBeTruthy();
+  expect(screen.getByText('You +$30.00')).toBeTruthy();
+  expect((getRivals as jest.Mock).mock.calls[0][0].from).toBeTruthy();
+  await fireEvent.press(screen.getByRole('radio', { name: 'Beat you' }));
+  expect(screen.queryByText('Bob')).toBeNull();
+  expect(screen.getByText('Amy')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Rivalry with Amy' }));
+  expect(router.push).toHaveBeenCalledWith({ pathname: '/rival/[id]', params: { id: 'amy', period: 'year' } });
 });

@@ -776,6 +776,16 @@ isOneToOne: false
 "respond_friend_request":
 { Args: { "p_accept": boolean,"p_from": string }; Returns: undefined
                            },
+"rivalry_sessions":
+{ Args: { "p_from"?: string,"p_game_kind"?: string,"p_other": string,"p_to"?: string }; Returns: {
+              "currency": string,"ended_at": string,"group_id": string,"group_name": string,"my_result_cents": number,"session_id": string,"started_at": string,"their_result_cents": number,"title": string
+            }[]
+                           },
+"rivals":
+{ Args: { "p_from"?: string,"p_game_kind"?: string,"p_to"?: string }; Returns: {
+              "avatar_url": string | null,"best_margin_cents": number | null,"currency": string,"display_name": string,"last_played_at": string,"losses": number,"my_net_cents": number,"sessions": number,"their_net_cents": number,"ties": number,"user_id": string,"username": string,"wins": number,"worst_margin_cents": number | null
+            }[]
+                           },
 "save_flip":
 { Args: { "p_group": string,"p_name"?: string,"p_played_at": string,"p_players": (string)[],"p_price_cents": number,"p_session": string,"p_winner": string }; Returns: string
                            },

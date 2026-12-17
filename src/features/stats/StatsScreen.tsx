@@ -33,6 +33,7 @@ import {
 } from './bankrollGraph';
 import { BANKROLL_PERIODS, bankrollRange, DEFAULT_PERIOD, periodLabel, startOfDay, type BankrollPeriod } from './bankrollRange';
 import { PlayerPicker } from './PlayerPicker';
+import { RivalsSection } from './RivalsSection';
 import { summarize, type StatsSummary } from './statsSummary';
 
 /** What the graph holds: just you, you and friends you pick, or everyone in one group (its id). */
@@ -45,6 +46,7 @@ const FRIENDS = 'friends';
  * - Advanced stats (closed): average buy-in, sessions, hourly rate, win rate and more, with the same filters.
  * - Graphs (closed): Contents: Personal (just you), a group (everyone in it,
  *   with a Players menu to take people off) or Friends (you and up to 10 friends picked from a Friends menu).
+ * - Rivals (closed): everyone you've played with, counting only shared sessions; tap one for the rivalry screen.
  */
 export function StatsScreen() {
   const { profile } = useAuth();
@@ -272,6 +274,10 @@ export function StatsScreen() {
             subtitle={[periodText, kindText || 'All game types'].join(' · ')}
           />
         ) : null}
+      </Collapsible>
+
+      <Collapsible title="Rivals">
+        <RivalsSection range={range} rangeKey={key} period={period} gameKind={graphKind} />
       </Collapsible>
     </Screen>
   );
