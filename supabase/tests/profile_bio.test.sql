@@ -2,7 +2,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(12);
+select plan(13);
 
 -- Alice plays in Friday with Bob and Carol. Dave is Alice's friend (not in Friday) and
 -- friends with Bob. Erin follows nobody. Frank will follow Alice.
@@ -64,6 +64,7 @@ select is(public.profile_view('00000000-0000-0000-0000-00000000000a') ->> 'bio',
 select is((select count(*)::int from public.profile_results('00000000-0000-0000-0000-00000000000a')), 2, 'you see all your own results');
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000d');
 select is((select sum(stake_cents)::int from public.profile_results('00000000-0000-0000-0000-00000000000a')), 2500, 'friends see results with stakes');
+select is((select sum(rebuys)::int from public.profile_results('00000000-0000-0000-0000-00000000000a')), 0, 'and rebuys (one buy-in each, so none)');
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000e');
 select is((select count(*)::int from public.profile_results('00000000-0000-0000-0000-00000000000a')), 0, 'strangers see nothing on a private profile');
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000a');

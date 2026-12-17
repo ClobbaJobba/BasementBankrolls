@@ -73,6 +73,7 @@ export interface ProfileResultRow {
   ended_at: string;
   result_cents: number;
   stake_cents: number;
+  rebuys: number;
 }
 
 /** Sets your bio (blank clears it). Returns what was saved. */

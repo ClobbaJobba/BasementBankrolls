@@ -11,6 +11,7 @@ addKnownErrors([
   "no_request",
   "invalid_user",
   "invalid_description",
+  "invalid_tiers",
 ]);
 
 export interface MyGroup extends Group {
@@ -220,6 +221,19 @@ export async function setGroupDescription(
     await supabase.rpc("set_group_description", {
       p_group: groupId,
       p_description: description,
+    }),
+  );
+}
+
+/** Sets a group's five leaderboard tier names and emoji, best first; null goes back to the defaults. Owners and admins only. */
+export async function setGroupTiers(
+  groupId: string,
+  tiers: { name: string; badge: string }[] | null,
+): Promise<void> {
+  unwrap(
+    await supabase.rpc("set_group_tiers", {
+      p_group: groupId,
+      p_tiers: tiers,
     }),
   );
 }

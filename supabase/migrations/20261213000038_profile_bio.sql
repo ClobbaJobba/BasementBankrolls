@@ -2,7 +2,7 @@
 --  1. Bios: a short line about yourself, set from the Account tab with set_bio and shown on
 --     your profile to anyone who can open it (like your name and picture).
 --  2. profile_view carries the bio.
---  3. profile_results: someone's results with stakes, one row per finished session and game,
+--  3. profile_results: someone's results with stakes and rebuys (like my_results), one row per finished session and game,
 --     so their profile's Stats view can show the same numbers as your own Stats tab. Same
 --     rules as profile_totals: you and friends see everything; followers (or anyone, for a
 --     public profile) see every finished session; a private profile you don't follow shows none.
@@ -82,7 +82,8 @@ returns table (
   started_at timestamptz,
   ended_at timestamptz,
   result_cents bigint,
-  stake_cents bigint
+  stake_cents bigint,
+  rebuys int
 )
 language plpgsql
 stable
@@ -93,6 +94,7 @@ declare
   v_me uuid := private.require_user();
   v_row record;
   v_stake bigint;
+  v_rebuys int;
 begin
   if private.profile_access(v_me, p_user) not in ('full', 'follower') then
     return;
@@ -112,9 +114,13 @@ begin
     if to_regprocedure(format('private.stake_%s(uuid)', v_row.kind)) is not null then
       execute format('select private.stake_%s($1)', v_row.kind) into v_stake using v_row.player;
     end if;
+    v_rebuys := 0;
+    if to_regprocedure(format('private.rebuys_%s(uuid)', v_row.kind)) is not null then
+      execute format('select private.rebuys_%s($1)', v_row.kind) into v_rebuys using v_row.player;
+    end if;
     session_id := v_row.sid; is_personal := v_row.personal; currency := v_row.cur;
     game_kind := v_row.kind; started_at := v_row.st; ended_at := v_row.en;
-    result_cents := v_row.res; stake_cents := coalesce(v_stake, 0);
+    result_cents := v_row.res; stake_cents := coalesce(v_stake, 0); rebuys := coalesce(v_rebuys, 0);
     return next;
   end loop;
 end;

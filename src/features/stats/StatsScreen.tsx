@@ -1,7 +1,7 @@
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Alert, StyleSheet, Text, View } from 'react-native';
 
 import { listGroupMembers, listMyGroups } from '../../api/groups';
 import { listFriends } from '../../api/people';
@@ -12,6 +12,7 @@ import { useAsync } from '../../lib/useAsync';
 import { Chips } from '../../ui/Chips';
 import { Collapsible } from '../../ui/Collapsible';
 import { Dropdown } from '../../ui/Dropdown';
+import { IconButton } from '../../ui/IconButton';
 import { Screen } from '../../ui/Screen';
 import { colors, radius, space } from '../../ui/theme';
 import { Body } from '../../ui/Title';
@@ -285,15 +286,63 @@ export function StatsScreen() {
 
 function AdvancedStats({ s, showCurrency }: { s: StatsSummary; showCurrency: boolean }) {
   const money = (c: number, sign = false) => formatMoney(c, s.currency, { sign });
-  const items: { label: string; value: string; cents?: number | null }[] = [
-    { label: 'Average buy-in', value: money(s.averageStakeCents) },
-    { label: 'Sessions played', value: String(s.sessions) },
-    { label: 'Hourly rate', value: s.hourlyCents === null ? '–' : `${money(s.hourlyCents, true)}/hr`, cents: s.hourlyCents },
-    { label: 'Win rate', value: `${Math.round(s.winRate * 100)}%` },
-    { label: 'Biggest win', value: s.biggestWinCents === null ? '–' : money(s.biggestWinCents, true), cents: s.biggestWinCents },
-    { label: 'Biggest loss', value: s.biggestLossCents === null ? '–' : money(s.biggestLossCents, true), cents: s.biggestLossCents },
-    { label: 'Longest win streak', value: `${s.longestWinStreak} ${s.longestWinStreak === 1 ? 'session' : 'sessions'}` },
-    { label: 'Longest loss streak', value: `${s.longestLossStreak} ${s.longestLossStreak === 1 ? 'session' : 'sessions'}` },
+  const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  const items: { label: string; value: string; cents?: number | null; info: string }[] = [
+    {
+      label: 'Average buy-in',
+      value: money(s.averageStakeCents),
+      info: 'What you put in per session on average: all your buy-ins (and flip prices) added up, divided by the sessions you played.',
+    },
+    {
+      label: 'Sessions played',
+      value: String(s.sessions),
+      info: 'How many finished sessions match the time frame and filters. A session with more than one game type counts once.',
+    },
+    {
+      label: 'Hourly rate',
+      value: s.hourlyCents === null ? '–' : `${money(s.hourlyCents, true)}/hr`,
+      cents: s.hourlyCents,
+      info: 'What you win or lose per hour: your net result divided by the hours you played. Only sessions with a real start and end time count, so logs without times are left out.',
+    },
+    {
+      label: 'Win rate',
+      value: `${Math.round(s.winRate * 100)}%`,
+      info: 'The share of your sessions you finished up. Breaking even doesn’t count as a win.',
+    },
+    {
+      label: 'Biggest win',
+      value: s.biggestWinCents === null ? '–' : money(s.biggestWinCents, true),
+      cents: s.biggestWinCents,
+      info: 'Your best result in a single session.',
+    },
+    {
+      label: 'Biggest loss',
+      value: s.biggestLossCents === null ? '–' : money(s.biggestLossCents, true),
+      cents: s.biggestLossCents,
+      info: 'Your worst result in a single session.',
+    },
+    {
+      label: 'Longest win streak',
+      value: count(s.longestWinStreak, 'session', 'sessions'),
+      info: 'The most sessions in a row you finished up, in the order they ended. A loss or breaking even ends the streak.',
+    },
+    {
+      label: 'Longest loss streak',
+      value: count(s.longestLossStreak, 'session', 'sessions'),
+      info: 'The most sessions in a row you finished down, in the order they ended. A win or breaking even ends the streak.',
+    },
+    {
+      label: 'Comeback rate',
+      value: s.comebackRate === null ? '–' : `${Math.round(s.comebackRate * 100)}%`,
+      info:
+        'How often you rebuy and still finish up. Of the sessions where you rebought at least once, the share you ended up in. ' +
+        (s.rebuySessions ? `You came back in ${s.comebacks} of ${s.rebuySessions}.` : 'It shows once you’ve rebought in a session.'),
+    },
+    {
+      label: 'Most rebuys in a session',
+      value: count(s.mostRebuys, 'rebuy', 'rebuys'),
+      info: 'The most times you bought in again in one session. Your first buy-in isn’t a rebuy, so three buy-ins is two rebuys. Flips have no rebuys.',
+    },
   ];
   return (
     <View style={styles.box}>
@@ -302,7 +351,10 @@ function AdvancedStats({ s, showCurrency }: { s: StatsSummary; showCurrency: boo
         const tone = i.cents === undefined || i.cents === null ? undefined : moneyTone(i.cents);
         return (
           <View key={i.label} style={styles.stat}>
-            <Text style={styles.statLabel}>{i.label}</Text>
+            <View style={styles.statName}>
+              <Text style={styles.statLabel}>{i.label}</Text>
+              <IconButton symbol="info.circle" fallback="ⓘ" label={`About ${i.label}`} size={15} tint={colors.muted} onPress={() => Alert.alert(i.label, i.info)} />
+            </View>
             <Text style={[styles.statValue, tone && { color: colors[tone] }]}>{i.value}</Text>
           </View>
         );
@@ -326,6 +378,7 @@ const styles = StyleSheet.create({
   net: { color: colors.text, fontSize: 28, fontWeight: '800', fontVariant: ['tabular-nums'] },
   currency: { color: colors.muted, fontSize: 13, fontWeight: '700' },
   stat: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  statName: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
   statLabel: { color: colors.muted, fontSize: 16 },
   statValue: { color: colors.text, fontSize: 16, fontWeight: '700', fontVariant: ['tabular-nums'] },
   filters: { flexDirection: 'row', alignItems: 'center', gap: space.sm, flexWrap: 'wrap' },

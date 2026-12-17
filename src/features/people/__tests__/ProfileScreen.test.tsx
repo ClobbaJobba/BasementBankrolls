@@ -35,7 +35,7 @@ beforeEach(() => {
 
 const result = (session: string, cents: number, stake: number, day: number) => ({
   session_id: session, is_personal: false, currency: 'USD', game_kind: 'poker_cash',
-  started_at: `2026-12-0${day}T20:00:00Z`, ended_at: `2026-12-0${day}T22:00:00Z`, result_cents: cents, stake_cents: stake,
+  started_at: `2026-12-0${day}T20:00:00Z`, ended_at: `2026-12-0${day}T22:00:00Z`, result_cents: cents, stake_cents: stake, rebuys: 0,
 });
 
 test('a private profile shows counts but no results, and offers friend and follow', async () => {

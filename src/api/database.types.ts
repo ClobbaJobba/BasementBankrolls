@@ -305,14 +305,14 @@ isOneToOne: false
                   ]
                 },"groups": {
                   Row: {
-                    "avatar_url": string | null,"created_at": string,"currency": string,"description": string | null,"id": string,"invite_token": string,"is_personal": boolean,"name": string,"owner_id": string | null,"session_starters": string,"visibility": string
+                    "avatar_url": string | null,"created_at": string,"currency": string,"description": string | null,"id": string,"invite_token": string,"is_personal": boolean,"name": string,"owner_id": string | null,"session_starters": string,"tiers": Json | null,"visibility": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "avatar_url"?: string | null,"created_at"?: string,"currency"?: string,"description"?: string | null,"id"?: string,"invite_token": string,"is_personal"?: boolean,"name": string,"owner_id"?: string | null,"session_starters"?: string,"visibility"?: string
+                    "avatar_url"?: string | null,"created_at"?: string,"currency"?: string,"description"?: string | null,"id"?: string,"invite_token": string,"is_personal"?: boolean,"name": string,"owner_id"?: string | null,"session_starters"?: string,"tiers"?: Json | null,"visibility"?: string
                   }
                   Update: {
-                    "avatar_url"?: string | null,"created_at"?: string,"currency"?: string,"description"?: string | null,"id"?: string,"invite_token"?: string,"is_personal"?: boolean,"name"?: string,"owner_id"?: string | null,"session_starters"?: string,"visibility"?: string
+                    "avatar_url"?: string | null,"created_at"?: string,"currency"?: string,"description"?: string | null,"id"?: string,"invite_token"?: string,"is_personal"?: boolean,"name"?: string,"owner_id"?: string | null,"session_starters"?: string,"tiers"?: Json | null,"visibility"?: string
                   }
                   Relationships: [
                     {
@@ -608,6 +608,7 @@ isOneToOne: false
 "name": string,
 "owner_id": string | null,
 "session_starters": string,
+"tiers": Json | null,
 "visibility": string
             }
                           SetofOptions: {
@@ -711,7 +712,7 @@ isOneToOne: false
                            },
 "my_results":
 { Args: { "p_from"?: string,"p_to"?: string }; Returns: {
-              "currency": string,"ended_at": string,"game_kind": string,"group_id": string,"group_name": string,"is_personal": boolean,"result_cents": number,"session_id": string,"stake_cents": number,"started_at": string
+              "currency": string,"ended_at": string,"game_kind": string,"group_id": string,"group_name": string,"is_personal": boolean,"rebuys": number,"result_cents": number,"session_id": string,"stake_cents": number,"started_at": string
             }[]
                            },
 "my_totals":
@@ -721,7 +722,7 @@ isOneToOne: false
                            },
 "profile_results":
 { Args: { "p_user": string }; Returns: {
-              "currency": string,"ended_at": string,"game_kind": string,"is_personal": boolean,"result_cents": number,"session_id": string,"stake_cents": number,"started_at": string
+              "currency": string,"ended_at": string,"game_kind": string,"is_personal": boolean,"rebuys": number,"result_cents": number,"session_id": string,"stake_cents": number,"started_at": string
             }[]
                            },
 "profile_sessions":
@@ -843,6 +844,9 @@ isOneToOne: false
 "set_group_description":
 { Args: { "p_description": string; "p_group": string }; Returns: undefined
                            },
+"set_group_tiers":
+{ Args: { "p_group": string; "p_tiers": Json | null }; Returns: undefined
+                           },
 "set_group_picture":
 { Args: { "p_group": string; "p_path": string | null }; Returns: undefined
                            },
@@ -911,6 +915,7 @@ isOneToOne: false
 "name": string,
 "owner_id": string | null,
 "session_starters": string,
+"tiers": Json | null,
 "visibility": string
             }
                           SetofOptions: {

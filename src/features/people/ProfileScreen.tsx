@@ -223,6 +223,8 @@ function StatsCard({ s, byGame, showCurrency }: { s: StatsSummary; byGame: Recor
     { label: 'Biggest loss', value: s.biggestLossCents === null ? '–' : money(s.biggestLossCents, true), cents: s.biggestLossCents },
     { label: 'Longest win streak', value: `${s.longestWinStreak} ${s.longestWinStreak === 1 ? 'session' : 'sessions'}` },
     { label: 'Longest loss streak', value: `${s.longestLossStreak} ${s.longestLossStreak === 1 ? 'session' : 'sessions'}` },
+    { label: 'Comeback rate', value: s.comebackRate === null ? '–' : `${Math.round(s.comebackRate * 100)}%` },
+    { label: 'Most rebuys in a session', value: `${s.mostRebuys} ${s.mostRebuys === 1 ? 'rebuy' : 'rebuys'}` },
   ];
   const netTone = moneyTone(s.netCents);
   return (
