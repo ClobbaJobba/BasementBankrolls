@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react';
+import { HeaderShownContext } from 'expo-router/react-navigation';
+import { useContext, type ReactNode } from 'react';
 import { Keyboard, Pressable, ScrollView, StyleSheet, View, type ScrollViewProps } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -19,8 +20,11 @@ export function Screen({
   header?: ReactNode;
   scrollProps?: Pick<ScrollViewProps, 'onScroll' | 'onLayout' | 'scrollEventThrottle'>;
 }) {
+  // Under a header (the tabs' top bar, or a stack header) the header already covers the
+  // status bar, so padding the top again would leave a blank band below it.
+  const underHeader = useContext(HeaderShownContext);
   return (
-    <SafeAreaView style={styles.safe}>
+    <SafeAreaView style={styles.safe} edges={underHeader ? ['left', 'right', 'bottom'] : undefined}>
       {header ? <View style={styles.header}>{header}</View> : null}
       {scroll ? (
         <ScrollView
