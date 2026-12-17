@@ -21,7 +21,7 @@ jest.mock('../../../api/people', () => ({
 
 beforeEach(() => {
   (getMyResults as jest.Mock).mockResolvedValue([
-    { session_id: 's1', currency: 'USD', game_kind: 'poker_cash', started_at: '2026-12-01T18:00:00Z', ended_at: '2026-12-01T22:00:00Z', result_cents: -2500, stake_cents: 10000 },
+    { session_id: 's1', currency: 'USD', game_kind: 'poker_cash', started_at: '2026-12-01T18:00:00Z', ended_at: '2026-12-01T22:00:00Z', result_cents: -2500, stake_cents: 10000, rebuys: 0 },
   ]);
 });
 

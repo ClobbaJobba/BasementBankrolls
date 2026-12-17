@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { Alert } from 'react-native';
 
 import { listMyGroups } from '../../../api/groups';
 import { listFriends } from '../../../api/people';
@@ -54,12 +55,12 @@ const point = (p: Record<string, unknown>) => ({
 beforeEach(() => {
   const r = (p: Record<string, unknown>) => ({
     session_id: 's1', group_id: 'g1', group_name: 'Friday', currency: 'USD', game_kind: 'poker_cash', is_personal: false,
-    started_at: '2026-12-01T18:00:00Z', ended_at: '2026-12-01T22:00:00Z', result_cents: 2500, stake_cents: 10000, ...p,
+    started_at: '2026-12-01T18:00:00Z', ended_at: '2026-12-01T22:00:00Z', result_cents: 2500, stake_cents: 10000, rebuys: 0, ...p,
   });
   results.mockReset().mockResolvedValue([
-    r({}),
+    r({ rebuys: 2 }),
     r({ session_id: 's2', game_kind: 'flips', result_cents: 400, stake_cents: 200, started_at: '2026-12-02T18:00:00Z', ended_at: '2026-12-02T18:00:00Z' }),
-    r({ session_id: 's3', group_id: 'p1', group_name: 'Personal', is_personal: true, result_cents: -1000, started_at: '2026-12-03T18:00:00Z', ended_at: '2026-12-03T20:00:00Z' }),
+    r({ session_id: 's3', group_id: 'p1', group_name: 'Personal', is_personal: true, result_cents: -1000, rebuys: 1, started_at: '2026-12-03T18:00:00Z', ended_at: '2026-12-03T20:00:00Z' }),
   ]);
   series.mockReset().mockImplementation(async (ids: string[]) => [
     point({}),
@@ -132,6 +133,25 @@ test('Advanced stats start closed and open on a tap', async () => {
   expect(screen.getByText('1 session')).toBeTruthy();
   // $15 over 6 timed hours (the flip has no times).
   expect(screen.getByText('+$2.50/hr')).toBeTruthy();
+  // Rebought in two sessions and came back in one; the most was two rebuys.
+  expect(screen.getByText('Comeback rate')).toBeTruthy();
+  expect(screen.getByText('50%')).toBeTruthy();
+  expect(screen.getByText('2 rebuys')).toBeTruthy();
+});
+
+test('every advanced stat has an (i) that explains it', async () => {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  await render(<StatsScreen />);
+  await screen.findByText('+$19.00');
+  await fireEvent.press(screen.getByRole('button', { name: 'Advanced stats' }));
+  const labels = ['Average buy-in', 'Sessions played', 'Hourly rate', 'Win rate', 'Biggest win', 'Biggest loss',
+    'Longest win streak', 'Longest loss streak', 'Comeback rate', 'Most rebuys in a session'];
+  expect(screen.getAllByRole('button', { name: /^About / })).toHaveLength(labels.length);
+  for (const label of labels) {
+    await fireEvent.press(screen.getByRole('button', { name: `About ${label}` }));
+    expect(alert).toHaveBeenLastCalledWith(label, expect.stringMatching(/\w/));
+  }
+  alert.mockRestore();
 });
 
 async function openGraphs() {

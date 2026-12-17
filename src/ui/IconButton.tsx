@@ -11,6 +11,7 @@ export function IconButton({
   onPress,
   badge,
   size = 24,
+  tint = colors.text,
 }: {
   symbol: SFSymbol;
   /** A text glyph shown where SF Symbols aren't available. */
@@ -19,14 +20,16 @@ export function IconButton({
   onPress(): void;
   badge?: number;
   size?: number;
+  /** The icon's color; the app's text color by default. */
+  tint?: string;
 }) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={badge ? `${label}, ${badge} waiting` : label} onPress={onPress} hitSlop={12}>
       <SymbolView
         name={symbol}
         size={size}
-        tintColor={colors.text}
-        fallback={<Text style={[styles.fallback, { fontSize: size }]}>{fallback}</Text>}
+        tintColor={tint}
+        fallback={<Text style={[styles.fallback, { fontSize: size, color: tint }]}>{fallback}</Text>}
       />
       {badge ? (
         <View style={styles.badge}>
