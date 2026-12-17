@@ -97,17 +97,17 @@ test('reading the graph at a day gives each running total so far', () => {
   expect(valuesAt(lines, Date.parse('2026-11-30T12:00:00Z'))[0].cents).toBe(0);
 });
 
-test('friends keep their colour when someone else is removed, and 4 is the most', () => {
+test('friends keep their colour when someone else is removed, and 10 is the most', () => {
   let picked = toggleFriend([], { id: 'a', name: 'A' });
   picked = toggleFriend(picked, { id: 'b', name: 'B' });
   picked = toggleFriend(picked, { id: 'a', name: 'A' });
   expect(picked).toEqual([{ id: 'b', name: 'B', slot: 1 }]);
   picked = toggleFriend(picked, { id: 'c', name: 'C' });
   expect(picked.find((f) => f.id === 'c')?.slot).toBe(0);
-  picked = toggleFriend(picked, { id: 'd', name: 'D' });
-  picked = toggleFriend(picked, { id: 'e', name: 'E' });
-  expect(picked).toHaveLength(4);
-  expect(toggleFriend(picked, { id: 'f', name: 'F' })).toBe(picked);
+  for (const id of ['d', 'e', 'f', 'g', 'h', 'i', 'j', 'k']) picked = toggleFriend(picked, { id, name: id.toUpperCase() });
+  expect(picked).toHaveLength(10);
+  expect(new Set(picked.map((f) => f.slot)).size).toBe(10);
+  expect(toggleFriend(picked, { id: 'z', name: 'Z' })).toBe(picked);
 });
 
 test('axis ticks are round numbers that include zero', () => {

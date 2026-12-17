@@ -10,7 +10,7 @@ export function slotStyle(slot: number): { color: string; dash?: string } {
   return { color: HUES[slot % HUES.length], dash: DASHES[slot % DASHES.length] };
 }
 /** The most friends on the All graph at once. */
-export const MAX_FRIENDS = 4;
+export const MAX_FRIENDS = 10;
 
 /** A friend picked for the comparison, and the colour slot they hold. */
 export interface ComparedFriend {
@@ -19,7 +19,7 @@ export interface ComparedFriend {
   slot: number;
 }
 
-/** Adds or removes a friend. A new friend takes the first free slot; past 4 nothing changes.
+/** Adds or removes a friend. A new friend takes the first free slot; past 10 nothing changes.
  *  A friend keeps their slot while they're on the graph, so others never get repainted. */
 export function toggleFriend(current: ComparedFriend[], friend: { id: string; name: string }): ComparedFriend[] {
   if (current.some((f) => f.id === friend.id)) return current.filter((f) => f.id !== friend.id);

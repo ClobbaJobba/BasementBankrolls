@@ -69,7 +69,7 @@ export interface BankrollPointRow {
 }
 
 /**
- * Your finished sessions in [from, to), plus those of up to 4 friends, oldest first.
+ * Your finished sessions in [from, to), plus those of up to 10 friends, oldest first.
  * The database refuses anyone who isn't your friend.
  */
 export async function getBankrollSeries(
