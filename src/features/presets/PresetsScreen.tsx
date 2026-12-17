@@ -5,10 +5,8 @@ import { ActionSheetIOS, Alert, StyleSheet, Text, View } from 'react-native';
 import { listChipStacks, type ChipStack } from '../../api/chipStacks';
 import type { Json } from '../../api/database.types';
 import { listMyGroups } from '../../api/groups';
-import { listFriends, type PersonSummary } from '../../api/people';
 import {
   addSharedPreset,
-  createdByLine,
   createPreset,
   deletePreset,
   dismissPresetShare,
@@ -29,12 +27,14 @@ import { useAsync } from '../../lib/useAsync';
 import { Button } from '../../ui/Button';
 import { Card, Row, SectionTitle } from '../../ui/Card';
 import { Chips } from '../../ui/Chips';
+import { CreatedByTag } from '../../ui/CreatedByTag';
 import { Screen } from '../../ui/Screen';
 import { ErrorView, Loading } from '../../ui/StateViews';
 import { TextField } from '../../ui/TextField';
 import { colors, space } from '../../ui/theme';
 import { Body } from '../../ui/Title';
 import { ChipRowsEditor } from '../chips/ChipRowsEditor';
+import { ShareWithFriends } from '../people/ShareWithFriends';
 import {
   chipRowsFrom,
   formValuesFrom,
@@ -79,10 +79,6 @@ function PresetSummary({ preset, currency }: { preset: GamePreset; currency: str
   );
 }
 
-function CreatedByTag({ name }: { name: string | null }) {
-  const line = createdByLine(name);
-  return line ? <Text style={styles.tag}>{line}</Text> : null;
-}
 
 /**
  * Presets (route /presets, from the side menu): your saved game setups. They're yours, not
@@ -110,7 +106,15 @@ export function PresetsScreen() {
   const { presets, shares, currency } = state.data;
 
   if (sharing) {
-    return <ShareForm preset={sharing} onDone={() => setSharing(null)} />;
+    return (
+      <ShareWithFriends
+        title={`Share ${sharing.name}`}
+        intro="Friends you pick can add this preset to their own list. It shows who created it."
+        sentText={`${sharing.name} is waiting in their presets for them to add.`}
+        onSend={(ids) => sharePreset(sharing.id, ids)}
+        onDone={() => setSharing(null)}
+      />
+    );
   }
 
   if (editing) {
@@ -170,51 +174,6 @@ export function PresetsScreen() {
       ))}
       {presets.length === 0 ? <Body muted>No presets yet.</Body> : null}
       <Button title="Add a preset" onPress={() => setEditing('new')} />
-    </Screen>
-  );
-}
-
-/** Pick friends to send a preset to. */
-function ShareForm({ preset, onDone }: { preset: MyPreset; onDone(): void }) {
-  const friends = useAsync(() => listFriends(), []);
-  const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [busy, setBusy] = useState(false);
-  const toggle = (f: PersonSummary) =>
-    setPicked((s) => {
-      const next = new Set(s);
-      if (next.has(f.id)) next.delete(f.id);
-      else next.add(f.id);
-      return next;
-    });
-
-  async function send() {
-    setBusy(true);
-    try {
-      await sharePreset(preset.id, [...picked]);
-      Alert.alert('Preset shared', `${preset.name} is waiting in their presets for them to add.`);
-      onDone();
-    } catch {
-      Alert.alert("Couldn't share the preset", 'Check your connection and try again.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  if (friends.loading && !friends.data) return <Loading />;
-  if (!friends.data) return <ErrorView onRetry={friends.reload} />;
-
-  return (
-    <Screen scroll>
-      <Stack.Screen options={{ title: `Share ${preset.name}` }} />
-      <Text style={styles.muted}>Friends you pick can add this preset to their own list. It shows who created it.</Text>
-      {friends.data.length === 0 ? <Body muted>Add friends from their profiles to share presets with them.</Body> : null}
-      {friends.data.map((f) => (
-        <Card key={f.id} onPress={() => toggle(f)} label={`${picked.has(f.id) ? 'Unselect' : 'Select'} ${f.displayName}`}>
-          <Row left={f.displayName} sub={`@${f.username}`} right={picked.has(f.id) ? '✓' : ''} />
-        </Card>
-      ))}
-      <Button title={picked.size > 1 ? `Send to ${picked.size} friends` : 'Send'} onPress={send} busy={busy} disabled={picked.size === 0} />
-      <Button title="Cancel" variant="secondary" onPress={onDone} />
     </Screen>
   );
 }
@@ -326,7 +285,6 @@ function PresetForm({
 
 const styles = StyleSheet.create({
   muted: { color: colors.muted },
-  tag: { color: colors.muted, fontSize: 13, fontStyle: 'italic' },
   actions: { flexDirection: 'row', gap: space.sm },
   action: { flex: 1 },
 });

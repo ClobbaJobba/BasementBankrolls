@@ -1,10 +1,15 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
-import { listChipStacks, saveChipStack } from '../../../api/chipStacks';
+import { addSharedChipStack, listChipStacks, listChipStackShares, saveChipStack } from '../../../api/chipStacks';
 import { ChipToolScreen, describeStack, formatAmount, rowCents } from '../ChipToolScreen';
 
+jest.mock('../../../api/people', () => ({ listFriends: jest.fn().mockResolvedValue([]) }));
 jest.mock('../../../api/chipStacks', () => ({
   listChipStacks: jest.fn(),
+  listChipStackShares: jest.fn(),
+  addSharedChipStack: jest.fn(),
+  dismissChipStackShare: jest.fn(),
+  shareChipStack: jest.fn(),
   saveChipStack: jest.fn(),
   deleteChipStack: jest.fn(),
 }));
@@ -18,7 +23,8 @@ const STARTER = [
 ];
 
 beforeEach(() => {
-  (listChipStacks as jest.Mock).mockReset().mockResolvedValue([{ id: 'cs1', name: '$20 buy-in', chips: STARTER }]);
+  (listChipStacks as jest.Mock).mockReset().mockResolvedValue([{ id: 'cs1', name: '$20 buy-in', chips: STARTER, createdByName: null }]);
+  (listChipStackShares as jest.Mock).mockReset().mockResolvedValue([]);
   (saveChipStack as jest.Mock).mockReset().mockResolvedValue({ id: 'cs2' });
 });
 
@@ -55,4 +61,16 @@ test('counting chips adds up the stack', async () => {
   expect(screen.getByLabelText('Stack total 7.00')).toBeTruthy();
   await fireEvent.press(screen.getByRole('button', { name: 'Clear counts' }));
   expect(screen.getByLabelText('Stack total 0.00')).toBeTruthy();
+});
+
+test('stacks friends share wait at the top, showing who created them', async () => {
+  (listChipStackShares as jest.Mock).mockResolvedValue([
+    { id: 'sh1', fromName: 'Bob', stack: { id: 'cs7', name: 'Deep stack', chips: STARTER, createdByName: 'Alice' } },
+  ]);
+  await render(<ChipToolScreen />);
+  expect(await screen.findByText('Deep stack')).toBeTruthy();
+  expect(screen.getByText('Created by Alice')).toBeTruthy();
+  expect(screen.getByText('Sent by Bob')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Add' }));
+  await waitFor(() => expect(addSharedChipStack).toHaveBeenCalledWith('sh1'));
 });

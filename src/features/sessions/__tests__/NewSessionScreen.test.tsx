@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
+import { saveChipStack } from '../../../api/chipStacks';
 import { startSession } from '../../../api/sessions';
 import { NewSessionScreen, startErrorText } from '../NewSessionScreen';
 
@@ -8,6 +9,7 @@ jest.mock('expo-router', () => ({ router: { replace: (p: string) => mockReplace(
 jest.mock('../../../lib/supabase', () => ({ supabase: {} }));
 jest.mock('../../../api/groups', () => ({ getGroup: () => Promise.resolve({ id: 'g1', currency: 'USD' }) }));
 jest.mock('../../../api/chipStacks', () => ({
+  saveChipStack: jest.fn().mockResolvedValue({ id: 'cs9' }),
   listChipStacks: () =>
     Promise.resolve([
       { id: 'cs1', name: '$20 buy-in', chips: [{ color: 'white', valueCents: 10, standardCount: 10 }, { color: 'green', valueCents: 500, standardCount: 1 }] },
@@ -90,4 +92,23 @@ test('a saved chip stack can be picked, with or without a preset', async () => {
       settings: { variant: 'NLH', smallBlindCents: 100, bigBlindCents: 200, chips, defaultBuyInCents: 600 },
     }),
   );
+});
+
+test('a custom chip stack can be built, and saved if named', async () => {
+  await render(<NewSessionScreen />);
+  expect(await screen.findByRole('radio', { name: "Don't track chips" })).toBeTruthy();
+  await fireEvent.press(screen.getByRole('radio', { name: 'Build a custom stack' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Start session' }));
+  expect(await screen.findByText('Give this chip a value above zero.')).toBeTruthy();
+  expect(start).not.toHaveBeenCalled();
+
+  await fireEvent.changeText(screen.getByLabelText('White value'), '0.25');
+  await fireEvent.changeText(screen.getByLabelText('In standard stack'), '40');
+  await fireEvent.changeText(screen.getByLabelText('Save as (optional)'), 'Quarters');
+  await fireEvent.press(screen.getByRole('button', { name: 'Start session' }));
+  const chips = [{ color: 'white', valueCents: 25, standardCount: 40 }];
+  await waitFor(() =>
+    expect(start).toHaveBeenCalledWith('g1', { gameKind: 'poker_cash', presetId: undefined, moneyMode: 'bank', settings: { chips } }),
+  );
+  expect(saveChipStack).toHaveBeenCalledWith(null, 'Quarters', chips);
 });

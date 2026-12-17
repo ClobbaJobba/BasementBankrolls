@@ -2,23 +2,57 @@
 -- presets: a name and a list of chips {color, valueCents, standardCount?} (checked by
 -- private.valid_poker_chips). When you start a session you can pick one, and the session
 -- plays with those chips. Everyone starts with a few stacks the app provides; for now,
--- a $20 buy-in. They're ordinary rows, so you can edit or delete them.
+-- a $20 buy-in. They're ordinary rows, so you can edit or delete them. Stacks can be
+-- shared with friends exactly like presets: a friend who adds one gets their own copy,
+-- which remembers who created it (created_by), for "Created by Alice".
 
 create table public.chip_stacks (
   id uuid primary key default gen_random_uuid(),
   owner_id uuid not null references public.profiles (id) on delete cascade,
   name text not null check (length(trim(name)) between 1 and 40),
   chips jsonb not null,
+  -- Who first made it; null for the app's starter stacks (and if they delete their account).
+  created_by uuid references public.profiles (id) on delete set null,
   created_at timestamptz not null default now()
 );
 create index chip_stacks_owner_idx on public.chip_stacks (owner_id);
 
+-- A stack you've sent a friend that they haven't added or dismissed yet.
+create table public.chip_stack_shares (
+  id uuid primary key default gen_random_uuid(),
+  stack_id uuid not null references public.chip_stacks (id) on delete cascade,
+  from_id uuid not null references public.profiles (id) on delete cascade,
+  to_id uuid not null references public.profiles (id) on delete cascade,
+  created_at timestamptz not null default now(),
+  unique (stack_id, to_id),
+  check (from_id <> to_id)
+);
+create index chip_stack_shares_to_idx on public.chip_stack_shares (to_id);
+
 alter table public.chip_stacks enable row level security;
+alter table public.chip_stack_shares enable row level security;
+create policy chip_stack_shares_select on public.chip_stack_shares
+  for select to authenticated using ((select auth.uid()) in (from_id, to_id));
+
+-- Your own stacks, and stacks a friend has shared with you (to see what you'd add).
+create function private.can_read_chip_stack(p_stack uuid, p_owner uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select p_owner = auth.uid()
+      or exists (select 1 from public.chip_stack_shares s where s.stack_id = p_stack and s.to_id = auth.uid());
+$$;
+revoke all on function private.can_read_chip_stack(uuid, uuid) from public;
+grant execute on function private.can_read_chip_stack(uuid, uuid) to authenticated;
 create policy chip_stacks_select on public.chip_stacks
-  for select to authenticated using (owner_id = (select auth.uid()));
-grant select on public.chip_stacks to authenticated;
-revoke insert, update, delete, truncate, references, trigger on public.chip_stacks from authenticated;
-revoke all on public.chip_stacks from anon;
+  for select to authenticated using (private.can_read_chip_stack(id, owner_id));
+
+grant select on public.chip_stacks, public.chip_stack_shares to authenticated;
+revoke insert, update, delete, truncate, references, trigger on public.chip_stacks, public.chip_stack_shares from authenticated;
+revoke all on public.chip_stacks, public.chip_stack_shares from anon;
 
 create function private.check_chip_stack(p_name text, p_chips jsonb)
 returns void
@@ -82,7 +116,7 @@ declare
 begin
   perform private.check_chip_stack(p_name, p_chips);
   if p_stack is null then
-    insert into public.chip_stacks (owner_id, name, chips) values (v_user, trim(p_name), p_chips)
+    insert into public.chip_stacks (owner_id, name, chips, created_by) values (v_user, trim(p_name), p_chips, v_user)
     returning * into v_stack;
   else
     update public.chip_stacks set name = trim(p_name), chips = p_chips where id = p_stack and owner_id = v_user
@@ -103,6 +137,88 @@ set search_path = ''
 as $$
 begin
   delete from public.chip_stacks where id = p_stack and owner_id = private.require_user();
+  -- (Friends who already added it keep their copy; shares not yet added are withdrawn.)
+  if not found then
+    raise exception 'not_found';
+  end if;
+end;
+$$;
+
+-- Sharing with friends, like presets ------------------------------------------------
+
+-- Sends one of your stacks to some of your friends. Returns how many new shares were made.
+create function public.share_chip_stack(p_stack uuid, p_friends uuid[])
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_user uuid := private.require_user();
+  v_friend uuid;
+  v_count integer := 0;
+  v_rows integer;
+begin
+  if not exists (select 1 from public.chip_stacks where id = p_stack and owner_id = v_user) then
+    raise exception 'not_found';
+  end if;
+  if p_friends is null or cardinality(p_friends) = 0 then
+    raise exception 'invalid_user';
+  end if;
+  foreach v_friend in array p_friends loop
+    perform private.other_user(v_friend);
+    if not private.are_friends(v_user, v_friend) then
+      raise exception 'not_friends';
+    end if;
+    insert into public.chip_stack_shares (stack_id, from_id, to_id)
+    values (p_stack, v_user, v_friend)
+    on conflict (stack_id, to_id) do nothing;
+    get diagnostics v_rows = row_count;
+    v_count := v_count + v_rows;
+  end loop;
+  return v_count;
+end;
+$$;
+
+-- Adds a stack a friend shared with you to your own list, as your own copy. The copy keeps
+-- who created it; a starter stack someone passed on counts as theirs.
+create function public.add_shared_chip_stack(p_share uuid)
+returns public.chip_stacks
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_user uuid := private.require_user();
+  v_source public.chip_stacks;
+  v_stack public.chip_stacks;
+begin
+  select cs.* into v_source
+    from public.chip_stack_shares s
+    join public.chip_stacks cs on cs.id = s.stack_id
+   where s.id = p_share and s.to_id = v_user;
+  if not found then
+    raise exception 'not_found';
+  end if;
+  insert into public.chip_stacks (owner_id, name, chips, created_by)
+  values (v_user, v_source.name, v_source.chips, coalesce(v_source.created_by, v_source.owner_id))
+  returning * into v_stack;
+  delete from public.chip_stack_shares where id = p_share;
+  return v_stack;
+end;
+$$;
+
+-- Turns down a share (the recipient), or takes it back (the sender).
+create function public.dismiss_chip_stack_share(p_share uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_user uuid := private.require_user();
+begin
+  delete from public.chip_stack_shares where id = p_share and v_user in (from_id, to_id);
   if not found then
     raise exception 'not_found';
   end if;
@@ -199,7 +315,10 @@ do $$
 declare
   f text;
 begin
-  foreach f in array array['public.save_chip_stack(uuid, text, jsonb)', 'public.delete_chip_stack(uuid)'] loop
+  foreach f in array array[
+    'public.save_chip_stack(uuid, text, jsonb)', 'public.delete_chip_stack(uuid)',
+    'public.share_chip_stack(uuid, uuid[])', 'public.add_shared_chip_stack(uuid)', 'public.dismiss_chip_stack_share(uuid)'
+  ] loop
     execute format('revoke all on function %s from public, anon', f);
     execute format('grant execute on function %s to authenticated', f);
   end loop;

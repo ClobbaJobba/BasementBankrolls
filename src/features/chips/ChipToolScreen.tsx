@@ -1,16 +1,28 @@
 import { useState } from 'react';
 import { ActionSheetIOS, Alert, StyleSheet, Text, View } from 'react-native';
 
-import { deleteChipStack, listChipStacks, saveChipStack, type ChipStack } from '../../api/chipStacks';
+import {
+  addSharedChipStack,
+  deleteChipStack,
+  dismissChipStackShare,
+  listChipStacks,
+  listChipStackShares,
+  saveChipStack,
+  shareChipStack,
+  type ChipStack,
+  type ChipStackShare,
+} from '../../api/chipStacks';
 import { CHIP_COLORS, chipColor, MAX_CHIP_COUNT, standardStackCents, type PokerChip } from '../../games/poker_cash/chips';
 import { parseMoney } from '../../lib/money';
 import { useAsync } from '../../lib/useAsync';
 import { Button } from '../../ui/Button';
 import { Card, Row, SectionTitle } from '../../ui/Card';
+import { CreatedByTag } from '../../ui/CreatedByTag';
 import { Screen } from '../../ui/Screen';
 import { TextField } from '../../ui/TextField';
 import { colors, space } from '../../ui/theme';
 import { chipRowsFrom, chipsFromRows, type ChipFormRow } from '../presets/presetForm';
+import { ShareWithFriends } from '../people/ShareWithFriends';
 import { ChipRowsEditor } from './ChipRowsEditor';
 
 interface ToolRow {
@@ -54,9 +66,13 @@ export function describeStack(chips: PokerChip[]): string {
  * what it adds up to.
  */
 export function ChipToolScreen() {
-  const stacks = useAsync(() => listChipStacks(), []);
+  const stacks = useAsync(async () => {
+    const [mine, shares] = await Promise.all([listChipStacks(), listChipStackShares()]);
+    return { mine, shares };
+  }, []);
   // null = the tool; 'new' = a blank stack form; otherwise the stack being edited.
   const [editing, setEditing] = useState<ChipStack | 'new' | null>(null);
+  const [sharing, setSharing] = useState<ChipStack | null>(null);
   const [rows, setRows] = useState<ToolRow[]>(STARTING_ROWS);
   // Bumped by Clear counts, so the count boxes are rebuilt empty.
   const [round, setRound] = useState(0);
@@ -64,13 +80,27 @@ export function ChipToolScreen() {
   const setRow = (index: number, patch: Partial<ToolRow>) =>
     setRows((rs) => rs.map((r, i) => (i === index ? { ...r, ...patch } : r)));
   const free = CHIP_COLORS.find((c) => !rows.some((r) => r.color === c.key));
-  const saved = stacks.data ?? [];
+  const saved = stacks.data?.mine ?? [];
+  const shares = stacks.data?.shares ?? [];
+
+  if (sharing) {
+    return (
+      <ShareWithFriends
+        title={`Share ${sharing.name}`}
+        intro="Friends you pick can add this chip stack to their own stacks. It shows who created it."
+        sentText={`${sharing.name} is waiting in their chip tool for them to add.`}
+        onSend={(ids) => shareChipStack(sharing.id, ids)}
+        onDone={() => setSharing(null)}
+      />
+    );
+  }
 
   if (editing) {
     return (
       <ChipStackForm
         key={editing === 'new' ? 'new' : editing.id}
         stack={editing === 'new' ? null : editing}
+        onShare={editing === 'new' ? undefined : () => setSharing(editing)}
         onDone={async () => {
           setEditing(null);
           await stacks.reload();
@@ -91,13 +121,40 @@ export function ChipToolScreen() {
     );
   }
 
+  async function answerShare(share: ChipStackShare, add: boolean) {
+    try {
+      if (add) await addSharedChipStack(share.id);
+      else await dismissChipStackShare(share.id);
+      await stacks.reload();
+    } catch {
+      Alert.alert(add ? "Couldn't add the stack" : "Couldn't dismiss the stack", 'Check your connection and try again.');
+    }
+  }
+
   return (
     <Screen scroll>
+      {shares.length > 0 ? <SectionTitle>Shared with you</SectionTitle> : null}
+      {shares.map((share) => (
+        <Card key={share.id}>
+          <Row left={share.stack.name} sub={describeStack(share.stack.chips)} />
+          <CreatedByTag name={share.stack.createdByName} />
+          <Text style={styles.muted}>{`Sent by ${share.fromName}`}</Text>
+          <View style={styles.fields}>
+            <View style={styles.field}>
+              <Button title="Add" onPress={() => void answerShare(share, true)} />
+            </View>
+            <View style={styles.field}>
+              <Button title="Dismiss" variant="secondary" onPress={() => void answerShare(share, false)} />
+            </View>
+          </View>
+        </Card>
+      ))}
       <SectionTitle>Saved stacks</SectionTitle>
       <Text style={styles.muted}>Pick one of these when you start a session, and everyone buys in with that stack.</Text>
       {saved.map((st) => (
         <Card key={st.id} onPress={() => setEditing(st)} label={`Edit ${st.name}`}>
           <Row left={st.name} sub={describeStack(st.chips)} right="›" />
+          <CreatedByTag name={st.createdByName} />
         </Card>
       ))}
       <Button title="Save a new stack" variant="secondary" onPress={() => setEditing('new')} />
@@ -165,7 +222,7 @@ export function ChipToolScreen() {
 
 const stackErrorText = { chip_value: 'Give this chip a value above zero.', chip_count: 'Use a whole number of chips (up to 10,000).' };
 
-function ChipStackForm({ stack, onDone }: { stack: ChipStack | null; onDone(): Promise<void> }) {
+function ChipStackForm({ stack, onShare, onDone }: { stack: ChipStack | null; onShare?: () => void; onDone(): Promise<void> }) {
   const [name, setName] = useState(stack?.name ?? '');
   const [rows, setRows] = useState<ChipFormRow[]>(() =>
     stack ? chipRowsFrom({ chips: stack.chips }) : [{ color: 'white', value: '', standard: '' }],
@@ -223,6 +280,7 @@ function ChipStackForm({ stack, onDone }: { stack: ChipStack | null; onDone(): P
 
   return (
     <Screen scroll>
+      {stack ? <CreatedByTag name={stack.createdByName} /> : null}
       <TextField label="Stack name" value={name} onChangeText={setName} placeholder="$20 buy-in" error={problem?.field === 'name' ? problem.text : null} />
       <Text style={styles.muted}>
         {stackCents === undefined
@@ -232,6 +290,7 @@ function ChipStackForm({ stack, onDone }: { stack: ChipStack | null; onDone(): P
       <ChipRowsEditor rows={rows} onChange={setRows} errorFor={(i) => (problem?.field === `chip:${i}` ? problem.text : null)} />
       {problem?.field === 'rows' ? <Text style={styles.error}>{problem.text}</Text> : null}
       <Button title="Save stack" onPress={save} busy={busy} />
+      {onShare ? <Button title="Share with friends" variant="secondary" onPress={onShare} /> : null}
       {stack ? <Button title="Delete stack" variant="danger" onPress={remove} /> : null}
       <Button title="Cancel" variant="secondary" onPress={() => void onDone()} />
     </Screen>

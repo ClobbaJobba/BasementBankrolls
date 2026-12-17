@@ -17,11 +17,6 @@ export interface MyPreset extends GamePreset {
   createdByName: string | null;
 }
 
-/** "Created by Alice" for a preset a friend made, or null for your own. */
-export function createdByLine(name: string | null): string | null {
-  return name ? `Created by ${name}` : null;
-}
-
 type CreatorJoin = { display_name: string } | null;
 
 /** Your saved game setups (for example "10/20 cent NLH"), in name order. They work in every group. */

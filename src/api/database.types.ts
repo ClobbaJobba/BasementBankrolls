@@ -259,19 +259,57 @@ isOneToOne: false
                   ]
                 },"chip_stacks": {
                   Row: {
-                    "chips": Json,"created_at": string,"id": string,"name": string,"owner_id": string
+                    "chips": Json,"created_at": string,"created_by": string | null,"id": string,"name": string,"owner_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "chips": Json,"created_at"?: string,"id"?: string,"name": string,"owner_id": string
+                    "chips": Json,"created_at"?: string,"created_by"?: string | null,"id"?: string,"name": string,"owner_id": string
                   }
                   Update: {
-                    "chips"?: Json,"created_at"?: string,"id"?: string,"name"?: string,"owner_id"?: string
+                    "chips"?: Json,"created_at"?: string,"created_by"?: string | null,"id"?: string,"name"?: string,"owner_id"?: string
                   }
                   Relationships: [
                     {
+      foreignKeyName: "chip_stacks_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "chip_stacks_owner_id_fkey"
       columns: ["owner_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"chip_stack_shares": {
+                  Row: {
+                    "created_at": string,"from_id": string,"id": string,"stack_id": string,"to_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"from_id": string,"id"?: string,"stack_id": string,"to_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"from_id"?: string,"id"?: string,"stack_id"?: string,"to_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "chip_stack_shares_from_id_fkey"
+      columns: ["from_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "chip_stack_shares_stack_id_fkey"
+      columns: ["stack_id"]
+isOneToOne: false
+      referencedRelation: "chip_stacks"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "chip_stack_shares_to_id_fkey"
+      columns: ["to_id"]
 isOneToOne: false
       referencedRelation: "profiles"
       referencedColumns: ["id"]
@@ -769,10 +807,32 @@ isOneToOne: false
 "dismiss_preset_share":
 { Args: { "p_share": string }; Returns: undefined
                            },
+"add_shared_chip_stack":
+{ Args: { "p_share": string }; Returns: {
+              "chips": Json,
+"created_at": string,
+"created_by": string | null,
+"id": string,
+"name": string,
+"owner_id": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "chip_stacks"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"dismiss_chip_stack_share":
+{ Args: { "p_share": string }; Returns: undefined
+                           },
+"share_chip_stack":
+{ Args: { "p_friends": string[],"p_stack": string }; Returns: number
+                           },
 "save_chip_stack":
 { Args: { "p_chips": Json,"p_name": string,"p_stack": string | null }; Returns: {
               "chips": Json,
 "created_at": string,
+"created_by": string | null,
 "id": string,
 "name": string,
 "owner_id": string
