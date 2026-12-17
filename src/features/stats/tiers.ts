@@ -1,14 +1,41 @@
 import { pickResult, type ResultView } from '../../lib/results';
 import type { LeaderboardEntry } from './leaderboard';
 
-/** Leaderboard tiers, best first. The order matters: index 0 is the top fifth. */
-export const TIERS = [
+export interface Tier {
+  name: string;
+  badge: string;
+}
+
+/** The default leaderboard tiers, best first. The order matters: index 0 is the top fifth. */
+export const DEFAULT_TIERS: readonly Tier[] = [
   { name: 'Shark', badge: '🦈' },
   { name: 'Grinder', badge: '🔥' },
   { name: 'Regular', badge: '♠️' },
   { name: 'Fish', badge: '🐟' },
   { name: 'ATM', badge: '💵' },
-] as const;
+];
+
+/** Longest tier name and badge a group can save (the database checks the same). */
+export const MAX_TIER_NAME = 20;
+export const MAX_TIER_BADGE = 16;
+
+/**
+ * A group's tier labels from `groups.tiers`: the group's own five, or the defaults when it
+ * has none (or the saved value isn't five name/badge pairs).
+ */
+export function groupTiers(saved: unknown): readonly Tier[] {
+  if (!Array.isArray(saved) || saved.length !== DEFAULT_TIERS.length) return DEFAULT_TIERS;
+  const ok = saved.every(
+    (t: unknown) =>
+      typeof t === 'object' && t !== null && typeof (t as Tier).name === 'string' && typeof (t as Tier).badge === 'string',
+  );
+  return ok ? (saved as Tier[]) : DEFAULT_TIERS;
+}
+
+/** True when these labels are the same as the defaults. */
+export function isDefaultTiers(tiers: readonly Tier[]): boolean {
+  return tiers.every((t, i) => t.name === DEFAULT_TIERS[i].name && t.badge === DEFAULT_TIERS[i].badge);
+}
 
 export type TierIndex = 0 | 1 | 2 | 3 | 4;
 
