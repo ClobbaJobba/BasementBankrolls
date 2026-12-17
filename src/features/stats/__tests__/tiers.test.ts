@@ -1,5 +1,5 @@
 import type { LeaderboardEntry } from '../leaderboard';
-import { TIERS, tierForPosition, tierLeaderboard } from '../tiers';
+import { DEFAULT_TIERS, groupTiers, isDefaultTiers, tierForPosition, tierLeaderboard } from '../tiers';
 
 const player = (name: string, cents: number, sessions = 3, game = 'poker_cash'): LeaderboardEntry => ({
   userId: name,
@@ -9,7 +9,7 @@ const player = (name: string, cents: number, sessions = 3, game = 'poker_cash'):
 });
 const names = (cents: number[]) => cents.map((c, i) => player(`P${i}`, c));
 const tierNames = (entries: LeaderboardEntry[], min = 1) =>
-  tierLeaderboard(entries, 'combined', min).ranked.map((r) => TIERS[r.tier].name);
+  tierLeaderboard(entries, 'combined', min).ranked.map((r) => DEFAULT_TIERS[r.tier].name);
 
 test('small groups are placed by the middle of their slot', () => {
   expect([0, 1, 2].map((i) => tierForPosition(i, 3))).toEqual([0, 2, 4]);
@@ -55,4 +55,14 @@ test('a Shark must be up and an ATM must be down', () => {
 
 test('ties share the better tier', () => {
   expect(tierNames(names([500, 200, 200, -100, -400]))).toEqual(['Shark', 'Grinder', 'Grinder', 'Fish', 'ATM']);
+});
+
+test('a group without its own tiers uses the defaults', () => {
+  expect(groupTiers(null)).toBe(DEFAULT_TIERS);
+  expect(groupTiers([{ name: 'Only one', badge: '1' }])).toBe(DEFAULT_TIERS);
+  expect(groupTiers([1, 2, 3, 4, 5])).toBe(DEFAULT_TIERS);
+  const own = ['Whale', 'Shark', 'Tuna', 'Minnow', 'Bait'].map((name) => ({ name, badge: '🐟' }));
+  expect(groupTiers(own)).toEqual(own);
+  expect(isDefaultTiers(DEFAULT_TIERS)).toBe(true);
+  expect(isDefaultTiers(own)).toBe(false);
 });

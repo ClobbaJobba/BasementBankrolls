@@ -305,14 +305,14 @@ isOneToOne: false
                   ]
                 },"groups": {
                   Row: {
-                    "avatar_url": string | null,"created_at": string,"currency": string,"description": string | null,"id": string,"invite_token": string,"is_personal": boolean,"name": string,"owner_id": string | null,"session_starters": string,"visibility": string
+                    "avatar_url": string | null,"created_at": string,"currency": string,"description": string | null,"id": string,"invite_token": string,"is_personal": boolean,"name": string,"owner_id": string | null,"session_starters": string,"tiers": Json | null,"visibility": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "avatar_url"?: string | null,"created_at"?: string,"currency"?: string,"description"?: string | null,"id"?: string,"invite_token": string,"is_personal"?: boolean,"name": string,"owner_id"?: string | null,"session_starters"?: string,"visibility"?: string
+                    "avatar_url"?: string | null,"created_at"?: string,"currency"?: string,"description"?: string | null,"id"?: string,"invite_token": string,"is_personal"?: boolean,"name": string,"owner_id"?: string | null,"session_starters"?: string,"tiers"?: Json | null,"visibility"?: string
                   }
                   Update: {
-                    "avatar_url"?: string | null,"created_at"?: string,"currency"?: string,"description"?: string | null,"id"?: string,"invite_token"?: string,"is_personal"?: boolean,"name"?: string,"owner_id"?: string | null,"session_starters"?: string,"visibility"?: string
+                    "avatar_url"?: string | null,"created_at"?: string,"currency"?: string,"description"?: string | null,"id"?: string,"invite_token"?: string,"is_personal"?: boolean,"name"?: string,"owner_id"?: string | null,"session_starters"?: string,"tiers"?: Json | null,"visibility"?: string
                   }
                   Relationships: [
                     {
@@ -606,6 +606,7 @@ isOneToOne: false
 "name": string,
 "owner_id": string | null,
 "session_starters": string,
+"tiers": Json | null,
 "visibility": string
             }
                           SetofOptions: {
@@ -833,6 +834,9 @@ isOneToOne: false
 "set_group_description":
 { Args: { "p_description": string; "p_group": string }; Returns: undefined
                            },
+"set_group_tiers":
+{ Args: { "p_group": string; "p_tiers": Json | null }; Returns: undefined
+                           },
 "set_group_picture":
 { Args: { "p_group": string; "p_path": string | null }; Returns: undefined
                            },
@@ -901,6 +905,7 @@ isOneToOne: false
 "name": string,
 "owner_id": string | null,
 "session_starters": string,
+"tiers": Json | null,
 "visibility": string
             }
                           SetofOptions: {
