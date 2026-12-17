@@ -1,0 +1,106 @@
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { useAuth } from '../../lib/auth';
+import { useAsync } from '../../lib/useAsync';
+import { Avatar } from '../../ui/Avatar';
+import { colors, space } from '../../ui/theme';
+import { loadAllRequests, requestCount } from '../people/FriendRequestsScreen';
+import { SideMenu } from './SideMenu';
+
+/**
+ * The bar across the top of every main tab: your picture on the left (tap it for the side menu,
+ * with a gold count when requests are waiting) and the tab's name beside it.
+ */
+export function TopBar({ title }: { title: string }) {
+  const { profile } = useAuth();
+  const insets = useSafeAreaInsets();
+  const [open, setOpen] = useState(false);
+  const requests = useAsync(loadAllRequests, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      void requests.reload();
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []),
+  );
+
+  const count = requestCount(requests.data);
+
+  return (
+    <View style={[styles.bar, { paddingTop: insets.top + space.sm }]}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={count ? `Open menu, ${count} requests waiting` : 'Open menu'}
+        onPress={() => setOpen(true)}
+        hitSlop={10}
+        style={({ pressed }) => pressed && styles.pressed}
+      >
+        <Avatar name={profile?.display_name ?? '?'} path={profile?.avatar_url} size={38} />
+        <View style={styles.menuDot}>
+          <Text style={styles.menuGlyph}>≡</Text>
+        </View>
+        {count ? (
+          <View style={styles.badge}>
+            <Text style={styles.badgeText}>{count > 9 ? '9+' : String(count)}</Text>
+          </View>
+        ) : null}
+      </Pressable>
+      <Text style={styles.title} numberOfLines={1} accessibilityRole="header">
+        {title}
+      </Text>
+      <SideMenu
+        open={open}
+        onClose={() => {
+          setOpen(false);
+          void requests.reload();
+        }}
+        requestCount={count}
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  bar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    paddingHorizontal: space.md,
+    paddingBottom: space.sm,
+    backgroundColor: colors.background,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  pressed: { opacity: 0.6 },
+  menuDot: {
+    position: 'absolute',
+    right: -4,
+    bottom: -4,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: colors.surface,
+    borderWidth: 1.5,
+    borderColor: colors.background,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  menuGlyph: { color: colors.text, fontSize: 13, lineHeight: 15, fontWeight: '700' },
+  badge: {
+    position: 'absolute',
+    top: -5,
+    right: -7,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    paddingHorizontal: 4,
+    backgroundColor: colors.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badgeText: { color: colors.background, fontSize: 11, fontWeight: '800' },
+  title: { flex: 1, color: colors.text, fontSize: 24, fontWeight: '800' },
+});
