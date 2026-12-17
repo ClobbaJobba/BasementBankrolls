@@ -10,6 +10,8 @@ export function groupErrorText(code: string): string {
       return "We couldn't find anyone you can add with that username.";
     case 'invalid_description':
       return 'Keep the description to 300 characters.';
+    case 'invalid_tiers':
+      return 'Give every tier a name (up to 20 characters) and an emoji.';
     case 'invalid_photo':
     case 'upload_failed':
       return "That picture didn't upload. Try again.";

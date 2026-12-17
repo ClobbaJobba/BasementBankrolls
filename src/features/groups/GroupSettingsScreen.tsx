@@ -20,6 +20,7 @@ import {
   leaveGroup,
   listGroupMembers,
   setGroupDescription,
+  setGroupTiers,
   setMemberRole,
   updateGroupSettings,
 } from "../../api/groups";
@@ -36,7 +37,24 @@ import { Screen } from "../../ui/Screen";
 import { ErrorView, Loading } from "../../ui/StateViews";
 import { TextField } from "../../ui/TextField";
 import { colors, space } from "../../ui/theme";
+import {
+  DEFAULT_TIERS,
+  groupTiers,
+  isDefaultTiers,
+  MAX_TIER_BADGE,
+  MAX_TIER_NAME,
+  type Tier,
+} from "../stats/tiers";
 import { groupErrorText } from "./messages";
+
+/** What share of the ranked players each tier holds, best first. */
+const TIER_SHARES = [
+  "Top 20%",
+  "Next 20%",
+  "Middle 20%",
+  "Next 20%",
+  "Bottom 20%",
+] as const;
 
 const STARTERS: readonly SessionStarters[] = ["members", "admins"];
 const startersLabel = (s: SessionStarters) =>
@@ -82,6 +100,10 @@ function SettingsForm({
   const [starters, setStarters] = useState<SessionStarters>(
     group.session_starters as SessionStarters,
   );
+  const savedTiers = groupTiers(group.tiers);
+  const [tiers, setTiers] = useState<Tier[]>(() =>
+    savedTiers.map((t) => ({ ...t })),
+  );
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const myRole = members.find((m) => m.userId === myId)?.role;
@@ -100,6 +122,12 @@ function SettingsForm({
     } finally {
       setBusy(false);
     }
+  }
+
+  function editTier(index: number, change: Partial<Tier>) {
+    setTiers((all) =>
+      all.map((t, i) => (i === index ? { ...t, ...change } : t)),
+    );
   }
 
   function changePicture() {
@@ -239,6 +267,68 @@ function SettingsForm({
       )}
       {message ? <Text style={{ color: colors.muted }}>{message}</Text> : null}
 
+      <SectionTitle>Leaderboard tiers</SectionTitle>
+      {canManage ? (
+        <>
+          <Card>
+            {tiers.map((tier, i) => (
+              <View key={i} style={styles.tierRow}>
+                <View style={styles.tierBadge}>
+                  <TextField
+                    label="Emoji"
+                    value={tier.badge}
+                    onChangeText={(badge) => editTier(i, { badge })}
+                    maxLength={MAX_TIER_BADGE}
+                    accessibilityLabel={`${TIER_SHARES[i]} emoji`}
+                  />
+                </View>
+                <View style={styles.tierName}>
+                  <TextField
+                    label={TIER_SHARES[i]}
+                    value={tier.name}
+                    onChangeText={(name) => editTier(i, { name })}
+                    maxLength={MAX_TIER_NAME}
+                    accessibilityLabel={`${TIER_SHARES[i]} name`}
+                  />
+                </View>
+              </View>
+            ))}
+          </Card>
+          <Button
+            title="Save tiers"
+            busy={busy}
+            onPress={() =>
+              void run(
+                () =>
+                  setGroupTiers(
+                    group.id,
+                    isDefaultTiers(tiers.map(trimTier))
+                      ? null
+                      : tiers.map(trimTier),
+                  ),
+                "Tiers saved.",
+              )
+            }
+          />
+          {!isDefaultTiers(tiers) ? (
+            <Button
+              title="Reset to default"
+              variant="secondary"
+              onPress={() => {
+                setTiers(DEFAULT_TIERS.map((t) => ({ ...t })));
+                void run(() => setGroupTiers(group.id, null), "Tiers reset.");
+              }}
+            />
+          ) : null}
+        </>
+      ) : (
+        <Card>
+          {savedTiers.map((t, i) => (
+            <Row key={i} left={`${t.badge} ${t.name}`} right={TIER_SHARES[i]} />
+          ))}
+        </Card>
+      )}
+
       <SectionTitle>Game presets</SectionTitle>
       <Card
         onPress={() => router.push(`/group/${group.id}/presets`)}
@@ -278,7 +368,15 @@ function SettingsForm({
   );
 }
 
+const trimTier = (t: Tier): Tier => ({
+  name: t.name.trim(),
+  badge: t.badge.trim(),
+});
+
 const styles = StyleSheet.create({
+  tierRow: { flexDirection: "row", gap: space.sm },
+  tierBadge: { width: 80 },
+  tierName: { flex: 1 },
   picture: { alignItems: "center", marginBottom: space.sm },
   edit: {
     color: colors.accent,

@@ -61,17 +61,29 @@ test('weekly is the past 7 days', () => {
   expect(w.from).toEqual(new Date(2026, 11, 7, 9));
 });
 
-test('with 3 or more ranked players, each gets a tier badge', async () => {
-  load.mockResolvedValue([
-    { user_id: 'a', display_name: 'Alice', sessions_played: 2, game_kind: 'poker_cash', result_cents: 1500 },
-    { user_id: 'b', display_name: 'Bob', sessions_played: 1, game_kind: 'poker_cash', result_cents: 0 },
-    { user_id: 'c', display_name: 'Cara', sessions_played: 3, game_kind: 'poker_cash', result_cents: -1500 },
-  ]);
+const threeRanked = [
+  { user_id: 'a', display_name: 'Alice', sessions_played: 2, game_kind: 'poker_cash', result_cents: 1500 },
+  { user_id: 'b', display_name: 'Bob', sessions_played: 1, game_kind: 'poker_cash', result_cents: 0 },
+  { user_id: 'c', display_name: 'Cara', sessions_played: 3, game_kind: 'poker_cash', result_cents: -1500 },
+];
+
+test('with 3 or more ranked players, each tier is its own section', async () => {
+  load.mockResolvedValue(threeRanked);
   await render(<LeaderboardSection groupId="g1" currency="USD" />);
-  expect(await screen.findByText('🦈 Shark · 2 sessions')).toBeTruthy();
-  expect(screen.getByText('♠️ Regular · 1 session')).toBeTruthy();
-  expect(screen.getByText('💵 ATM · 3 sessions')).toBeTruthy();
-  expect(screen.getAllByTestId('tier-divider')).toHaveLength(2);
+  expect(await screen.findByText('🦈 Shark')).toBeTruthy();
+  expect(screen.getByText('♠️ Regular')).toBeTruthy();
+  expect(screen.getByText('💵 ATM')).toBeTruthy();
+  expect(screen.queryByText('🔥 Grinder')).toBeNull();
+  expect(screen.getAllByRole('header')).toHaveLength(3);
+});
+
+test("a group's own tier names and emoji are used", async () => {
+  load.mockResolvedValue(threeRanked);
+  const tiers = ['Whale', 'Shark', 'Tuna', 'Minnow', 'Bait'].map((name, i) => ({ name, badge: ['🐳', '🦈', '🐟', '🐠', '🪱'][i] }));
+  await render(<LeaderboardSection groupId="g1" currency="USD" tiers={tiers} />);
+  expect(await screen.findByText('🐳 Whale')).toBeTruthy();
+  expect(screen.getByText('🐟 Tuna')).toBeTruthy();
+  expect(screen.getByText('🪱 Bait')).toBeTruthy();
 });
 
 test('monthly needs 2 sessions to be ranked; the rest show under Not ranked yet', async () => {

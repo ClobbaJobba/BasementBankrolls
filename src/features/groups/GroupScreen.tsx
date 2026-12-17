@@ -27,6 +27,7 @@ import { Screen } from "../../ui/Screen";
 import { ErrorView, Loading } from "../../ui/StateViews";
 import { colors, space } from "../../ui/theme";
 import { LeaderboardSection } from "../stats/LeaderboardSection";
+import { groupTiers } from "../stats/tiers";
 
 /** Recent sessions show this many at a time. */
 export const SESSIONS_PAGE = 5;
@@ -176,6 +177,7 @@ export function GroupScreen() {
       <LeaderboardSection
         groupId={group.id}
         currency={group.currency}
+        tiers={groupTiers(group.tiers)}
         version={pastSessions.length}
       />
       <SectionTitle>Recent sessions</SectionTitle>
