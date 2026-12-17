@@ -56,6 +56,8 @@ function RootNavigator() {
         <Stack.Screen name="log/[id]" options={{ headerShown: true, title: 'Log' }} />
         <Stack.Screen name="find-people" options={{ headerShown: true, title: 'Add friends', presentation: 'modal' }} />
         <Stack.Screen name="requests" options={{ headerShown: true, title: 'Friend requests' }} />
+        <Stack.Screen name="account" options={{ headerShown: true, title: 'Your account' }} />
+        <Stack.Screen name="guest/[id]" options={{ headerShown: true, title: 'Guest' }} />
       </Stack.Protected>
     </Stack>
   );

@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { ActionSheetIOS, Alert, StyleSheet, Text, View } from 'react-native';
 
 import { getMyGroupRole } from '../../api/groups';
+import { addGuestToSession, listMyGuests } from '../../api/guests';
 import { removePhotoFiles } from '../../api/photos';
 import {
   deleteSession,
@@ -26,6 +27,7 @@ import { colors, space } from '../../ui/theme';
 import { recapFromSession, recapSubtitle } from '../recap/recap';
 import { useRecapShare } from '../recap/RecapCard';
 import { IconButton } from '../../ui/IconButton';
+import { promptGuestName } from '../people/addGuestFlow';
 import { LogEditor } from './LogEditor';
 import { SessionPhotos } from './SessionPhotos';
 import { SettleUpCard } from './SettleUpCard';
@@ -111,6 +113,46 @@ export function SessionScreen() {
     } finally {
       setJoining(false);
     }
+  }
+
+  /** The host seats a guest (someone without an account): one of the group's guests, or a new one. */
+  async function addGuest() {
+    let guests;
+    try {
+      guests = (await listMyGuests()).filter(
+        (g) => g.groupId === session.group_id && !players.some((p) => p.guest_id === g.id),
+      );
+    } catch {
+      Alert.alert("Couldn't load the group's guests", 'Check your connection and try again.');
+      return;
+    }
+    const seat = async (guestId: string | null) => {
+      if (!guestId) return;
+      try {
+        await addGuestToSession(session.id, guestId);
+        await live.refresh();
+      } catch (e) {
+        Alert.alert(
+          "Couldn't add the guest",
+          toApiError(e).code === 'guest_in_live_session'
+            ? "They're in another live session. Cash them out there first."
+            : 'Check your connection and try again.',
+        );
+      }
+    };
+    const newGuest = () => void promptGuestName(session.group_id, live.data?.groupName ?? 'this group').then(seat);
+    if (guests.length === 0) {
+      newGuest();
+      return;
+    }
+    const options = [...guests.map((g) => g.displayName), 'New guest…', 'Cancel'];
+    ActionSheetIOS.showActionSheetWithOptions(
+      { title: 'Add a guest', message: "Someone without an account. You enter their buy-ins and cash-out.", options, cancelButtonIndex: guests.length + 1 },
+      (i) => {
+        if (i < guests.length) void seat(guests[i].id);
+        else if (i === guests.length) newGuest();
+      },
+    );
   }
 
   async function end(name: string) {
@@ -249,6 +291,7 @@ export function SessionScreen() {
       {gamesForSession(session).map((game) =>
         game.Panel ? <game.Panel key={game.key} {...view} /> : null,
       )}
+      {isLive && isOwner && !logged ? <Button title="Add a guest" variant="secondary" onPress={() => void addGuest()} /> : null}
       {settle && !isLive ? <SettleUpCard title={title} players={players} results={results} currency={currency} /> : null}
       {isOwner && !logged ? <Button title="Rename session" variant="secondary" onPress={rename} /> : null}
       {canPost && me ? (

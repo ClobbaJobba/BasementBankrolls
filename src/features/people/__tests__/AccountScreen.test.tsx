@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
-import { friendMatches, PeopleScreen } from '../PeopleScreen';
-import { listFriends, listIncomingRequests } from '../../../api/people';
+import { AccountScreen } from '../AccountScreen';
+import { listIncomingRequests } from '../../../api/people';
 import { getMyResults } from '../../../api/stats';
 import { colors } from '../../../ui/theme';
 
@@ -16,7 +16,8 @@ jest.mock('../../../api/avatars', () => ({ avatarUrl: () => null, pickAvatar: je
 jest.mock('../../../api/stats', () => ({ getMyResults: jest.fn() }));
 jest.mock('../../../api/people', () => ({
   listIncomingRequests: jest.fn(),
-  listFriends: jest.fn(),
+  setBio: jest.fn(),
+  BIO_MAX: 160,
 }));
 
 beforeEach(() => {
@@ -25,34 +26,11 @@ beforeEach(() => {
   ]);
 });
 
-test('shows your totals, a Friend requests tab, and filters friends', async () => {
+test('shows your totals and a Friend requests tab', async () => {
   const { router } = jest.requireMock('expo-router') as { router: { push: jest.Mock } };
   (listIncomingRequests as jest.Mock).mockResolvedValue({ friends: [], follows: [{ id: 'u3', username: 'carol', displayName: 'Carol' }] });
-  (listFriends as jest.Mock).mockResolvedValue([
-    { id: 'u2', username: 'bob', displayName: 'Bob' },
-    { id: 'u4', username: 'dee', displayName: 'Dee' },
-  ]);
-  await render(<PeopleScreen />);
+  await render(<AccountScreen />);
   expect(await screen.findByText('-$25.00')).toHaveStyle({ color: colors.loss });
-  expect(screen.getByText('Friends (2)')).toBeTruthy();
   await fireEvent.press(await screen.findByRole('button', { name: 'Friend requests, 1' }));
   expect(router.push).toHaveBeenCalledWith('/requests');
-  await fireEvent.changeText(screen.getByLabelText('Search friends'), 'bo');
-  expect(screen.getByText('Bob')).toBeTruthy();
-  expect(screen.queryByText('Dee')).toBeNull();
-});
-
-test('Add friends opens the people search', async () => {
-  const { router } = jest.requireMock('expo-router') as { router: { push: jest.Mock } };
-  (listIncomingRequests as jest.Mock).mockResolvedValue({ friends: [], follows: [] });
-  (listFriends as jest.Mock).mockResolvedValue([]);
-  await render(<PeopleScreen />);
-  await fireEvent.press(await screen.findByRole('button', { name: 'Add friends' }));
-  expect(router.push).toHaveBeenCalledWith('/find-people');
-});
-
-test('friend search matches names and usernames', () => {
-  expect(friendMatches({ displayName: 'Bob Smith', username: 'bobby' }, '@BOBB')).toBe(true);
-  expect(friendMatches({ displayName: 'Bob Smith', username: 'bobby' }, 'smi')).toBe(true);
-  expect(friendMatches({ displayName: 'Bob Smith', username: 'bobby' }, 'carol')).toBe(false);
 });

@@ -18,7 +18,7 @@ export default function TabsLayout() {
       <Tabs.Screen name="stats" options={{ title: 'Stats' }} />
       <Tabs.Screen name="logs" options={{ title: 'Logs' }} />
       <Tabs.Screen name="index" options={{ title: 'Groups' }} />
-      <Tabs.Screen name="account" options={{ title: 'Account' }} />
+      <Tabs.Screen name="players" options={{ title: 'Players' }} />
     </Tabs>
   );
 }

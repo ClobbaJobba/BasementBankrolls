@@ -277,6 +277,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"group_guests": {
+                  Row: {
+                    "created_at": string,"created_by": string | null,"display_name": string,"group_id": string,"id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by"?: string | null,"display_name": string,"group_id": string,"id"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string | null,"display_name"?: string,"group_id"?: string,"id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "group_guests_group_id_fkey"
+      columns: ["group_id"]
+isOneToOne: false
+      referencedRelation: "groups"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"group_members": {
                   Row: {
                     "created_at": string,"group_id": string,"role": string,"user_id": string
@@ -391,17 +411,23 @@ isOneToOne: false
                   ]
                 },"session_players": {
                   Row: {
-                    "cash_out_approved": boolean,"cash_out_cents": number | null,"created_at": string,"display_name": string,"id": string,"is_live": boolean,"log": string | null,"session_id": string,"user_id": string | null
+                    "cash_out_approved": boolean,"cash_out_cents": number | null,"created_at": string,"display_name": string,"guest_id": string | null,"id": string,"is_live": boolean,"log": string | null,"session_id": string,"user_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "cash_out_approved"?: boolean,"cash_out_cents"?: number | null,"created_at"?: string,"display_name": string,"id"?: string,"is_live"?: boolean,"log"?: string | null,"session_id": string,"user_id"?: string | null
+                    "cash_out_approved"?: boolean,"cash_out_cents"?: number | null,"created_at"?: string,"display_name": string,"guest_id"?: string | null,"id"?: string,"is_live"?: boolean,"log"?: string | null,"session_id": string,"user_id"?: string | null
                   }
                   Update: {
-                    "cash_out_approved"?: boolean,"cash_out_cents"?: number | null,"created_at"?: string,"display_name"?: string,"id"?: string,"is_live"?: boolean,"log"?: string | null,"session_id"?: string,"user_id"?: string | null
+                    "cash_out_approved"?: boolean,"cash_out_cents"?: number | null,"created_at"?: string,"display_name"?: string,"guest_id"?: string | null,"id"?: string,"is_live"?: boolean,"log"?: string | null,"session_id"?: string,"user_id"?: string | null
                   }
                   Relationships: [
                     {
+      foreignKeyName: "session_players_guest_id_fkey"
+      columns: ["guest_id"]
+isOneToOne: false
+      referencedRelation: "group_guests"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "session_players_session_id_fkey"
       columns: ["session_id"]
 isOneToOne: false
@@ -491,7 +517,53 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "add_buy_in":
+            "add_guest":
+{ Args: { "p_group": string,"p_name": string }; Returns: {
+              "created_at": string,
+"created_by": string | null,
+"display_name": string,
+"group_id": string,
+"id": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "group_guests"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"add_guest_to_session":
+{ Args: { "p_guest": string,"p_session": string }; Returns: {
+              "cash_out_approved": boolean,
+"cash_out_cents": number | null,
+"created_at": string,
+"display_name": string,
+"guest_id": string | null,
+"id": string,
+"is_live": boolean,
+"log": string | null,
+"session_id": string,
+"user_id": string | null
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "session_players"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"merge_guest":
+{ Args: { "p_guest": string,"p_user": string }; Returns: number },
+"my_guests":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "created_at": string,
+"currency": string,
+"display_name": string,
+"group_id": string,
+"group_name": string,
+"id": string,
+"result_cents": number,
+"sessions_played": number
+            }[] },
+"add_buy_in":
 { Args: { "p_amount_cents": number,"p_player": string }; Returns: {
               "amount_cents": number,
 "approved": boolean,
@@ -550,6 +622,7 @@ isOneToOne: false
 "cash_out_cents": number | null,
 "created_at": string,
 "display_name": string,
+"guest_id": string | null,
 "id": string,
 "is_live": boolean,
 "log": string | null,
@@ -687,6 +760,7 @@ isOneToOne: false
 "cash_out_cents": number | null,
 "created_at": string,
 "display_name": string,
+"guest_id": string | null,
 "id": string,
 "is_live": boolean,
 "log": string | null,
@@ -817,6 +891,7 @@ isOneToOne: false
 "cash_out_cents": number | null,
 "created_at": string,
 "display_name": string,
+"guest_id": string | null,
 "id": string,
 "is_live": boolean,
 "log": string | null,
