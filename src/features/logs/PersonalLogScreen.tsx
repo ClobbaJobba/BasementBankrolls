@@ -11,11 +11,13 @@ import { useAuth } from '../../lib/auth';
 import { formatMoney, moneyTone, parseMoney } from '../../lib/money';
 import { useAsync } from '../../lib/useAsync';
 import { Button } from '../../ui/Button';
+import { Dropdown } from '../../ui/Dropdown';
 import { Screen } from '../../ui/Screen';
 import { ErrorView, Loading } from '../../ui/StateViews';
 import { TextField } from '../../ui/TextField';
 import { colors, space } from '../../ui/theme';
 import { PhotoCarousel } from '../feed/PhotoCarousel';
+import { gameTypeOptions } from '../filters/logFilters';
 import { SessionPhotos } from '../sessions/SessionPhotos';
 import { hasTimes, logTimes } from './logTimes';
 
@@ -38,17 +40,21 @@ const at = (h: number) => {
 function LogForm({ id, existing }: { id: string | null; existing: SessionData | null }) {
   const { profile } = useAuth();
   const me = existing?.players.find((p) => p.user_id === profile?.id) ?? null;
-  const buyIns = (existing?.gameData.poker_cash as { amount_cents: number }[] | undefined) ?? [];
+  // A log's result is cash-out minus buy-in, so the buy-in is what's left of the cash-out after the result.
+  const myResult = me ? (existing?.results ?? []).filter((r) => r.player_id === me.id).reduce((s, r) => s + r.result_cents, 0) : 0;
+  const savedBuyIn = me && me.cash_out_cents !== null ? me.cash_out_cents - myResult : null;
+  const gameTypes = gameTypeOptions();
   const started = existing ? new Date(existing.session.started_at) : new Date();
   const timed = existing ? hasTimes(existing.session.started_at, existing.session.ended_at) : false;
   const cents = (c: number | null | undefined) => (c === null || c === undefined ? '' : (c / 100).toFixed(2));
 
   const [name, setName] = useState(existing?.session.name ?? '');
+  const [gameKind, setGameKind] = useState(existing?.session.game_kind ?? gameTypes[0]?.key ?? '');
   const [day, setDay] = useState(started);
   const [withTimes, setWithTimes] = useState(timed);
   const [start, setStart] = useState(timed ? started : at(19));
   const [end, setEnd] = useState(timed && existing?.session.ended_at ? new Date(existing.session.ended_at) : at(23));
-  const [buyIn, setBuyIn] = useState(cents(buyIns.reduce((s, b) => s + b.amount_cents, 0) || null));
+  const [buyIn, setBuyIn] = useState(cents(savedBuyIn || null));
   const [cashOut, setCashOut] = useState(cents(me?.cash_out_cents));
   const [note, setNote] = useState(me?.log ?? '');
   const [busy, setBusy] = useState(false);
@@ -72,6 +78,7 @@ function LogForm({ id, existing }: { id: string | null; existing: SessionData | 
     try {
       const savedId = await savePersonalLog(id, {
         name,
+        gameKind,
         ...logTimes(day, withTimes ? { start, end } : null),
         buyInCents: buyInParsed.cents,
         cashOutCents: cashOutParsed.cents,
@@ -132,6 +139,10 @@ function LogForm({ id, existing }: { id: string | null; existing: SessionData | 
     <Screen scroll>
       <Stack.Screen options={{ title: id ? 'Edit log' : 'New log' }} />
       <TextField label="Name" placeholder="Bellagio 1/2" value={name} onChangeText={setName} maxLength={60} error={errors.name} />
+      <View style={styles.line}>
+        <Text style={styles.label}>Game type</Text>
+        <Dropdown label="Game type" single options={gameTypes} selected={[gameKind]} onChange={(k) => k[0] && setGameKind(k[0])} />
+      </View>
       <View style={styles.line}>
         <Text style={styles.label}>Date</Text>
         <DateTimePicker

@@ -1,11 +1,13 @@
 import { supabase } from '../lib/supabase';
 import { addKnownErrors, unwrap } from './rpc';
 
-addKnownErrors(['name_required', 'invalid_times', 'invalid_amount', 'text_too_long']);
+addKnownErrors(['name_required', 'unknown_game', 'invalid_times', 'invalid_amount', 'text_too_long']);
 
-/** A personal log: a cash game you played outside the app's groups, entered by hand. */
+/** A personal log: a game you played outside the app's groups, entered by hand. */
 export interface PersonalLogInput {
   name: string;
+  /** Which game type it counts under (a registered game's key). */
+  gameKind: string;
   /** Without times, startedAt and endedAt are the same moment (midday on the day played). */
   startedAt: string;
   endedAt: string;
@@ -26,6 +28,7 @@ export async function savePersonalLog(id: string | null, log: PersonalLogInput):
       p_buy_in_cents: log.buyInCents,
       p_cash_out_cents: log.cashOutCents,
       p_note: log.note,
+      p_game_kind: log.gameKind,
     }),
   );
 }
