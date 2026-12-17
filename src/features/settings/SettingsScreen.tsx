@@ -1,9 +1,8 @@
 import { useState } from 'react';
-import { Alert, Linking } from 'react-native';
+import { Alert } from 'react-native';
 
 import { setProfileVisibility } from '../../api/people';
 import { useAuth } from '../../lib/auth';
-import { PRIVACY_POLICY_URL } from '../../lib/links';
 import { Button } from '../../ui/Button';
 import { SectionTitle } from '../../ui/Card';
 import { Chips } from '../../ui/Chips';
@@ -69,8 +68,6 @@ export function SettingsScreen() {
           ? 'Anyone can follow you and see your results. Hide a session from its session page.'
           : 'Only friends and followers you approve can see your results.'}
       </Body>
-      <Button title="Sign out" variant="secondary" onPress={() => void signOut()} />
-      <Button title="Privacy policy" variant="secondary" onPress={() => void Linking.openURL(PRIVACY_POLICY_URL)} />
       <SectionTitle>Danger zone</SectionTitle>
       <Button title="Delete account" variant="danger" onPress={deleteMyAccount} busy={deleting} />
     </Screen>

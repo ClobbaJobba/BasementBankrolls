@@ -105,12 +105,11 @@ export function PlayersScreen() {
 
   return (
     <Screen scroll>
-      <View style={styles.titleRow}>
-        <Text style={styles.title} accessibilityRole="header">
-          Players
+      {loaded ? (
+        <Text style={styles.count} accessibilityLabel={`${total} players`}>
+          {`${total} ${total === 1 ? 'player' : 'players'}`}
         </Text>
-        {loaded ? <Text style={styles.count} accessibilityLabel={`${total} players`}>{total}</Text> : null}
-      </View>
+      ) : null}
 
       <View style={styles.search}>
         <SymbolView
@@ -196,9 +195,7 @@ export function PlayersScreen() {
 }
 
 const styles = StyleSheet.create({
-  titleRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' },
-  title: { color: colors.text, fontSize: 34, fontWeight: '800' },
-  count: { color: colors.text, fontSize: 20, fontWeight: '700', paddingBottom: 4 },
+  count: { color: colors.muted, fontSize: 15, fontWeight: '600', textAlign: 'right' },
   search: {
     flexDirection: 'row',
     alignItems: 'center',

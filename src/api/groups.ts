@@ -157,6 +157,31 @@ export async function listJoinRequests(
   }));
 }
 
+/** A request to join one of the groups you run, with that group's name. */
+export interface MyJoinRequest extends JoinRequest {
+  groupId: string;
+  groupName: string;
+}
+
+/** Everyone waiting to join a group you own or admin, oldest first. */
+export async function listMyJoinRequests(): Promise<MyJoinRequest[]> {
+  const managed = (await listMyGroups()).filter(
+    (g) => g.myRole === "owner" || g.myRole === "admin",
+  );
+  const perGroup = await Promise.all(
+    managed.map(async (g) =>
+      (await listJoinRequests(g.id)).map((r) => ({
+        ...r,
+        groupId: g.id,
+        groupName: g.name,
+      })),
+    ),
+  );
+  return perGroup
+    .flat()
+    .sort((a, b) => a.requestedAt.localeCompare(b.requestedAt));
+}
+
 export async function approveJoinRequest(
   groupId: string,
   userId: string,

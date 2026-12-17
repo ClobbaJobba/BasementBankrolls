@@ -1,13 +1,14 @@
 import { Tabs } from 'expo-router';
 
+import { TopBar } from '../../features/menu/TopBar';
 import { colors } from '../../ui/theme';
 
 export default function TabsLayout() {
   return (
     <Tabs
       screenOptions={{
-        headerStyle: { backgroundColor: colors.background },
-        headerTintColor: colors.text,
+        // Every tab shares the top bar: your picture (opens the side menu) and the tab's name.
+        header: ({ options }) => <TopBar title={typeof options.title === 'string' ? options.title : ''} />,
         tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.border },
         tabBarActiveTintColor: colors.accent,
         tabBarInactiveTintColor: colors.muted,

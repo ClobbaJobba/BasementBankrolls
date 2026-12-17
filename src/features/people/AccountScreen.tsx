@@ -9,7 +9,6 @@ import { useAuth } from '../../lib/auth';
 import { formatMoney, moneyTone } from '../../lib/money';
 import { useAsync } from '../../lib/useAsync';
 import { Avatar } from '../../ui/Avatar';
-import { IconButton } from '../../ui/IconButton';
 import { Screen } from '../../ui/Screen';
 import { colors, radius, space } from '../../ui/theme';
 import { LogEditor } from '../sessions/LogEditor';
@@ -20,7 +19,7 @@ const openProfile = (id: string) => router.push(`/user/${id}`);
 
 /**
  * Your account (route /account, opened from your own row on the Players tab): your picture,
- * name and all-time totals (what you've put in, and your net), with Settings on the gear;
+ * name and all-time totals (what you've put in, and your net);
  * your bio (saves as you type); and Friend requests when any are waiting. Your friends and
  * guests are on the Players tab.
  */
@@ -82,7 +81,6 @@ export function AccountScreen() {
             </Text>
             <Text style={styles.sub}>{`@${profile.username} · ${profile.visibility === 'public' ? 'Public' : 'Private'}`}</Text>
           </Pressable>
-          <IconButton symbol="gearshape" fallback="⚙︎" label="Settings" onPress={() => router.push('/settings')} />
         </View>
       ) : null}
       <View style={styles.totals} accessibilityLabel="Your totals">
