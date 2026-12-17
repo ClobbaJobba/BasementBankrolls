@@ -7,6 +7,7 @@ import { listGroupMembers, listMyGroups } from '../../api/groups';
 import { listFriends } from '../../api/people';
 import { getBankrollSeries, getGroupBankrollSeries, getMyResults } from '../../api/stats';
 import { formatMoney, moneyTone } from '../../lib/money';
+import { useAuth } from '../../lib/auth';
 import { useAsync } from '../../lib/useAsync';
 import { Chips } from '../../ui/Chips';
 import { Collapsible } from '../../ui/Collapsible';
@@ -14,14 +15,14 @@ import { Dropdown } from '../../ui/Dropdown';
 import { Screen } from '../../ui/Screen';
 import { colors, radius, space } from '../../ui/theme';
 import { Body } from '../../ui/Title';
-import { LogFilterBar } from '../filters/LogFilterBar';
-import { gameTypeOptions, matchesFilters, NO_FILTERS, type LogFilters } from '../filters/logFilters';
+import { gameTypeOptions, matchesFilters, sourceOptions } from '../filters/logFilters';
 import { BankrollGraphCard } from './BankrollGraphCard';
 import {
   buildLines,
   currenciesIn,
   friendPeople,
   graphDomain,
+  graphTitle,
   groupPeople,
   MAX_FRIENDS,
   ME,
@@ -39,13 +40,14 @@ const PERSONAL = 'personal';
 const FRIENDS = 'friends';
 
 /**
- * The Stats tab. The time frame is pinned at the top and drives everything below it:
- * - Win / Loss (open): your net for the time frame, filtered by game types and logs.
+ * The Stats tab. The time frame and game type are pinned at the top and drive every section below:
+ * - Win / Loss (open): your net for the time frame, filtered by which logs.
  * - Advanced stats (closed): average buy-in, sessions, hourly rate, win rate and more, with the same filters.
- * - Graphs (closed): a game type, and Contents: Personal (just you), a group (everyone in it,
+ * - Graphs (closed): Contents: Personal (just you), a group (everyone in it,
  *   with a Players menu to take people off) or Friends (you and up to 10 friends picked from a Friends menu).
  */
 export function StatsScreen() {
+  const { profile } = useAuth();
   const [period, setPeriod] = useState<BankrollPeriod>(DEFAULT_PERIOD);
   const [customFrom, setCustomFrom] = useState(() => {
     const d = startOfDay(new Date());
@@ -57,8 +59,9 @@ export function StatsScreen() {
   // Re-query when the period or the custom days change (not on every render's new "now").
   const key = period === 'custom' ? `${customFrom.toISOString()}|${customTo.toISOString()}` : period;
 
-  const [filters, setFilters] = useState<LogFilters>(NO_FILTERS);
+  // The game type sits in the pinned header with the time frame and applies to every section.
   const [graphKind, setGraphKind] = useState<string | null>(null);
+  const [sources, setSources] = useState<string[]>([]);
   const [contents, setContents] = useState<string>(PERSONAL);
   const [hidden, setHidden] = useState<Set<string>>(() => new Set());
   const [compared, setCompared] = useState<ComparedFriend[]>([]);
@@ -88,7 +91,7 @@ export function StatsScreen() {
   );
 
   const groupList = groups.data ?? [];
-  const summaries = summarize((results.data ?? []).filter((r) => matchesFilters(r, filters)));
+  const summaries = summarize((results.data ?? []).filter((r) => matchesFilters(r, { gameKinds: graphKind ? [graphKind] : [], sources })));
 
   const onContents = (next: string) => {
     if (next !== contents) setHidden(new Set());
@@ -152,13 +155,36 @@ export function StatsScreen() {
           </View>
         </View>
       ) : null}
+      <View style={styles.filters}>
+        <Text style={styles.filterLabel}>Game type:</Text>
+        <Dropdown
+          label="Game type"
+          single
+          allLabel="All game types"
+          emptyText="All game types"
+          options={gameTypeOptions()}
+          selected={graphKind ? [graphKind] : []}
+          onChange={(k) => setGraphKind(k[0] ?? null)}
+        />
+      </View>
     </>
   );
 
   return (
     <Screen scroll header={header}>
       <Collapsible title="Win / Loss" initiallyOpen>
-        <LogFilterBar label="View:" filters={filters} onChange={setFilters} groups={groupList} />
+        <View style={styles.filters}>
+          <Text style={styles.filterLabel}>View:</Text>
+          <Dropdown
+            label="Logs"
+            emptyText="All logs"
+            title="Which logs"
+            allLabel="All logs"
+            options={sourceOptions(groupList)}
+            selected={sources}
+            onChange={setSources}
+          />
+        </View>
         <View style={styles.box}>
           {results.error ? <Body muted>Couldn’t load your results. Switch tabs and come back to try again.</Body> : null}
           {results.data && summaries.length === 0 ? <Body muted>Nothing in this time frame.</Body> : null}
@@ -183,15 +209,6 @@ export function StatsScreen() {
       <Collapsible title="Graphs">
         <View style={styles.filters}>
           <Text style={styles.filterLabel}>View:</Text>
-          <Dropdown
-            label="Game type"
-            single
-            allLabel="All game types"
-            emptyText="Game type"
-            options={gameTypeOptions()}
-            selected={graphKind ? [graphKind] : []}
-            onChange={(k) => setGraphKind(k[0] ?? null)}
-          />
           <Dropdown label="Contents" title="Show on the graph" single options={contentsOptions} selected={[contents]} onChange={(k) => onContents(k[0] ?? PERSONAL)} />
         </View>
         {contents === FRIENDS ? (
@@ -245,7 +262,14 @@ export function StatsScreen() {
             currency={currency}
             start={start}
             end={end}
-            subtitle={[periodText, contentsText, kindText].filter(Boolean).join(' · ')}
+            title={graphTitle(
+              groupId
+                ? { kind: 'group', groupName: contentsText }
+                : contents === FRIENDS
+                  ? { kind: 'friends', myName: profile?.display_name ?? 'You', friends: compared.map((f) => f.name) }
+                  : { kind: 'personal', myName: profile?.display_name ?? 'You' },
+            )}
+            subtitle={[periodText, kindText || 'All game types'].join(' · ')}
           />
         ) : null}
       </Collapsible>

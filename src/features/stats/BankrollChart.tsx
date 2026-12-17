@@ -6,7 +6,7 @@ import { formatMoney, moneyTone } from '../../lib/money';
 import { colors, space } from '../../ui/theme';
 import { axisMoney, niceTicks, shortDate, valuesAt, type GraphLine } from './bankrollGraph';
 
-const HEIGHT = 220;
+const DEFAULT_HEIGHT = 220;
 const PAD = { left: 52, right: 12, top: 10, bottom: 24 };
 
 interface Props {
@@ -14,14 +14,18 @@ interface Props {
   currency: string;
   start: number;
   end: number;
+  /** A fixed width (the shared picture); otherwise it fills the space it's given. */
+  width?: number;
+  height?: number;
 }
 
 /**
  * Running-bankroll lines on one money axis, with the $0 line marked. Touch and drag across
  * the chart to read everyone's total on that day.
  */
-export function BankrollChart({ lines, currency, start, end }: Props) {
-  const [width, setWidth] = useState(0);
+export function BankrollChart({ lines, currency, start, end, width: fixedWidth, height = DEFAULT_HEIGHT }: Props) {
+  const [measured, setWidth] = useState(0);
+  const width = fixedWidth ?? measured;
   const [touchT, setTouchT] = useState<number | null>(null);
 
   const all = lines.flatMap((l) => l.points.map((p) => p.cents));
@@ -29,7 +33,7 @@ export function BankrollChart({ lines, currency, start, end }: Props) {
   const yMin = ticks[0];
   const yMax = ticks[ticks.length - 1];
   const plotW = Math.max(1, width - PAD.left - PAD.right);
-  const plotH = HEIGHT - PAD.top - PAD.bottom;
+  const plotH = height - PAD.top - PAD.bottom;
   const span = Math.max(1, end - start);
   const x = (t: number) => PAD.left + ((t - start) / span) * plotW;
   const y = (c: number) => PAD.top + (1 - (c - yMin) / (yMax - yMin)) * plotH;
@@ -53,7 +57,7 @@ export function BankrollChart({ lines, currency, start, end }: Props) {
   const readout = touchT === null ? null : valuesAt(lines, touchT);
 
   return (
-    <View style={styles.chart}>
+    <View style={{ height: height }}>
       <View
         style={StyleSheet.absoluteFill}
         onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}
@@ -68,7 +72,7 @@ export function BankrollChart({ lines, currency, start, end }: Props) {
           .join('. ')}`}
       >
         {width > 0 ? (
-          <Svg width={width} height={HEIGHT}>
+          <Svg width={width} height={height}>
             {ticks.map((t) => (
               <G key={t}>
                 <Line
@@ -84,10 +88,10 @@ export function BankrollChart({ lines, currency, start, end }: Props) {
                 </SvgText>
               </G>
             ))}
-            <SvgText x={PAD.left} y={HEIGHT - 6} fontSize={11} fill={colors.muted} textAnchor="start">
+            <SvgText x={PAD.left} y={height - 6} fontSize={11} fill={colors.muted} textAnchor="start">
               {shortDate(start, withYear)}
             </SvgText>
-            <SvgText x={PAD.left + plotW} y={HEIGHT - 6} fontSize={11} fill={colors.muted} textAnchor="end">
+            <SvgText x={PAD.left + plotW} y={height - 6} fontSize={11} fill={colors.muted} textAnchor="end">
               {shortDate(end, withYear)}
             </SvgText>
             {/* Friends underneath, you on top. */}
@@ -136,7 +140,6 @@ export function BankrollChart({ lines, currency, start, end }: Props) {
 }
 
 const styles = StyleSheet.create({
-  chart: { height: HEIGHT },
   // Floats over the top of the chart while you touch it, so nothing below moves.
   readout: {
     position: 'absolute',
