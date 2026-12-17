@@ -12,6 +12,7 @@ const row = (session: string, day: number, result: number, stake: number, hours:
   ended_at: new Date(Date.UTC(2026, 11, day, 18 + hours)).toISOString(),
   result_cents: result,
   stake_cents: stake,
+  rebuys: 0,
   ...extra,
 });
 
@@ -55,4 +56,24 @@ test('keeps currencies apart and copes with nothing', () => {
   const out = summarize([row('a', 1, 100, 100, 1), row('b', 1, 100, 100, 1, { currency: 'EUR' })]);
   expect(out.map((s) => s.currency).sort()).toEqual(['EUR', 'USD']);
   expect(summarize([row('a', 1, -100, 100, 0)])[0]).toMatchObject({ hourlyCents: null, biggestWinCents: null, longestWinStreak: 0, longestLossStreak: 1 });
+});
+
+test('comeback rate and most rebuys', () => {
+  const [s] = summarize([
+    row('a', 1, 5000, 30000, 4, { rebuys: 2 }), // rebought and came back
+    row('b', 2, -2000, 20000, 2, { rebuys: 1 }), // rebought and still lost
+    row('c', 3, 1000, 10000, 1), // no rebuy: doesn't count
+    row('d', 4, -500, 10000, 1, { rebuys: 1 }),
+    row('d', 4, 1500, 2000, 1, { game_kind: 'flips' }), // same session: +1000 overall, rebought once
+  ]);
+  expect(s.rebuySessions).toBe(3);
+  expect(s.comebacks).toBe(2);
+  expect(s.comebackRate).toBeCloseTo(2 / 3);
+  expect(s.mostRebuys).toBe(2);
+});
+
+test('no rebuys: no comeback rate', () => {
+  const [s] = summarize([row('a', 1, 5000, 10000, 4)]);
+  expect(s.comebackRate).toBeNull();
+  expect(s.mostRebuys).toBe(0);
 });

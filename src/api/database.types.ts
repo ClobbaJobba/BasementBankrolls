@@ -709,7 +709,7 @@ isOneToOne: false
                            },
 "my_results":
 { Args: { "p_from"?: string,"p_to"?: string }; Returns: {
-              "currency": string,"ended_at": string,"game_kind": string,"group_id": string,"group_name": string,"is_personal": boolean,"result_cents": number,"session_id": string,"stake_cents": number,"started_at": string
+              "currency": string,"ended_at": string,"game_kind": string,"group_id": string,"group_name": string,"is_personal": boolean,"rebuys": number,"result_cents": number,"session_id": string,"stake_cents": number,"started_at": string
             }[]
                            },
 "my_totals":

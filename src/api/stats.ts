@@ -116,6 +116,8 @@ export interface MyResultRow {
   result_cents: number;
   /** What you put in: poker buy-ins, a flip's price. */
   stake_cents: number;
+  /** Times you bought in again after your first (poker). Games without rebuys: 0. */
+  rebuys: number;
 }
 
 /** Your results for sessions that ended in [from, to), oldest first. No range: all time. */

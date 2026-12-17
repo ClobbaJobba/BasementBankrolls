@@ -21,6 +21,13 @@ export interface StatsSummary {
   longestWinStreak: number;
   /** The most sessions in a row you finished down. Breaking even ends either streak. */
   longestLossStreak: number;
+  /** Of the sessions where you rebought at least once, the share you still finished up; null when you never rebought. */
+  comebackRate: number | null;
+  /** How many sessions you rebought in, and how many of those you finished up. */
+  rebuySessions: number;
+  comebacks: number;
+  /** The most rebuys in one session. */
+  mostRebuys: number;
 }
 
 interface SessionTotal {
@@ -28,6 +35,7 @@ interface SessionTotal {
   ended: number;
   result: number;
   stake: number;
+  rebuys: number;
 }
 
 /**
@@ -45,9 +53,11 @@ export function summarize(rows: MyResultRow[]): StatsSummary[] {
       ended: new Date(r.ended_at).getTime(),
       result: 0,
       stake: 0,
+      rebuys: 0,
     };
     s.result += r.result_cents;
     s.stake += r.stake_cents;
+    s.rebuys += r.rebuys ?? 0;
     sessions.set(r.session_id, s);
   }
   return [...byCurrency.entries()]
@@ -69,6 +79,8 @@ export function summarize(rows: MyResultRow[]): StatsSummary[] {
         lossStreak = s.result < 0 ? lossStreak + 1 : 0;
         longestLoss = Math.max(longestLoss, lossStreak);
       }
+      const rebought = list.filter((s) => s.rebuys > 0);
+      const comebacks = rebought.filter((s) => s.result > 0).length;
       return {
         currency,
         netCents: net,
@@ -81,6 +93,10 @@ export function summarize(rows: MyResultRow[]): StatsSummary[] {
         biggestLossCents: losses.length ? Math.min(...losses) : null,
         longestWinStreak: longest,
         longestLossStreak: longestLoss,
+        comebackRate: rebought.length ? comebacks / rebought.length : null,
+        rebuySessions: rebought.length,
+        comebacks,
+        mostRebuys: list.reduce((m, s) => Math.max(m, s.rebuys), 0),
       };
     })
     .sort((a, b) => b.sessions - a.sessions);
