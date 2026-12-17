@@ -195,14 +195,14 @@ isOneToOne: false
                   ]
                 },"game_presets": {
                   Row: {
-                    "created_at": string,"created_by": string | null,"game_kind": string,"group_id": string,"id": string,"name": string,"settings": NonNullable<Json>
+                    "created_at": string,"created_by": string | null,"game_kind": string,"group_id": string,"id": string,"money_mode": string,"name": string,"settings": NonNullable<Json>
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"created_by"?: string | null,"game_kind"?: string,"group_id": string,"id"?: string,"name": string,"settings"?: NonNullable<Json>
+                    "created_at"?: string,"created_by"?: string | null,"game_kind"?: string,"group_id": string,"id"?: string,"money_mode"?: string,"name": string,"settings"?: NonNullable<Json>
                   }
                   Update: {
-                    "created_at"?: string,"created_by"?: string | null,"game_kind"?: string,"group_id"?: string,"id"?: string,"name"?: string,"settings"?: NonNullable<Json>
+                    "created_at"?: string,"created_by"?: string | null,"game_kind"?: string,"group_id"?: string,"id"?: string,"money_mode"?: string,"name"?: string,"settings"?: NonNullable<Json>
                   }
                   Relationships: [
                     {
@@ -443,14 +443,14 @@ isOneToOne: false
                   ]
                 },"sessions": {
                   Row: {
-                    "created_at": string,"created_by": string | null,"ended_at": string | null,"game_kind": string,"group_id": string,"id": string,"name": string | null,"owner_id": string | null,"preset_id": string | null,"settings": NonNullable<Json>,"started_at": string,"status": string
+                    "created_at": string,"created_by": string | null,"ended_at": string | null,"game_kind": string,"group_id": string,"id": string,"money_mode": string,"name": string | null,"owner_id": string | null,"preset_id": string | null,"settings": NonNullable<Json>,"started_at": string,"status": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"created_by"?: string | null,"ended_at"?: string | null,"game_kind"?: string,"group_id": string,"id"?: string,"name"?: string | null,"owner_id"?: string | null,"preset_id"?: string | null,"settings"?: NonNullable<Json>,"started_at"?: string,"status"?: string
+                    "created_at"?: string,"created_by"?: string | null,"ended_at"?: string | null,"game_kind"?: string,"group_id": string,"id"?: string,"money_mode"?: string,"name"?: string | null,"owner_id"?: string | null,"preset_id"?: string | null,"settings"?: NonNullable<Json>,"started_at"?: string,"status"?: string
                   }
                   Update: {
-                    "created_at"?: string,"created_by"?: string | null,"ended_at"?: string | null,"game_kind"?: string,"group_id"?: string,"id"?: string,"name"?: string | null,"owner_id"?: string | null,"preset_id"?: string | null,"settings"?: NonNullable<Json>,"started_at"?: string,"status"?: string
+                    "created_at"?: string,"created_by"?: string | null,"ended_at"?: string | null,"game_kind"?: string,"group_id"?: string,"id"?: string,"money_mode"?: string,"name"?: string | null,"owner_id"?: string | null,"preset_id"?: string | null,"settings"?: NonNullable<Json>,"started_at"?: string,"status"?: string
                   }
                   Relationships: [
                     {
@@ -615,12 +615,13 @@ isOneToOne: false
         isSetofReturn: false
       } },
 "create_preset":
-{ Args: { "p_game_kind": string,"p_group": string,"p_name": string,"p_settings": Json }; Returns: {
+{ Args: { "p_game_kind": string,"p_group": string,"p_money_mode"?: string,"p_name": string,"p_settings": Json }; Returns: {
               "created_at": string,
 "created_by": string | null,
 "game_kind": string,
 "group_id": string,
 "id": string,
+"money_mode": string,
 "name": string,
 "settings": NonNullable<Json>
             }
@@ -647,6 +648,7 @@ isOneToOne: false
 "game_kind": string,
 "group_id": string,
 "id": string,
+"money_mode": string,
 "name": string | null,
 "owner_id": string | null,
 "preset_id": string | null,
@@ -746,6 +748,7 @@ isOneToOne: false
 "game_kind": string,
 "group_id": string,
 "id": string,
+"money_mode": string,
 "name": string | null,
 "owner_id": string | null,
 "preset_id": string | null,
@@ -837,13 +840,14 @@ isOneToOne: false
 { Args: { "p_visibility": string }; Returns: undefined
                            },
 "start_session":
-{ Args: { "p_game_kind"?: string,"p_group": string,"p_preset"?: string,"p_settings"?: Json }; Returns: {
+{ Args: { "p_game_kind"?: string,"p_group": string,"p_money_mode"?: string,"p_preset"?: string,"p_settings"?: Json }; Returns: {
               "created_at": string,
 "created_by": string | null,
 "ended_at": string | null,
 "game_kind": string,
 "group_id": string,
 "id": string,
+"money_mode": string,
 "name": string | null,
 "owner_id": string | null,
 "preset_id": string | null,
@@ -865,6 +869,7 @@ isOneToOne: false
 "game_kind": string,
 "group_id": string,
 "id": string,
+"money_mode": string,
 "name": string | null,
 "owner_id": string | null,
 "preset_id": string | null,
@@ -905,12 +910,13 @@ isOneToOne: false
         isSetofReturn: false
       } },
 "update_preset":
-{ Args: { "p_name": string,"p_preset": string,"p_settings": Json }; Returns: {
+{ Args: { "p_money_mode"?: string,"p_name": string,"p_preset": string,"p_settings": Json }; Returns: {
               "created_at": string,
 "created_by": string | null,
 "game_kind": string,
 "group_id": string,
 "id": string,
+"money_mode": string,
 "name": string,
 "settings": NonNullable<Json>
             }

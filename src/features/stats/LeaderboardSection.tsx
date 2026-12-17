@@ -12,7 +12,8 @@ import { Chips } from '../../ui/Chips';
 import { ErrorView } from '../../ui/StateViews';
 import { colors, space } from '../../ui/theme';
 import { Body } from '../../ui/Title';
-import { pivotLeaderboard, sortLeaderboard } from './leaderboard';
+import { pivotLeaderboard, sortLeaderboard, type LeaderboardEntry } from './leaderboard';
+import { TIERS, tierLeaderboard, type TierIndex } from './tiers';
 import { viewLabel } from './viewLabel';
 
 export type LeaderboardPeriod = 'week' | 'month' | 'year' | 'all';
@@ -22,6 +23,11 @@ const periodName: Record<LeaderboardPeriod, string> = { week: 'Weekly', month: '
 /** How many places show at first, and how many more each "View more" adds. */
 export const FIRST_PLACES = 5;
 const MORE_PLACES = 10;
+
+/** Sessions a player needs in the period to get a tier. A week is often one night, so Weekly needs just 1. */
+export function minSessionsToRank(period: LeaderboardPeriod): number {
+  return period === 'week' ? 1 : 2;
+}
 
 /** Weekly is the past 7 days, Monthly the past month, Yearly the past year, up to now. */
 export function leaderboardWindow(period: LeaderboardPeriod, now: Date): DateWindow {
@@ -33,7 +39,11 @@ export function leaderboardWindow(period: LeaderboardPeriod, now: Date): DateWin
   return { from, to: null };
 }
 
-/** A group's leaderboard: Weekly / Monthly / Yearly / All time, a Poker / Flips / Combined switch, top 5 then View more. */
+/**
+ * A group's leaderboard: Weekly / Monthly / Yearly / All time, a game type / Combined switch, top 5 then View more.
+ * With 3 or more ranked players, each gets a tier (Shark down to ATM) by fifths; players who haven't
+ * played enough in the period are listed under "Not ranked yet".
+ */
 export function LeaderboardSection({
   groupId,
   currency,
@@ -56,6 +66,15 @@ export function LeaderboardSection({
   const views = resultViews(entries.map((e) => e.byGame));
   const shown = views.includes(view) ? view : 'combined';
   const sorted = sortLeaderboard(entries, shown);
+  const { ranked, notRanked } = tierLeaderboard(sorted, shown, minSessionsToRank(period));
+  const tiered = ranked.length > 0;
+  // With tiers on, ranked players come first and are numbered; the rest follow without a place.
+  const rows: { entry: LeaderboardEntry; place: number | null; tier: TierIndex | null }[] = tiered
+    ? [
+        ...ranked.map((r, i) => ({ entry: r.entry, place: i + 1, tier: r.tier })),
+        ...notRanked.map((entry) => ({ entry, place: null, tier: null })),
+      ]
+    : sorted.map((entry, i) => ({ entry, place: i + 1, tier: null }));
 
   return (
     <>
@@ -76,29 +95,67 @@ export function LeaderboardSection({
       {state.data && entries.length === 0 ? <Body muted>No finished sessions in this period yet.</Body> : null}
       {entries.length > 0 ? (
         <Card>
-          {sorted.slice(0, shownCount).map((e, i) => {
-            const cents = pickResult(e.byGame, shown);
-            const tone = moneyTone(cents);
+          {rows.slice(0, shownCount).map((row, i) => {
+            const cents = pickResult(row.entry.byGame, shown);
+            const prev = i > 0 ? rows[i - 1] : null;
+            const startsNotRanked = tiered && row.tier === null && (!prev || prev.tier !== null);
+            const newTier = tiered && prev && prev.tier !== null && row.tier !== null && prev.tier !== row.tier;
             return (
-              <View key={e.userId ?? `deleted:${e.displayName}`} style={styles.row}>
-                <View style={styles.who}>
-                  <Text style={styles.name}>{`${i + 1}. ${e.displayName}`}</Text>
-                  <Text style={styles.sub}>{`${e.sessionsPlayed} ${e.sessionsPlayed === 1 ? 'session' : 'sessions'}`}</Text>
-                </View>
-                <Text style={[styles.money, tone && { color: colors[tone] }]}>{formatMoney(cents, currency, { sign: true })}</Text>
+              <View key={row.entry.userId ?? `deleted:${row.entry.displayName}`} style={styles.rowGroup}>
+                {newTier ? <View style={styles.divider} testID="tier-divider" /> : null}
+                {startsNotRanked ? <Text style={styles.notRanked}>Not ranked yet</Text> : null}
+                <PlayerRow
+                  entry={row.entry}
+                  place={row.place}
+                  tier={row.tier}
+                  cents={cents}
+                  currency={currency}
+                />
               </View>
             );
           })}
         </Card>
       ) : null}
-      {sorted.length > shownCount ? (
+      {rows.length > shownCount ? (
         <Button title="+ View more" variant="secondary" onPress={() => setShownCount((n) => n + MORE_PLACES)} />
       ) : null}
     </>
   );
 }
 
+function PlayerRow({
+  entry,
+  place,
+  tier,
+  cents,
+  currency,
+}: {
+  entry: LeaderboardEntry;
+  place: number | null;
+  tier: TierIndex | null;
+  cents: number;
+  currency: string;
+}) {
+  const tone = moneyTone(cents);
+  const sessions = `${entry.sessionsPlayed} ${entry.sessionsPlayed === 1 ? 'session' : 'sessions'}`;
+  const sub = tier === null ? sessions : `${TIERS[tier].badge} ${TIERS[tier].name} · ${sessions}`;
+  return (
+    <View style={styles.row}>
+      <View style={styles.who}>
+        <Text style={styles.name} numberOfLines={1}>
+          {place === null ? entry.displayName : `${place}. ${entry.displayName}`}
+        </Text>
+        <Text style={styles.sub}>{sub}</Text>
+      </View>
+      <Text style={[styles.money, tone && { color: colors[tone] }]}>{formatMoney(cents, currency, { sign: true })}</Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  rowGroup: { gap: space.sm },
+  divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
+  notRanked: { color: colors.muted, fontSize: 13, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.5 },
   // The amount sits just right of the name, as in the sketch, rather than at the far edge.
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   who: { flex: 1, gap: 2 },

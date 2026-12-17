@@ -42,6 +42,21 @@ test('adds a preset in cents', async () => {
   await fireEvent.changeText(screen.getByLabelText('Big blind'), '0.20');
   await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
   await waitFor(() =>
-    expect(create).toHaveBeenCalledWith('g1', 'Dime game', { variant: 'NLH', smallBlindCents: 10, bigBlindCents: 20 }),
+    expect(create).toHaveBeenCalledWith('g1', 'Dime game', { variant: 'NLH', smallBlindCents: 10, bigBlindCents: 20 }, undefined, 'bank'),
+  );
+});
+
+test('a preset can remember settle up after', async () => {
+  list.mockResolvedValue([]);
+  create.mockResolvedValue({ id: 'p3' });
+  await render(<PresetsScreen />);
+  await fireEvent.press(await screen.findByRole('button', { name: 'Add a preset' }));
+  await fireEvent.changeText(screen.getByLabelText('Name'), 'No bank');
+  await fireEvent.changeText(screen.getByLabelText('Small blind'), '0.10');
+  await fireEvent.changeText(screen.getByLabelText('Big blind'), '0.20');
+  await fireEvent.press(screen.getByRole('radio', { name: 'Settle up after' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() =>
+    expect(create).toHaveBeenCalledWith('g1', 'No bank', { variant: 'NLH', smallBlindCents: 10, bigBlindCents: 20 }, undefined, 'settle'),
   );
 });
