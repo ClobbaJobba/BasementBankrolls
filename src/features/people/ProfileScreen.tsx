@@ -1,5 +1,5 @@
-import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
 
 import { blockUser, reportUser } from '../../api/account';
@@ -43,7 +43,8 @@ const tabName: Record<ProfileTab, string> = { stats: 'All-time stats', sessions:
 
 /**
  * Someone's profile (or yours). The top: picture, name, @username, public or private, their
- * bio, and friend/follower/following counts, then the connection buttons and Compare with me.
+ * bio, and friend/follower/following counts, then the connection buttons and Compare with me
+ * (or, on your own profile, Edit profile: picture, display name and bio).
  * Below, buttons switch between their all-time stats and their sessions, as far as you're
  * allowed to see (a private profile you don't follow shows neither).
  */
@@ -57,6 +58,13 @@ export function ProfileScreen() {
         : await Promise.all([getProfileTotals(id), getProfileSessions(id), getProfileResults(id)]);
     return { view, totals: profileTotalsByCurrency(totals), sessions, stats: summarize(results) };
   }, [id]);
+  // Coming back from Edit profile (or anywhere else) shows what changed.
+  useFocusEffect(
+    useCallback(() => {
+      void state.reload();
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []),
+  );
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState<ProfileTab>('stats');
 
@@ -119,6 +127,7 @@ export function ProfileScreen() {
         <Count n={view.followingCount} label="Following" />
       </View>
       {view.bio ? <Text style={styles.bio}>{view.bio}</Text> : null}
+      {view.isMe ? <Button title="Edit profile" variant="secondary" onPress={() => router.push('/account')} /> : null}
       {view.isMe ? null : <ConnectionButtons view={view} busy={busy} act={act} onMore={moreActions} />}
       {view.isMe ? null : (
         <Button

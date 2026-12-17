@@ -3,14 +3,19 @@ import { useCallback, useState } from 'react';
 import { ActionSheetIOS, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { pickAvatar, removeAvatar, setAvatar } from '../../api/avatars';
+import { claimUsername } from '../../api/profile';
+import { toApiError } from '../../api/rpc';
 import { BIO_MAX, listIncomingRequests, setBio } from '../../api/people';
 import { getMyResults } from '../../api/stats';
 import { useAuth } from '../../lib/auth';
 import { formatMoney, moneyTone } from '../../lib/money';
 import { useAsync } from '../../lib/useAsync';
 import { Avatar } from '../../ui/Avatar';
+import { Button } from '../../ui/Button';
 import { Screen } from '../../ui/Screen';
+import { TextField } from '../../ui/TextField';
 import { colors, radius, space } from '../../ui/theme';
+import { apiErrorText } from '../auth/messages';
 import { LogEditor } from '../sessions/LogEditor';
 import { summarize } from '../stats/statsSummary';
 import { incomingList } from './FriendRequestsScreen';
@@ -18,10 +23,10 @@ import { incomingList } from './FriendRequestsScreen';
 const openProfile = (id: string) => router.push(`/user/${id}`);
 
 /**
- * Your account (route /account, opened from your own row on the Players tab): your picture,
- * name and all-time totals (what you've put in, and your net);
- * your bio (saves as you type); and Friend requests when any are waiting. Your friends and
- * guests are on the Players tab.
+ * Edit profile (route /account, opened from Edit profile on your own profile page, or your own
+ * row on the Players tab): your picture (tap it to change), your display name, your all-time
+ * totals (what you've put in, and your net), your bio (saves as you type), and Friend requests
+ * when any are waiting. Your friends and guests are on the Players tab.
  */
 export function AccountScreen() {
   const { profile, refreshProfile } = useAuth();
@@ -83,6 +88,9 @@ export function AccountScreen() {
           </Pressable>
         </View>
       ) : null}
+      {profile ? (
+        <DisplayNameEditor key={`name:${profile.id}`} username={profile.username} current={profile.display_name} onSaved={refreshProfile} />
+      ) : null}
       <View style={styles.totals} accessibilityLabel="Your totals">
         <Text style={styles.totalsLabel}>Totals</Text>
         {totals.length === 0 ? <Text style={styles.sub}>Nothing logged yet.</Text> : null}
@@ -119,6 +127,53 @@ export function AccountScreen() {
         </Pressable>
       ) : null}
     </Screen>
+  );
+}
+
+/** Your display name, with a Save button once you've changed it. Your @username stays the same. */
+function DisplayNameEditor({ username, current, onSaved }: { username: string; current: string; onSaved(): Promise<unknown> }) {
+  const [name, setName] = useState(current);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const changed = name.trim() !== current;
+
+  async function save() {
+    const next = name.trim();
+    if (!next) {
+      setError(apiErrorText('invalid_display_name'));
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await claimUsername(username, next);
+      setName(next);
+      await onSaved();
+    } catch (e) {
+      setError(apiErrorText(toApiError(e).code));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <TextField
+        label="Display name"
+        value={name}
+        onChangeText={(t) => {
+          setName(t);
+          setError(null);
+        }}
+        maxLength={40}
+        autoCorrect={false}
+        returnKeyType="done"
+        onSubmitEditing={() => changed && void save()}
+        error={error}
+        hint="How your name shows to everyone. Your @username stays the same."
+      />
+      {changed ? <Button title="Save name" onPress={() => void save()} busy={busy} /> : null}
+    </>
   );
 }
 
