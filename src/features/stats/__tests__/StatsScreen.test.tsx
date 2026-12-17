@@ -110,9 +110,9 @@ test('Win / Loss filters by logs and game types', async () => {
   await fireEvent.press(screen.getByRole('button', { name: 'Logs: Personal logs' }));
   await fireEvent.press(screen.getByRole('checkbox', { name: 'All logs' }));
   await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
-  await fireEvent.press(screen.getByRole('button', { name: 'Game types: Game types' }));
-  await fireEvent.press(screen.getByRole('checkbox', { name: 'Flips' }));
-  await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
+  // The game type is in the pinned header; picking one closes the menu.
+  await fireEvent.press(screen.getByRole('button', { name: 'Game type: All game types' }));
+  await fireEvent.press(screen.getByRole('radio', { name: 'Flips' }));
   expect(screen.getByText('+$4.00')).toBeTruthy();
 });
 
@@ -141,11 +141,18 @@ test('the graph starts with just you over the time frame', async () => {
   expect(series.mock.calls[0][0]).toEqual([]);
 });
 
-test('a game type narrows the graph', async () => {
+test('the header game type narrows Win / Loss, Advanced stats and the graph together', async () => {
   await openGraphs();
-  await fireEvent.press(screen.getByRole('button', { name: 'Game type: Game type' }));
-  await fireEvent.press(screen.getByRole('radio', { name: 'Poker' }));
-  await waitFor(() => expect(series).toHaveBeenLastCalledWith([], expect.anything(), 'poker_cash'));
+  await fireEvent.press(screen.getByRole('button', { name: 'Advanced stats' }));
+  expect(screen.getByText('67%')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Game type: All game types' }));
+  await fireEvent.press(screen.getByRole('radio', { name: 'Flips' }));
+  await waitFor(() => expect(series).toHaveBeenLastCalledWith([], expect.anything(), 'flips'));
+  expect(screen.getAllByText('+$4.00').length).toBeGreaterThan(0);
+  expect(screen.queryByText('67%')).toBeNull();
+  expect(screen.getByText(/· Personal · Flips$/)).toBeTruthy();
+  // There's only one game type menu on the screen.
+  expect(screen.getAllByRole('button', { name: /^Game type/ })).toHaveLength(1);
 });
 
 test('Friends asks which friends to compare with', async () => {
