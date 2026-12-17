@@ -7,8 +7,14 @@ const mockReplace = jest.fn();
 jest.mock('expo-router', () => ({ router: { replace: (p: string) => mockReplace(p) }, useLocalSearchParams: () => ({ id: 'g1' }) }));
 jest.mock('../../../lib/supabase', () => ({ supabase: {} }));
 jest.mock('../../../api/groups', () => ({ getGroup: () => Promise.resolve({ id: 'g1', currency: 'USD' }) }));
+jest.mock('../../../api/chipStacks', () => ({
+  listChipStacks: () =>
+    Promise.resolve([
+      { id: 'cs1', name: '$20 buy-in', chips: [{ color: 'white', valueCents: 10, standardCount: 10 }, { color: 'green', valueCents: 500, standardCount: 1 }] },
+    ]),
+}));
 jest.mock('../../../api/presets', () => ({
-  listPresets: () =>
+  listMyPresets: () =>
     Promise.resolve([
       { id: 'pr1', name: 'Friday 1/2', game_kind: 'poker_cash', money_mode: 'bank', settings: { variant: 'NLH', smallBlindCents: 100, bigBlindCents: 200 } },
       { id: 'pr2', name: 'No bank 1/2', game_kind: 'poker_cash', money_mode: 'settle', settings: { variant: 'NLH', smallBlindCents: 100, bigBlindCents: 200 } },
@@ -61,4 +67,27 @@ test('flips are logged from the group page, not started as a live session', asyn
 
 test('explains being stuck in another session', () => {
   expect(startErrorText('already_in_live_session')).toMatch(/Cash out/);
+});
+
+test('a saved chip stack can be picked, with or without a preset', async () => {
+  await render(<NewSessionScreen />);
+  await fireEvent.press(await screen.findByRole('radio', { name: '$20 buy-in' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Start session' }));
+  const chips = [{ color: 'white', valueCents: 10, standardCount: 10 }, { color: 'green', valueCents: 500, standardCount: 1 }];
+  await waitFor(() =>
+    expect(start).toHaveBeenCalledWith('g1', { gameKind: 'poker_cash', presetId: undefined, moneyMode: 'bank', settings: { chips } }),
+  );
+
+  start.mockClear();
+  await fireEvent.press(screen.getByRole('radio', { name: 'Friday 1/2' }));
+  await fireEvent.press(screen.getByRole('radio', { name: '$20 buy-in' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Start session' }));
+  await waitFor(() =>
+    expect(start).toHaveBeenCalledWith('g1', {
+      gameKind: 'poker_cash',
+      presetId: 'pr1',
+      moneyMode: 'bank',
+      settings: { variant: 'NLH', smallBlindCents: 100, bigBlindCents: 200, chips, defaultBuyInCents: 600 },
+    }),
+  );
 });

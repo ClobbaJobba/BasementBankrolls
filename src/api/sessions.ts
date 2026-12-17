@@ -70,18 +70,22 @@ export async function getMyLiveSession(): Promise<LiveSessionInfo | null> {
 
 /** A group's sessions, newest first. */
 /** A session in a group's list, with the name of whoever ran it (null if they deleted their account). */
-export type GroupSession = Session & { hostName: string | null };
+export type GroupSession = Session & { hostName: string | null; presetName: string | null };
 
 export async function listGroupSessions(groupId: string, limit = 30): Promise<GroupSession[]> {
   const rows = unwrap(
     await supabase
       .from('sessions')
-      .select('*, host:profiles!sessions_owner_id_fkey(display_name)')
+      .select('*, host:profiles!sessions_owner_id_fkey(display_name), preset:game_presets(name)')
       .eq('group_id', groupId)
       .order('started_at', { ascending: false })
       .limit(limit),
   );
-  return rows.map(({ host, ...session }) => ({ ...session, hostName: host?.display_name ?? null }));
+  return rows.map(({ host, preset, ...session }) => ({
+    ...session,
+    hostName: host?.display_name ?? null,
+    presetName: preset?.name ?? null,
+  }));
 }
 
 export interface SessionData {

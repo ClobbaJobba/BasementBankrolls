@@ -32,6 +32,8 @@ const positive = (n: number | undefined) => n === undefined || (Number.isSafeInt
 /** Returns the first problem with the settings, or null when the database will accept them. */
 export function validatePokerSettings(s: PokerSettings): PokerSettingsError | null {
   if (Object.keys(s).length === 0) return null;
+  // A custom game that plays with chips (a saved chip stack, no fixed stakes).
+  if (Object.keys(s).every((k) => k === 'chips')) return validChips(s.chips) ? null : 'chips';
   const variant = s.variant?.trim() ?? '';
   if (variant.length < 1 || variant.length > 20) return 'variant';
   if (s.smallBlindCents === undefined || !positive(s.smallBlindCents)) return 'small_blind';

@@ -2,7 +2,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(13);
+select plan(14);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'a@test.local'),
@@ -26,30 +26,33 @@ end;
 $$;
 
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000b');
-create temp table p as select * from public.create_preset('10000000-0000-0000-0000-000000000001', '10/20c NLH', 'poker_cash',
+create temp table p as select * from public.create_preset('10/20c NLH', 'poker_cash',
   '{"variant": "NLH", "smallBlindCents": 10, "bigBlindCents": 20, "defaultBuyInCents": 2000}');
 grant select on p to authenticated;
-select is((select name from p), '10/20c NLH', 'a member can create a preset when members can start sessions');
+select is((select name from p), '10/20c NLH', 'anyone can create a preset');
 
-select throws_ok($$ select public.create_preset('10000000-0000-0000-0000-000000000001', 'Bad', 'poker_cash',
+select throws_ok($$ select public.create_preset('Bad', 'poker_cash',
   '{"variant": "NLH", "smallBlindCents": 20, "bigBlindCents": 10}') $$, 'P0001', 'invalid_settings',
   'big blind smaller than small blind is rejected');
-select throws_ok($$ select public.create_preset('10000000-0000-0000-0000-000000000001', 'Bad', 'poker_cash',
+select throws_ok($$ select public.create_preset('Bad', 'poker_cash',
   '{"variant": "NLH", "smallBlindCents": 0, "bigBlindCents": 10}') $$, 'P0001', 'invalid_settings',
   'a zero small blind is rejected');
-select throws_ok($$ select public.create_preset('10000000-0000-0000-0000-000000000001', 'Bad', 'poker_cash',
+select throws_ok($$ select public.create_preset('Bad', 'poker_cash',
   '{"variant": "NLH", "smallBlindCents": 10, "bigBlindCents": 20, "minBuyInCents": 5000, "maxBuyInCents": 1000}') $$,
   'P0001', 'invalid_settings', 'a max buy-in below the min is rejected');
-select throws_ok($$ select public.create_preset('10000000-0000-0000-0000-000000000001', '  ', 'poker_cash',
+select throws_ok($$ select public.create_preset('  ', 'poker_cash',
   '{"variant": "NLH", "smallBlindCents": 10, "bigBlindCents": 20}') $$, 'P0001', 'invalid_preset_name', 'a blank name is rejected');
-select throws_ok($$ select public.create_preset('10000000-0000-0000-0000-000000000001', 'X', 'blackjack', '{}') $$,
+select throws_ok($$ select public.create_preset('X', 'blackjack', '{}') $$,
   'P0001', 'unknown_game', 'presets are only for known game types');
 
--- Non-members see nothing and can't create.
+-- Presets are personal: someone else can't see, edit or start a session from yours.
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000d');
-select is((select count(*)::int from public.game_presets), 0, 'non-members cannot see presets');
-select throws_ok($$ select public.create_preset('10000000-0000-0000-0000-000000000001', 'X', 'poker_cash',
-  '{"variant": "NLH", "smallBlindCents": 10, "bigBlindCents": 20}') $$, 'P0001', 'not_allowed', 'non-members cannot create presets');
+select is((select count(*)::int from public.game_presets), 0, 'other players cannot see your presets');
+select throws_ok($$ select public.update_preset((select id from p), 'Mine', '{}') $$, 'P0001', 'not_found',
+  'other players cannot edit your presets');
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000a');
+select throws_ok($$ select public.start_session('10000000-0000-0000-0000-000000000001', p_preset => (select id from p)) $$,
+  'P0001', 'not_found', 'you can only start a session from your own preset');
 
 -- Starting from a preset copies its settings; editing the preset later doesn't change the session.
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000b');

@@ -1,13 +1,17 @@
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { ActionSheetIOS, Alert, StyleSheet, Text, View } from 'react-native';
 
-import { CHIP_COLORS, chipColor, MAX_CHIP_COUNT } from '../../games/poker_cash/chips';
+import { deleteChipStack, listChipStacks, saveChipStack, type ChipStack } from '../../api/chipStacks';
+import { CHIP_COLORS, chipColor, MAX_CHIP_COUNT, standardStackCents, type PokerChip } from '../../games/poker_cash/chips';
 import { parseMoney } from '../../lib/money';
+import { useAsync } from '../../lib/useAsync';
 import { Button } from '../../ui/Button';
-import { Card } from '../../ui/Card';
+import { Card, Row, SectionTitle } from '../../ui/Card';
 import { Screen } from '../../ui/Screen';
 import { TextField } from '../../ui/TextField';
 import { colors, space } from '../../ui/theme';
+import { chipRowsFrom, chipsFromRows, type ChipFormRow } from '../presets/presetForm';
+import { ChipRowsEditor } from './ChipRowsEditor';
 
 interface ToolRow {
   color: string;
@@ -36,12 +40,23 @@ export function rowCents(row: Pick<ToolRow, 'value' | 'count'>): number {
   return value.ok ? value.cents * n : 0;
 }
 
+/** A saved stack in one line, e.g. "White 0.10 · Black 0.20", and what its standard stack is worth. */
+export function describeStack(chips: PokerChip[]): string {
+  const values = chips.map((c) => `${chipColor(c.color).label} ${formatAmount(c.valueCents)}`).join(' · ');
+  const stack = standardStackCents(chips);
+  return stack === undefined ? values : `${values}\nStandard stack ${formatAmount(stack)}`;
+}
+
 /**
- * Chip tool (route /chip-tool, from the side menu): a quick chip counter for any table.
- * Set what each colour is worth, count a stack, and see what it adds up to. Nothing is
- * saved; a game's own chips are set on its preset, and sessions count them for you.
+ * Chip tool (route /chip-tool, from the side menu). Your saved chip stacks, which you can
+ * pick when starting a session or on a preset (everyone starts with a $20 buy-in stack),
+ * and a quick counter for any table: set what each colour is worth, count a stack, and see
+ * what it adds up to.
  */
 export function ChipToolScreen() {
+  const stacks = useAsync(() => listChipStacks(), []);
+  // null = the tool; 'new' = a blank stack form; otherwise the stack being edited.
+  const [editing, setEditing] = useState<ChipStack | 'new' | null>(null);
   const [rows, setRows] = useState<ToolRow[]>(STARTING_ROWS);
   // Bumped by Clear counts, so the count boxes are rebuilt empty.
   const [round, setRound] = useState(0);
@@ -49,9 +64,45 @@ export function ChipToolScreen() {
   const setRow = (index: number, patch: Partial<ToolRow>) =>
     setRows((rs) => rs.map((r, i) => (i === index ? { ...r, ...patch } : r)));
   const free = CHIP_COLORS.find((c) => !rows.some((r) => r.color === c.key));
+  const saved = stacks.data ?? [];
+
+  if (editing) {
+    return (
+      <ChipStackForm
+        key={editing === 'new' ? 'new' : editing.id}
+        stack={editing === 'new' ? null : editing}
+        onDone={async () => {
+          setEditing(null);
+          await stacks.reload();
+        }}
+      />
+    );
+  }
+
+  function countWithSaved() {
+    ActionSheetIOS.showActionSheetWithOptions(
+      { title: 'Count with a saved stack', options: [...saved.map((s) => s.name), 'Cancel'], cancelButtonIndex: saved.length },
+      (i) => {
+        if (i < saved.length) {
+          setRows(saved[i].chips.map((c) => ({ color: c.color, value: (c.valueCents / 100).toFixed(2), count: '' })));
+          setRound((n) => n + 1);
+        }
+      },
+    );
+  }
 
   return (
     <Screen scroll>
+      <SectionTitle>Saved stacks</SectionTitle>
+      <Text style={styles.muted}>Pick one of these when you start a session, and everyone buys in with that stack.</Text>
+      {saved.map((st) => (
+        <Card key={st.id} onPress={() => setEditing(st)} label={`Edit ${st.name}`}>
+          <Row left={st.name} sub={describeStack(st.chips)} right="›" />
+        </Card>
+      ))}
+      <Button title="Save a new stack" variant="secondary" onPress={() => setEditing('new')} />
+      <SectionTitle>Count a stack</SectionTitle>
+      {saved.length > 0 ? <Button title="Count with a saved stack" variant="secondary" onPress={countWithSaved} /> : null}
       <Card>
         <Text style={styles.totalLabel}>Stack total</Text>
         <Text style={styles.total} accessibilityLiveRegion="polite" accessibilityLabel={`Stack total ${formatAmount(total)}`}>
@@ -59,7 +110,7 @@ export function ChipToolScreen() {
         </Text>
       </Card>
       <Text style={styles.muted}>
-        Count a stack with any chip values. To make a game count chips at buy-in and cash-out, set its chips on a preset.
+        Count a stack with any chip values.
       </Text>
       {rows.map((row, index) => {
         const c = chipColor(row.color);
@@ -112,7 +163,83 @@ export function ChipToolScreen() {
   );
 }
 
+const stackErrorText = { chip_value: 'Give this chip a value above zero.', chip_count: 'Use a whole number of chips (up to 10,000).' };
+
+function ChipStackForm({ stack, onDone }: { stack: ChipStack | null; onDone(): Promise<void> }) {
+  const [name, setName] = useState(stack?.name ?? '');
+  const [rows, setRows] = useState<ChipFormRow[]>(() =>
+    stack ? chipRowsFrom({ chips: stack.chips }) : [{ color: 'white', value: '', standard: '' }],
+  );
+  const [problem, setProblem] = useState<{ field: string; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const parsed = chipsFromRows(rows);
+  const stackCents = parsed.ok ? standardStackCents(parsed.chips) : undefined;
+
+  async function save() {
+    const trimmed = name.trim();
+    if (trimmed.length < 1 || trimmed.length > 40) {
+      setProblem({ field: 'name', text: 'Give the stack a name (up to 40 characters).' });
+      return;
+    }
+    if (rows.length === 0) {
+      setProblem({ field: 'rows', text: 'Add at least one chip colour.' });
+      return;
+    }
+    const chips = chipsFromRows(rows);
+    if (!chips.ok) {
+      setProblem({ field: `chip:${chips.index}`, text: stackErrorText[chips.error] });
+      return;
+    }
+    setProblem(null);
+    setBusy(true);
+    try {
+      await saveChipStack(stack?.id ?? null, trimmed, chips.chips);
+      await onDone();
+    } catch {
+      Alert.alert("Couldn't save the stack", 'Check your connection and try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function remove() {
+    if (!stack) return;
+    Alert.alert(`Delete ${stack.name}?`, 'Sessions and presets that use these chips keep them.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await deleteChipStack(stack.id);
+            await onDone();
+          } catch {
+            Alert.alert("Couldn't delete the stack", 'Check your connection and try again.');
+          }
+        },
+      },
+    ]);
+  }
+
+  return (
+    <Screen scroll>
+      <TextField label="Stack name" value={name} onChangeText={setName} placeholder="$20 buy-in" error={problem?.field === 'name' ? problem.text : null} />
+      <Text style={styles.muted}>
+        {stackCents === undefined
+          ? 'Set what each colour is worth, and how many of each a standard buy-in gets.'
+          : `Standard stack: ${formatAmount(stackCents)}`}
+      </Text>
+      <ChipRowsEditor rows={rows} onChange={setRows} errorFor={(i) => (problem?.field === `chip:${i}` ? problem.text : null)} />
+      {problem?.field === 'rows' ? <Text style={styles.error}>{problem.text}</Text> : null}
+      <Button title="Save stack" onPress={save} busy={busy} />
+      {stack ? <Button title="Delete stack" variant="danger" onPress={remove} /> : null}
+      <Button title="Cancel" variant="secondary" onPress={() => void onDone()} />
+    </Screen>
+  );
+}
+
 const styles = StyleSheet.create({
+  error: { color: colors.danger, fontSize: 14 },
   totalLabel: { color: colors.muted, fontSize: 14, fontWeight: '600', textAlign: 'center' },
   total: { color: colors.accent, fontSize: 34, fontWeight: '800', textAlign: 'center', fontVariant: ['tabular-nums'] },
   muted: { color: colors.muted },

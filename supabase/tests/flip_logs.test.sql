@@ -44,7 +44,7 @@ select pg_temp.act_as('00000000-0000-0000-0000-00000000000b');
 select throws_ok($$ select public.start_session('10000000-0000-0000-0000-000000000001', 'flips') $$,
   'P0001', 'log_only', 'flips cannot be started as a live session');
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000a');
-select throws_ok($$ select public.create_preset('10000000-0000-0000-0000-000000000001', 'Flip', 'flips', '{}'::jsonb) $$,
+select throws_ok($$ select public.create_preset('Flip', 'flips', '{}'::jsonb) $$,
   'P0001', 'log_only', 'flips have no presets');
 
 -- Bob logs a $20 flip between Alice, Bob, Carol and Dan. Carol wins.

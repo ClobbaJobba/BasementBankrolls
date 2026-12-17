@@ -8,7 +8,6 @@ import { useCallback, useState } from "react";
 import { ActionSheetIOS, StyleSheet, Text, View } from "react-native";
 
 import { getGroup, listGroupMembers, listJoinRequests } from "../../api/groups";
-import { listPresets } from "../../api/presets";
 import { listGroupSessions } from "../../api/sessions";
 import { getGame, loggedGames } from "../../games/registry";
 import { useAuth } from "../../lib/auth";
@@ -59,14 +58,13 @@ export function GroupScreen() {
   const { profile } = useAuth();
   const [sessionCount, setSessionCount] = useState(SESSIONS_PAGE);
   const state = useAsync(async () => {
-    const [group, members, sessions, presets, requests] = await Promise.all([
+    const [group, members, sessions, requests] = await Promise.all([
       getGroup(id),
       listGroupMembers(id),
       listGroupSessions(id),
-      listPresets(id),
       listJoinRequests(id),
     ]);
-    return { group, members, sessions, presets, requests };
+    return { group, members, sessions, requests };
   }, [id]);
 
   useFocusEffect(
@@ -79,16 +77,13 @@ export function GroupScreen() {
   if (state.loading && !state.data) return <Loading />;
   if (!state.data) return <ErrorView onRetry={state.reload} />;
 
-  const { group, members, sessions, presets, requests } = state.data;
+  const { group, members, sessions, requests } = state.data;
   const myRole = members.find((m) => m.userId === profile?.id)?.role;
   const canManage = myRole === "owner" || myRole === "admin";
   const liveSessions = sessions.filter((s) => s.status === "live");
   const pastSessions = sessions.filter((s) => s.status === "ended");
   const title = (s: (typeof sessions)[number]) =>
-    sessionTitle(
-      s,
-      presets.find((p) => p.id === s.preset_id)?.name ?? group.name,
-    );
+    sessionTitle(s, s.presetName ?? group.name);
 
   function startGame() {
     const options = startGameOptions();

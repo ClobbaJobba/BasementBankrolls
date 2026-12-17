@@ -9,9 +9,8 @@ beforeEach(() => rpc.mockReset());
 
 test('createPreset sends the poker settings', async () => {
   rpc.mockResolvedValue({ data: { id: 'p1' }, error: null });
-  await createPreset('g1', 'Friday', { variant: 'NLH', smallBlindCents: 10, bigBlindCents: 20 });
+  await createPreset('Friday', { variant: 'NLH', smallBlindCents: 10, bigBlindCents: 20 });
   expect(rpc).toHaveBeenCalledWith('create_preset', {
-    p_group: 'g1',
     p_money_mode: 'bank',
     p_name: 'Friday',
     p_game_kind: 'poker_cash',
