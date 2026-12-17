@@ -6,11 +6,12 @@ import type { Json } from '../../api/database.types';
 import { getGroup } from '../../api/groups';
 import { createPreset, deletePreset, listPresets, updatePreset } from '../../api/presets';
 import { toApiError } from '../../api/rpc';
-import type { GamePreset } from '../../api/types';
+import { MONEY_MODES, moneyModeLabel, type GamePreset, type MoneyMode } from '../../api/types';
 import { describePokerSettings, pokerSettingsErrorText, type PokerSettings } from '../../games/poker_cash/settings';
 import { useAsync } from '../../lib/useAsync';
 import { Button } from '../../ui/Button';
 import { Card, Row, SectionTitle } from '../../ui/Card';
+import { Chips } from '../../ui/Chips';
 import { Screen } from '../../ui/Screen';
 import { ErrorView, Loading } from '../../ui/StateViews';
 import { TextField } from '../../ui/TextField';
@@ -57,7 +58,13 @@ export function PresetsScreen() {
       {presets.length > 0 ? <SectionTitle>Saved</SectionTitle> : null}
       {presets.map((p) => (
         <Card key={p.id} onPress={() => setEditing(p)} label={`Edit ${p.name}`}>
-          <Row left={p.name} sub={describePokerSettings(p.settings as PokerSettings, group.currency)} />
+          <Row
+            left={p.name}
+            sub={
+              describePokerSettings(p.settings as PokerSettings, group.currency) +
+              (p.money_mode === 'settle' ? ` · ${moneyModeLabel('settle')}` : '')
+            }
+          />
         </Card>
       ))}
       <Button title="Add a preset" onPress={() => setEditing('new')} />
@@ -69,6 +76,7 @@ function PresetForm({ groupId, preset, onDone }: { groupId: string; preset: Game
   const [values, setValues] = useState<PresetFormValues>(() =>
     formValuesFrom(preset?.name ?? '', (preset?.settings as PokerSettings | undefined) ?? {}),
   );
+  const [moneyMode, setMoneyMode] = useState<MoneyMode>((preset?.money_mode as MoneyMode | undefined) ?? 'bank');
   const [problem, setProblem] = useState<{ field: keyof PresetFormValues; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const set = (field: keyof PresetFormValues) => (text: string) => setValues((v) => ({ ...v, [field]: text }));
@@ -84,8 +92,8 @@ function PresetForm({ groupId, preset, onDone }: { groupId: string; preset: Game
     setBusy(true);
     try {
       const settings = r.settings as Json;
-      if (preset) await updatePreset(preset.id, r.name, settings);
-      else await createPreset(groupId, r.name, settings);
+      if (preset) await updatePreset(preset.id, r.name, settings, moneyMode);
+      else await createPreset(groupId, r.name, settings, undefined, moneyMode);
       await onDone();
     } catch (e) {
       const code = toApiError(e).code;
@@ -127,6 +135,7 @@ function PresetForm({ groupId, preset, onDone }: { groupId: string; preset: Game
       <TextField label="Usual buy-in (optional)" value={values.defaultBuyIn} onChangeText={set('defaultBuyIn')} keyboardType="decimal-pad" error={errorFor('defaultBuyIn')} />
       <TextField label="Minimum buy-in (optional)" value={values.minBuyIn} onChangeText={set('minBuyIn')} keyboardType="decimal-pad" error={errorFor('minBuyIn')} />
       <TextField label="Maximum buy-in (optional)" value={values.maxBuyIn} onChangeText={set('maxBuyIn')} keyboardType="decimal-pad" error={errorFor('maxBuyIn')} />
+      <Chips label="Money" options={MONEY_MODES} value={moneyMode} onChange={setMoneyMode} format={moneyModeLabel} fill />
       <Button title="Save" onPress={save} busy={busy} />
       {preset ? <Button title="Delete preset" variant="danger" onPress={remove} /> : null}
       <Button title="Cancel" variant="secondary" onPress={() => void onDone()} />

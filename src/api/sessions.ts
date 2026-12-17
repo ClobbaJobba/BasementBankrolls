@@ -2,14 +2,17 @@ import { allGames, getGame } from '../games/registry';
 import { supabase } from '../lib/supabase';
 import { addKnownErrors, unwrap } from './rpc';
 import type { Json } from './database.types';
-import type { Session, SessionPlayer, SessionResult } from './types';
+import type { MoneyMode, Session, SessionPlayer, SessionResult } from './types';
 
-addKnownErrors(['already_in_live_session', 'session_ended', 'unknown_game', 'players_not_cashed_out', 'buy_ins_not_approved', 'cash_outs_not_approved', 'ledger_mismatch', 'invalid_new_owner', 'text_too_long', 'session_live']);
+addKnownErrors(['already_in_live_session', 'session_ended', 'unknown_game', 'players_not_cashed_out', 'buy_ins_not_approved', 'cash_outs_not_approved', 'ledger_mismatch', 'invalid_new_owner', 'text_too_long', 'session_live', 'invalid_money_mode']);
 
-/** Starts a session. With a preset, the game type and settings come from the preset. */
+/**
+ * Starts a session. With a preset, the game type and settings come from the preset.
+ * moneyMode left out means the preset's, else a bank game.
+ */
 export async function startSession(
   groupId: string,
-  opts: { presetId?: string; gameKind?: string; settings?: Json } = {},
+  opts: { presetId?: string; gameKind?: string; settings?: Json; moneyMode?: MoneyMode } = {},
 ): Promise<Session> {
   return unwrap(
     await supabase.rpc('start_session', {
@@ -17,6 +20,7 @@ export async function startSession(
       p_game_kind: opts.gameKind ?? 'poker_cash',
       p_settings: opts.settings ?? {},
       ...(opts.presetId ? { p_preset: opts.presetId } : {}),
+      ...(opts.moneyMode ? { p_money_mode: opts.moneyMode } : {}),
     }),
   );
 }

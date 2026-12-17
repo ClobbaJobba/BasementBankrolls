@@ -27,6 +27,7 @@ import { recapFromSession, recapSubtitle } from '../recap/recap';
 import { RecapSlide, useRecapShare } from '../recap/RecapCard';
 import { LogEditor } from './LogEditor';
 import { SessionPhotos } from './SessionPhotos';
+import { SettleUpCard } from './SettleUpCard';
 import { endErrorMessage } from './messages';
 import { useLiveSession } from './useLiveSession';
 
@@ -54,7 +55,7 @@ export function SessionScreen() {
   // Personal logs open in their own editor.
   if (live.data.isPersonal) return <Redirect href={`/log/${live.data.session.id}`} />;
 
-  const { session, players, gameData, currency, fallbackName } = live.data;
+  const { session, players, gameData, currency, fallbackName, results } = live.data;
   const title = sessionTitle(session, fallbackName);
   const me = players.find((p) => p.user_id === profile?.id) ?? null;
   const isOwner = session.owner_id === profile?.id;
@@ -88,6 +89,8 @@ export function SessionScreen() {
   };
   // A game that's only logged after the fact (flips) has no timer, just its date.
   const logged = !!loggedGame;
+  // No bank: losers pay winners directly, so the ended session lists who pays who.
+  const settle = session.money_mode === 'settle' && !logged;
 
   async function join() {
     setJoining(true);
@@ -232,10 +235,14 @@ export function SessionScreen() {
       {isLive && isOwner && me && !me.is_live ? (
         <Text style={styles.hint}>{"You've cashed out. Hand the session to someone still playing so they can end it."}</Text>
       ) : null}
+      {settle && isLive ? (
+        <Text style={styles.ownerLine}>{'No bank tonight. Who pays who shows here when the session ends.'}</Text>
+      ) : null}
       {isLive && !me ? <Button title="Join this session" onPress={join} busy={joining} /> : null}
       {gamesForSession(session).map((game) =>
         game.Panel ? <game.Panel key={game.key} {...view} /> : null,
       )}
+      {settle && !isLive ? <SettleUpCard title={title} players={players} results={results} currency={currency} /> : null}
       {isOwner && !logged ? <Button title="Rename session" variant="secondary" onPress={rename} /> : null}
       {canPost && me ? (
         <LogEditor
