@@ -145,3 +145,38 @@ test('liking a post fills the heart straight away and keeps the server count', a
   await fireEvent.press(screen.getByLabelText('0 comments'));
   expect(router.push).toHaveBeenCalledWith({ pathname: '/comments', params: { key: 'group:s1:' } });
 });
+
+test('the group name opens the group; the rest of a recap, players included, opens the session', async () => {
+  (router.push as jest.Mock).mockClear();
+  await render(
+    <FeedPost
+      post={{
+        key: 'group:s1:', kind: 'group', sessionId: 's1', groupId: 'g1', name: null, fallbackName: 'Friday', groupName: 'Friday', currency: 'USD',
+        startedAt: '2026-12-13T20:00:00', endedAt: '2026-12-14T01:00:00', playerCount: 4, isPersonal: false, others: [],
+        players: [player('Alice', 'alice', 1000, null), player('Bob', 'bob', -500, null), player('Cara', 'cara', 0, null), player('Dan', 'dan', -500, null)],
+      }}
+      urls={{}}
+      myUserId="me"
+      onChange={jest.fn()}
+    />,
+  );
+  await fireEvent.press(screen.getByLabelText('Open group Friday'));
+  expect(router.push).toHaveBeenLastCalledWith('/group/g1');
+  expect(screen.getByText('Scroll for 1 more')).toBeTruthy();
+  await fireEvent.press(screen.getAllByText('In $20.00 · out $15.00')[0]); // a player's row, not their name
+  expect(router.push).toHaveBeenLastCalledWith('/session/s1');
+});
+
+test('on Logs, session entries and personal logs are tagged apart', async () => {
+  const base = {
+    kind: 'person' as const, name: 'Night', fallbackName: 'Friday', currency: 'USD', startedAt: '2026-12-13T20:00:00',
+    endedAt: '2026-12-13T22:00:00', playerCount: 1, others: [], players: [player('Alice', 'alice', 1000, null)],
+  };
+  const { rerender } = await render(
+    <FeedPost post={{ ...base, sessionId: 's1', groupName: 'Friday', isPersonal: false }} urls={{}} myUserId="alice" onChange={jest.fn()} tagKind />,
+  );
+  expect(screen.getByText('Session')).toBeTruthy();
+  await rerender(<FeedPost post={{ ...base, sessionId: 's2', groupName: null, isPersonal: true }} urls={{}} myUserId="alice" onChange={jest.fn()} tagKind />);
+  expect(screen.getByText('Personal log')).toBeTruthy();
+  expect(screen.queryByText('Session')).toBeNull();
+});

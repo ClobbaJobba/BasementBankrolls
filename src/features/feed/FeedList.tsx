@@ -113,7 +113,7 @@ export function FeedList({
           : undefined
       }
     >
-      <FeedPost post={p} urls={urls} myUserId={profile?.id ?? null} onChange={refresh} />
+      <FeedPost post={p} urls={urls} myUserId={profile?.id ?? null} onChange={refresh} tagKind={!!userId} />
     </View>
   );
 

@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { SymbolView, type SFSymbol } from 'expo-symbols';
 import { useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type TextStyle } from 'react-native';
 
 import type { PictureBucket } from '../../api/avatars';
 import { togglePostLike, type FeedPost } from '../../api/feed';
@@ -32,15 +32,19 @@ export function PostHeader({
   name,
   sub,
   badge,
+  badgeTone = 'accent',
 }: {
   avatarName: string;
   avatarPath?: string | null;
   bucket?: PictureBucket;
   /** The bold line: usually a ProfileLink or the group's name. */
   name: ReactNode;
-  sub: string;
+  /** The grey line: the date, and the group (which can be a link to it). */
+  sub: ReactNode;
   /** A small gold tag after the name, e.g. "Session recap". */
   badge?: string;
+  /** Gold for sessions, grey for personal logs. */
+  badgeTone?: 'accent' | 'muted';
 }) {
   return (
     <View style={styles.header}>
@@ -50,7 +54,7 @@ export function PostHeader({
           <Text style={styles.name} numberOfLines={1}>
             {name}
           </Text>
-          {badge ? <Text style={styles.badge}>{badge}</Text> : null}
+          {badge ? <Text style={[styles.badge, badgeTone === 'muted' && styles.badgeMuted]}>{badge}</Text> : null}
         </View>
         <Text style={styles.sub} numberOfLines={1}>
           {sub}
@@ -107,25 +111,47 @@ export const BOARD_ROWS = 3;
  * A list of players: picture, name (tapping it opens their profile), their numbers and
  * result. It's as tall as its first 3 players; the rest scroll inside it.
  */
-export function PlayerBoard({ rows, ranked = false, heading }: { rows: BoardRow[]; ranked?: boolean; heading?: string }) {
+export function PlayerBoard({
+  rows,
+  ranked = false,
+  heading,
+  onPressRow,
+}: {
+  rows: BoardRow[];
+  ranked?: boolean;
+  heading?: string;
+  /** What tapping a player's row does (not their name, which opens their profile): the post opens its session. */
+  onPressRow?: () => void;
+}) {
   const [heights, setHeights] = useState<Record<number, number>>({});
   if (rows.length === 0) return null;
   const visible = rows.slice(0, BOARD_ROWS).map((_, i) => heights[i]);
-  const maxHeight = rows.length > BOARD_ROWS && visible.every((h) => h !== undefined) ? visible.reduce((a, b) => a + b, 0) : undefined;
+  const scrolls = rows.length > BOARD_ROWS;
+  // A fixed height (the first 3 rows), so the rest have somewhere to scroll to.
+  const height = scrolls && visible.every((h) => h !== undefined) ? visible.reduce((a, b) => a + b, 0) : undefined;
   const hidden = rows.length - BOARD_ROWS;
   return (
     <View style={styles.board}>
       {heading ? <Text style={styles.boardHead}>{heading}</Text> : null}
+      {/*
+        The list sits inside a tappable post inside the feed's own scroll view. Each row is
+        its own Pressable, so a touch starting in the list belongs to the list: a drag scrolls
+        it (iOS hands the gesture to the innermost scroll view) and a tap still opens the
+        session. With the post's Pressable holding the touch instead, the list wouldn't scroll.
+      */}
       <ScrollView
-        style={maxHeight ? { maxHeight } : null}
-        scrollEnabled={rows.length > BOARD_ROWS}
+        style={height ? { height } : null}
+        scrollEnabled={scrolls}
         nestedScrollEnabled
         showsVerticalScrollIndicator
         accessibilityLabel="Players"
       >
         {rows.map((r, i) => (
-          <View
+          <Pressable
             key={r.key}
+            onPress={onPressRow}
+            disabled={!onPressRow}
+            accessible={false}
             style={[styles.row, i > 0 && styles.rowDivider]}
             onLayout={
               i < BOARD_ROWS
@@ -152,7 +178,7 @@ export function PlayerBoard({ rows, ranked = false, heading }: { rows: BoardRow[
               {r.title ? <Text style={styles.rowTitle}>{r.title}</Text> : null}
               {r.log ? <Text style={styles.rowLog}>{r.log}</Text> : null}
             </View>
-          </View>
+          </Pressable>
         ))}
       </ScrollView>
       {hidden > 0 ? <Text style={styles.more}>{`Scroll for ${hidden} more`}</Text> : null}
@@ -190,6 +216,16 @@ export function usePostLike(post: FeedPost) {
     }
   }
   return { liked: state.liked, likes: state.likes, toggle };
+}
+
+/** A group's name that opens the group's page, when you're in it; plain text otherwise. */
+export function GroupLink({ groupId, name, style }: { groupId?: string | null; name: string; style?: StyleProp<TextStyle> }) {
+  if (!groupId) return <Text style={style}>{name}</Text>;
+  return (
+    <Text style={style} accessibilityRole="link" accessibilityLabel={`Open group ${name}`} onPress={() => router.push(`/group/${groupId}`)}>
+      {name}
+    </Text>
+  );
 }
 
 /** The bar under a post: comments, likes, and sharing the recap when there is one. */
@@ -292,6 +328,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.6,
     overflow: 'hidden',
   },
+  badgeMuted: { color: colors.muted, borderColor: colors.muted },
   sub: { color: colors.muted, fontSize: 14 },
   stats: { flexDirection: 'row', gap: space.md, paddingVertical: space.xs },
   stat: { flex: 1, gap: 2 },

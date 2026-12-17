@@ -1,47 +1,51 @@
 import { useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
-import { Alert, StyleSheet, Text, View } from 'react-native';
+import { SymbolView } from 'expo-symbols';
+import { useRef, useState, type ComponentRef } from 'react';
+import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { addPostComment, deletePostComment, getPostComments, type PostComment } from '../../api/feed';
 import { toApiError } from '../../api/rpc';
+import { useAuth } from '../../lib/auth';
 import { useAsync } from '../../lib/useAsync';
 import { Avatar } from '../../ui/Avatar';
-import { Button } from '../../ui/Button';
 import { ProfileLink } from '../../ui/ProfileLink';
-import { Screen } from '../../ui/Screen';
 import { ErrorView, Loading } from '../../ui/StateViews';
-import { TextField } from '../../ui/TextField';
-import { colors, space } from '../../ui/theme';
-import { Body } from '../../ui/Title';
+import { colors, radius, space } from '../../ui/theme';
 import { postDate } from './PostParts';
 
 export const COMMENT_MAX = 500;
 
-/** A post's comments, oldest first, with a box to add yours. Long-press one of yours to delete it. */
+/**
+ * A post's comments in a sheet over the feed (like Instagram's): the comments scroll above,
+ * and the box to write yours stays at the bottom with a gold send button, so you can read
+ * everyone else's while you type. Long-press a comment you can remove to delete it.
+ */
 export function CommentsScreen() {
   const { key } = useLocalSearchParams<{ key: string }>();
+  const { profile } = useAuth();
+  const insets = useSafeAreaInsets();
   const comments = useAsync(() => getPostComments(key), [key]);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [added, setAdded] = useState<PostComment[]>([]);
   const [removed, setRemoved] = useState<Set<string>>(new Set());
+  const list = useRef<ComponentRef<typeof ScrollView>>(null);
 
-  if (comments.loading && !comments.data) return <Loading />;
-  if (!comments.data) return <ErrorView onRetry={comments.reload} />;
-  const list = [...comments.data, ...added.filter((a) => !comments.data!.some((c) => c.id === a.id))].filter((c) => !removed.has(c.id));
+  const loaded = comments.data ?? [];
+  const shown = [...loaded, ...added.filter((a) => !loaded.some((c) => c.id === a.id))].filter((c) => !removed.has(c.id));
+  const canSend = draft.trim().length > 0 && !sending;
 
   async function send() {
-    if (!draft.trim() || sending) return;
+    if (!canSend) return;
     setSending(true);
     try {
       const comment = await addPostComment(key, draft);
       setAdded((a) => [...a, comment]);
       setDraft('');
+      setTimeout(() => list.current?.scrollToEnd({ animated: true }), 50);
     } catch (e) {
-      Alert.alert(
-        "Couldn't post your comment",
-        toApiError(e).code === 'text_too_long' ? `Keep it under ${COMMENT_MAX} characters.` : 'Please try again.',
-      );
+      Alert.alert("Couldn't post your comment", toApiError(e).code === 'text_too_long' ? `Keep it under ${COMMENT_MAX} characters.` : 'Please try again.');
     } finally {
       setSending(false);
     }
@@ -66,38 +70,105 @@ export function CommentsScreen() {
   }
 
   return (
-    <Screen scroll>
-      {list.length === 0 ? <Body muted>No comments yet. Say something nice (or not).</Body> : null}
-      {list.map((c) => (
-        <View key={c.id} style={styles.comment}>
-          <Avatar name={c.name} path={c.avatar} size={36} />
-          <View style={styles.text}>
-            <Text style={styles.meta}>
-              <ProfileLink userId={c.userId} name={c.name} style={styles.name}>
-                {c.username ?? c.name}
-              </ProfileLink>
-              {`  ${postDate(c.createdAt)}`}
-            </Text>
-            <Text
-              style={styles.body}
+    <KeyboardAvoidingView style={styles.sheet} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <Text style={styles.heading} accessibilityRole="header">
+        Comments
+      </Text>
+      {comments.loading && !comments.data ? (
+        <Loading />
+      ) : !comments.data ? (
+        <ErrorView onRetry={comments.reload} />
+      ) : (
+        <ScrollView ref={list} style={styles.list} contentContainerStyle={styles.listContent} keyboardShouldPersistTaps="handled">
+          {shown.length === 0 ? <Text style={styles.empty}>No comments yet. Start the conversation.</Text> : null}
+          {shown.map((c) => (
+            <Pressable
+              key={c.id}
+              style={styles.comment}
               onLongPress={c.canDelete ? () => remove(c) : undefined}
               accessibilityHint={c.canDelete ? 'Long press to delete' : undefined}
             >
-              {c.body}
-            </Text>
-          </View>
+              <Avatar name={c.name} path={c.avatar} size={36} />
+              <View style={styles.text}>
+                <Text style={styles.meta}>
+                  <ProfileLink userId={c.userId} name={c.name} style={styles.name}>
+                    {c.username ?? c.name}
+                  </ProfileLink>
+                  {`  ${postDate(c.createdAt)}`}
+                </Text>
+                <Text style={styles.body}>{c.body}</Text>
+              </View>
+            </Pressable>
+          ))}
+        </ScrollView>
+      )}
+      <View style={[styles.composer, { paddingBottom: Math.max(insets.bottom, space.sm) }]}>
+        <Avatar name={profile?.display_name ?? 'You'} path={profile?.avatar_url} size={36} />
+        <View style={styles.pill}>
+          <TextInput
+            style={styles.input}
+            placeholder="Add a comment…"
+            placeholderTextColor={colors.muted}
+            value={draft}
+            onChangeText={setDraft}
+            multiline
+            maxLength={COMMENT_MAX}
+            accessibilityLabel="Add a comment"
+          />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Send comment"
+            accessibilityState={{ disabled: !canSend, busy: sending }}
+            disabled={!canSend}
+            onPress={send}
+            hitSlop={8}
+            style={({ pressed }) => [styles.send, !canSend && styles.sendOff, pressed && styles.pressed]}
+          >
+            <SymbolView name="arrow.up" size={18} weight="bold" tintColor={colors.background} fallback={<Text style={styles.sendGlyph}>↑</Text>} />
+          </Pressable>
         </View>
-      ))}
-      <TextField label="Add a comment" placeholder="Write a comment" value={draft} onChangeText={setDraft} multiline maxLength={COMMENT_MAX} />
-      <Button title="Post comment" onPress={send} busy={sending} disabled={!draft.trim()} />
-    </Screen>
+      </View>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
+  sheet: { flex: 1, backgroundColor: colors.surface },
+  heading: { color: colors.text, fontSize: 17, fontWeight: '700', textAlign: 'center', paddingTop: space.lg, paddingBottom: space.sm },
+  list: { flex: 1 },
+  listContent: { paddingHorizontal: space.md, paddingVertical: space.sm, gap: space.md },
+  empty: { color: colors.muted, textAlign: 'center', paddingVertical: space.lg },
   comment: { flexDirection: 'row', gap: space.sm, alignItems: 'flex-start' },
   text: { flex: 1, gap: 2 },
   meta: { color: colors.muted, fontSize: 13 },
-  name: { color: colors.text, fontWeight: '700', fontSize: 15 },
+  name: { color: colors.text, fontWeight: '700', fontSize: 14 },
   body: { color: colors.text, fontSize: 16, lineHeight: 22 },
+  composer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    paddingHorizontal: space.md,
+    paddingTop: space.sm,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  pill: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.lg,
+    backgroundColor: colors.background,
+    paddingLeft: space.md,
+    paddingRight: 4,
+    paddingVertical: 4,
+    minHeight: 44,
+  },
+  input: { flex: 1, color: colors.text, fontSize: 16, maxHeight: 120, paddingVertical: 8 },
+  send: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
+  sendOff: { opacity: 0.4 },
+  pressed: { opacity: 0.7 },
+  sendGlyph: { color: colors.background, fontSize: 18, fontWeight: '800' },
 });
