@@ -3,12 +3,11 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { listMyGroups } from '../../api/groups';
+import { listGroupMembers, listMyGroups } from '../../api/groups';
 import { listFriends } from '../../api/people';
 import { getBankrollSeries, getGroupBankrollSeries, getMyResults } from '../../api/stats';
 import { formatMoney, moneyTone } from '../../lib/money';
 import { useAsync } from '../../lib/useAsync';
-import { Button } from '../../ui/Button';
 import { Chips } from '../../ui/Chips';
 import { Collapsible } from '../../ui/Collapsible';
 import { Dropdown } from '../../ui/Dropdown';
@@ -18,10 +17,21 @@ import { Body } from '../../ui/Title';
 import { LogFilterBar } from '../filters/LogFilterBar';
 import { gameTypeOptions, matchesFilters, NO_FILTERS, type LogFilters } from '../filters/logFilters';
 import { BankrollGraphCard } from './BankrollGraphCard';
-import { buildLines, currenciesIn, friendPeople, graphDomain, groupPeople, ME, shortDate, toggleFriend, type ComparedFriend } from './bankrollGraph';
+import {
+  buildLines,
+  currenciesIn,
+  friendPeople,
+  graphDomain,
+  groupPeople,
+  MAX_FRIENDS,
+  ME,
+  shortDate,
+  slotStyle,
+  toggleFriend,
+  type ComparedFriend,
+} from './bankrollGraph';
 import { BANKROLL_PERIODS, bankrollRange, DEFAULT_PERIOD, periodLabel, startOfDay, type BankrollPeriod } from './bankrollRange';
-import { FriendPicker } from './FriendPicker';
-import { PeopleToggles } from './PeopleToggles';
+import { PlayerPicker } from './PlayerPicker';
 import { summarize, type StatsSummary } from './statsSummary';
 
 /** What the graph holds: just you, you and friends you pick, or everyone in one group (its id). */
@@ -33,7 +43,7 @@ const FRIENDS = 'friends';
  * - Win / Loss (open): your net for the time frame, filtered by game types and logs.
  * - Advanced stats (closed): average buy-in, sessions, hourly rate, win rate and more, with the same filters.
  * - Graphs (closed): a game type, and Contents: Personal (just you), a group (everyone in it,
- *   tap to hide people) or Friends (you and up to 4 friends you pick).
+ *   with a Players menu to take people off) or Friends (you and up to 10 friends picked from a Friends menu).
  */
 export function StatsScreen() {
   const [period, setPeriod] = useState<BankrollPeriod>(DEFAULT_PERIOD);
@@ -60,6 +70,8 @@ export function StatsScreen() {
   const groups = useAsync(listMyGroups, []);
   const groupId = contents !== PERSONAL && contents !== FRIENDS ? contents : null;
   const friendIds = contents === FRIENDS ? compared.map((f) => f.id) : [];
+  // Pictures and usernames for the group's Players menu.
+  const members = useAsync(() => (groupId ? listGroupMembers(groupId) : Promise.resolve([])), [groupId]);
   const series = useAsync(
     () => (groupId ? getGroupBankrollSeries(groupId, range, graphKind) : getBankrollSeries(friendIds, range, graphKind)),
     [key, groupId, friendIds.join(','), graphKind],
@@ -86,7 +98,7 @@ export function StatsScreen() {
   const contentsOptions = [
     { key: PERSONAL, label: 'Personal', hint: 'Just you' },
     ...groupList.map((g) => ({ key: g.id, label: g.name, hint: 'Everyone in the group' })),
-    { key: FRIENDS, label: 'Friends', hint: 'You and up to 4 friends' },
+    { key: FRIENDS, label: 'Friends', hint: `You and up to ${MAX_FRIENDS} friends` },
   ];
   const contentsText = contentsOptions.find((o) => o.key === contents)?.label ?? 'Personal';
 
@@ -98,6 +110,14 @@ export function StatsScreen() {
   const others = groupId ? groupPeople(rows) : contents === FRIENDS ? friendPeople(compared) : [];
   const people = [ME, ...others.filter((p) => !hidden.has(p.key))];
   const lines = currency ? buildLines(rows, people, currency, { start, end }) : [];
+  const memberInfo = new Map((members.data ?? []).map((m) => [m.userId, m]));
+  const groupPlayers = groupId
+    ? others.map((p) => ({ key: p.key, name: p.name, username: memberInfo.get(p.key)?.username, avatarPath: memberInfo.get(p.key)?.avatarUrl, color: p.color }))
+    : [];
+  const friendPlayers = (friends.data ?? []).map((f) => {
+    const pick = compared.find((c) => c.id === f.id);
+    return { key: f.id, name: f.displayName, username: f.username, avatarPath: f.avatarPath, color: pick ? slotStyle(pick.slot).color : undefined };
+  });
   const kindText = graphKind ? (gameTypeOptions().find((o) => o.key === graphKind)?.label ?? '') : '';
   const periodText =
     period === 'custom' ? `${shortDate(start, true)} – ${shortDate(end - 1, true)}` : `${periodLabel[period]} (since ${shortDate(start, true)})`;
@@ -175,27 +195,46 @@ export function StatsScreen() {
           <Dropdown label="Contents" title="Show on the graph" single options={contentsOptions} selected={[contents]} onChange={(k) => onContents(k[0] ?? PERSONAL)} />
         </View>
         {contents === FRIENDS ? (
-          <View style={styles.compare}>
-            <Text style={styles.compareText} numberOfLines={2}>
-              {compared.length === 0 ? 'Just you. Add friends to compare.' : `With ${compared.map((f) => f.name).join(', ')}`}
-            </Text>
-            <Button title={compared.length === 0 ? 'Compare with friends' : 'Change friends'} variant="secondary" onPress={() => setPickerOpen(true)} />
+          <View style={styles.filters}>
+            <Text style={styles.filterLabel}>Compare:</Text>
+            <PlayerPicker
+              label="Friends"
+              title="Compare with friends"
+              players={friendPlayers}
+              selected={compared.map((f) => f.id)}
+              onToggle={(id) => {
+                const f = friends.data?.find((x) => x.id === id);
+                if (f) setCompared((current) => toggleFriend(current, { id: f.id, name: f.displayName }));
+              }}
+              max={MAX_FRIENDS}
+              emptyText="Add friends on the Account tab to compare bankrolls."
+              open={pickerOpen}
+              onOpenChange={setPickerOpen}
+            />
           </View>
         ) : null}
         {groupId ? (
-          <PeopleToggles
-            people={others}
-            hidden={hidden}
-            onToggle={(k) =>
-              setHidden((h) => {
-                const next = new Set(h);
-                if (next.has(k)) next.delete(k);
-                else next.add(k);
-                return next;
-              })
-            }
-            onShowAll={() => setHidden(new Set())}
-          />
+          <View style={styles.filters}>
+            <Text style={styles.filterLabel}>Players:</Text>
+            <PlayerPicker
+              label="Players"
+              title="Players on the graph"
+              players={groupPlayers}
+              selected={groupPlayers.filter((p) => !hidden.has(p.key)).map((p) => p.key)}
+              onToggle={(k) =>
+                setHidden((h) => {
+                  const next = new Set(h);
+                  if (next.has(k)) next.delete(k);
+                  else next.add(k);
+                  return next;
+                })
+              }
+              onSelectAll={() => setHidden(new Set())}
+              emptyText="Nobody else has played in this group in this time frame."
+              open={pickerOpen}
+              onOpenChange={setPickerOpen}
+            />
+          </View>
         ) : null}
         {series.data && rows.length === 0 ? <Body muted>No finished sessions in this time frame.</Body> : null}
         {series.error ? <Body muted>Couldn’t load the graph. Switch tabs and come back to try again.</Body> : null}
@@ -210,14 +249,6 @@ export function StatsScreen() {
           />
         ) : null}
       </Collapsible>
-
-      <FriendPicker
-        visible={pickerOpen}
-        friends={friends.data ?? []}
-        selected={compared}
-        onToggle={(f) => setCompared((current) => toggleFriend(current, f))}
-        onClose={() => setPickerOpen(false)}
-      />
     </Screen>
   );
 }
@@ -268,6 +299,4 @@ const styles = StyleSheet.create({
   statValue: { color: colors.text, fontSize: 16, fontWeight: '700', fontVariant: ['tabular-nums'] },
   filters: { flexDirection: 'row', alignItems: 'center', gap: space.sm, flexWrap: 'wrap' },
   filterLabel: { color: colors.muted, fontSize: 14, fontWeight: '600' },
-  compare: { gap: space.sm },
-  compareText: { color: colors.text, fontSize: 15 },
 });
