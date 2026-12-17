@@ -542,6 +542,7 @@ isOneToOne: false
 "id": string,
 "is_live": boolean,
 "log": string | null,
+"post_title": string | null,
 "session_id": string,
 "user_id": string | null
             }
