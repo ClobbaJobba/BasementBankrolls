@@ -3,7 +3,7 @@ import { useCallback, useState } from 'react';
 import { ActionSheetIOS, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { pickAvatar, removeAvatar, setAvatar } from '../../api/avatars';
-import { listFriends, listIncomingRequests } from '../../api/people';
+import { BIO_MAX, listFriends, listIncomingRequests, setBio } from '../../api/people';
 import { getMyResults } from '../../api/stats';
 import { useAuth } from '../../lib/auth';
 import { formatMoney, moneyTone } from '../../lib/money';
@@ -16,6 +16,7 @@ import { Screen } from '../../ui/Screen';
 import { TextField } from '../../ui/TextField';
 import { colors, radius, space } from '../../ui/theme';
 import { Body } from '../../ui/Title';
+import { LogEditor } from '../sessions/LogEditor';
 import { summarize } from '../stats/statsSummary';
 import { incomingList } from './FriendRequestsScreen';
 
@@ -29,7 +30,7 @@ export function friendMatches(p: { displayName: string; username: string }, quer
 
 /**
  * The Account tab: your picture, name and all-time totals (what you've put in, and your net),
- * with Settings on the gear; then your friends, with a small Add button beside the heading and
+ * with Settings on the gear; your bio (saves as you type); then your friends, with a small Add button beside the heading and
  * a search box and Friend requests on top.
  */
 export function PeopleScreen() {
@@ -110,6 +111,16 @@ export function PeopleScreen() {
           );
         })}
       </View>
+      {profile ? (
+        <LogEditor
+          key={`bio:${profile.id}`}
+          label="Bio"
+          placeholder="A line about you and your game. Anyone who can open your profile sees it."
+          initial={profile.bio}
+          maxLength={BIO_MAX}
+          onSave={(t) => setBio(t).then(refreshProfile)}
+        />
+      ) : null}
 
       <View style={styles.friendsHeader}>
         <SectionTitle>{`Friends (${friends.data?.length ?? 0})`}</SectionTitle>

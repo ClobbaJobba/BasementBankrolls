@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { getGroupLeaderboard } from '../../api/stats';
 import { formatMoney, moneyTone } from '../../lib/money';
@@ -9,6 +9,7 @@ import { useAsync } from '../../lib/useAsync';
 import { Button } from '../../ui/Button';
 import { Card, SectionTitle } from '../../ui/Card';
 import { Chips } from '../../ui/Chips';
+import { openProfile } from '../../ui/ProfileLink';
 import { ErrorView } from '../../ui/StateViews';
 import { colors, space } from '../../ui/theme';
 import { Body } from '../../ui/Title';
@@ -139,8 +140,8 @@ function PlayerRow({
   const tone = moneyTone(cents);
   const sessions = `${entry.sessionsPlayed} ${entry.sessionsPlayed === 1 ? 'session' : 'sessions'}`;
   const sub = tier === null ? sessions : `${TIERS[tier].badge} ${TIERS[tier].name} · ${sessions}`;
-  return (
-    <View style={styles.row}>
+  const body = (
+    <>
       <View style={styles.who}>
         <Text style={styles.name} numberOfLines={1}>
           {place === null ? entry.displayName : `${place}. ${entry.displayName}`}
@@ -148,7 +149,20 @@ function PlayerRow({
         <Text style={styles.sub}>{sub}</Text>
       </View>
       <Text style={[styles.money, tone && { color: colors[tone] }]}>{formatMoney(cents, currency, { sign: true })}</Text>
-    </View>
+    </>
+  );
+  // Tapping a player opens their profile (a deleted account has none).
+  if (!entry.userId) return <View style={styles.row}>{body}</View>;
+  const userId = entry.userId;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Open ${entry.displayName}'s profile`}
+      onPress={() => openProfile(userId)}
+      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+    >
+      {body}
+    </Pressable>
   );
 }
 
@@ -158,6 +172,7 @@ const styles = StyleSheet.create({
   notRanked: { color: colors.muted, fontSize: 13, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.5 },
   // The amount sits just right of the name, as in the sketch, rather than at the far edge.
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  pressed: { opacity: 0.6 },
   who: { flex: 1, gap: 2 },
   name: { color: colors.text, fontSize: 17, fontWeight: '600' },
   sub: { color: colors.muted, fontSize: 14 },

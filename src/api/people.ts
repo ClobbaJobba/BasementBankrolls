@@ -2,7 +2,10 @@ import { supabase } from '../lib/supabase';
 import type { OtherPlayer } from './feed';
 import { addKnownErrors, toApiError, unwrap } from './rpc';
 
-addKnownErrors(['invalid_user', 'no_request', 'invalid_setting']);
+addKnownErrors(['invalid_user', 'no_request', 'invalid_setting', 'invalid_bio']);
+
+/** The longest bio allowed (the database checks this too). */
+export const BIO_MAX = 160;
 
 export interface PersonSummary {
   id: string;
@@ -17,6 +20,8 @@ export type ProfileAccess = 'full' | 'follower' | 'none';
 
 export interface ProfileView extends PersonSummary {
   avatarUrl: string | null;
+  /** A short line about themselves, or null. Shown to anyone who can open the profile. */
+  bio: string | null;
   visibility: 'private' | 'public';
   isMe: boolean;
   access: ProfileAccess;
@@ -58,6 +63,23 @@ export interface ProfileTotalRow {
   result_cents: number;
 }
 
+/** One of someone's results, as their profile's Stats view needs it. */
+export interface ProfileResultRow {
+  session_id: string;
+  is_personal: boolean;
+  currency: string;
+  game_kind: string;
+  started_at: string;
+  ended_at: string;
+  result_cents: number;
+  stake_cents: number;
+}
+
+/** Sets your bio (blank clears it). Returns what was saved. */
+export async function setBio(bio: string): Promise<string | null> {
+  return unwrap(await supabase.rpc('set_bio', { p_bio: bio }));
+}
+
 async function myUserId(): Promise<string> {
   const { data, error } = await supabase.auth.getUser();
   if (error || !data.user) throw toApiError(error ?? { message: 'not_signed_in' });
@@ -76,6 +98,14 @@ export async function getProfileView(userId: string): Promise<ProfileView> {
 
 export async function getProfileTotals(userId: string): Promise<ProfileTotalRow[]> {
   return unwrap(await supabase.rpc('profile_totals', { p_user: userId }));
+}
+
+/**
+ * Someone's results with stakes, one row per finished session and game type, oldest first,
+ * for their profile's Stats view. Empty when you can't see their results.
+ */
+export async function getProfileResults(userId: string): Promise<ProfileResultRow[]> {
+  return unwrap(await supabase.rpc('profile_results', { p_user: userId }));
 }
 
 export async function getProfileSessions(userId: string): Promise<ProfileSession[]> {

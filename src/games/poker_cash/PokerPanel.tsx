@@ -7,6 +7,7 @@ import { formatMoney } from "../../lib/money";
 import { Button } from "../../ui/Button";
 import { Card, SectionTitle } from "../../ui/Card";
 import { promptMoney } from "../../ui/promptMoney";
+import { ProfileLink } from "../../ui/ProfileLink";
 import { colors, radius, space } from "../../ui/theme";
 import type { SessionView } from "../types";
 import {
@@ -140,7 +141,9 @@ export function PokerPanel(view: SessionView) {
         return (
           <Card key={line.player.id}>
             <View style={styles.row}>
-              <Text style={styles.name}>{name}</Text>
+              <ProfileLink userId={isMe ? null : line.player.user_id} name={line.player.display_name} style={styles.name}>
+                {name}
+              </ProfileLink>
               <View style={styles.rowEnd}>
                 {line.result !== null ? (
                   <Text style={[styles.result, line.result >= 0 ? styles.win : styles.loss]}>

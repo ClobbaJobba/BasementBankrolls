@@ -6,6 +6,7 @@ import { blockUser, reportUser } from '../../api/account';
 import {
   cancelFriendRequest,
   followUser,
+  getProfileResults,
   getProfileSessions,
   getProfileTotals,
   getProfileView,
@@ -25,24 +26,39 @@ import { pickResult } from '../../lib/results';
 import { useAsync } from '../../lib/useAsync';
 import { Avatar } from '../../ui/Avatar';
 import { Button } from '../../ui/Button';
-import { Card, Row, SectionTitle } from '../../ui/Card';
+import { Card, Row } from '../../ui/Card';
+import { Chips } from '../../ui/Chips';
 import { Screen } from '../../ui/Screen';
 import { ErrorView, Loading } from '../../ui/StateViews';
 import { Body, Title } from '../../ui/Title';
 import { colors, space } from '../../ui/theme';
+import { summarize, type StatsSummary } from '../stats/statsSummary';
 import { viewLabel } from '../stats/viewLabel';
 import { profileTotalsByCurrency } from './profileTotals';
 
-/** Someone's profile (or yours): connection buttons, then whatever you're allowed to see. */
+/** What the buttons under a profile's header switch between. */
+export const PROFILE_TABS = ['stats', 'sessions'] as const;
+export type ProfileTab = (typeof PROFILE_TABS)[number];
+const tabName: Record<ProfileTab, string> = { stats: 'All-time stats', sessions: 'Sessions' };
+
+/**
+ * Someone's profile (or yours). The top: picture, name, @username, public or private, their
+ * bio, and friend/follower/following counts, then the connection buttons and Compare with me.
+ * Below, buttons switch between their all-time stats and their sessions, as far as you're
+ * allowed to see (a private profile you don't follow shows neither).
+ */
 export function ProfileScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const state = useAsync(async () => {
     const view = await getProfileView(id);
-    const [totals, sessions] =
-      view.access === 'none' ? [[], []] : await Promise.all([getProfileTotals(id), getProfileSessions(id)]);
-    return { view, totals: profileTotalsByCurrency(totals), sessions };
+    const [totals, sessions, results] =
+      view.access === 'none'
+        ? [[], [], []]
+        : await Promise.all([getProfileTotals(id), getProfileSessions(id), getProfileResults(id)]);
+    return { view, totals: profileTotalsByCurrency(totals), sessions, stats: summarize(results) };
   }, [id]);
   const [busy, setBusy] = useState(false);
+  const [tab, setTab] = useState<ProfileTab>('stats');
 
   if (state.loading && !state.data) return <Loading />;
   if (!state.data) {
@@ -53,7 +69,7 @@ export function ProfileScreen() {
       />
     );
   }
-  const { view, totals, sessions } = state.data;
+  const { view, totals, sessions, stats } = state.data;
 
   async function act(action: () => Promise<unknown>) {
     setBusy(true);
@@ -102,6 +118,7 @@ export function ProfileScreen() {
         <Count n={view.followersCount} label="Followers" />
         <Count n={view.followingCount} label="Following" />
       </View>
+      {view.bio ? <Text style={styles.bio}>{view.bio}</Text> : null}
       {view.isMe ? null : <ConnectionButtons view={view} busy={busy} act={act} onMore={moreActions} />}
       {view.isMe ? null : (
         <Button
@@ -112,27 +129,30 @@ export function ProfileScreen() {
       )}
 
       {view.access === 'none' ? (
-        <Body muted>This profile is private. Become friends, or follow and get approved, to see their results.</Body>
+        <Body muted>This profile is private. Become friends, or follow and get approved, to see their stats and sessions.</Body>
       ) : (
         <>
-          <SectionTitle>Overall up/down</SectionTitle>
-          {totals.length === 0 ? <Body muted>No finished sessions yet.</Body> : null}
-          {totals.map((t) => (
-            <Card key={t.currency}>
-              <Row
-                left={formatMoney(pickResult(t.byGame, 'combined'), t.currency, { sign: true })}
-                leftTone={moneyTone(pickResult(t.byGame, 'combined'))}
-                sub={Object.entries(t.byGame)
-                  .map(([k, c]) => `${viewLabel(k)} ${formatMoney(c, t.currency, { sign: true })}`)
-                  .join(' · ')}
-                right={t.currency}
-              />
-            </Card>
-          ))}
-          <SectionTitle>Sessions</SectionTitle>
-          {sessions.map((s, i) => (
-            <SessionCard key={s.sessionId ?? `${s.startedAt}:${i}`} s={s} />
-          ))}
+          <Chips<ProfileTab> label="Show" options={PROFILE_TABS} value={tab} onChange={setTab} format={(t) => tabName[t]} fill />
+          {tab === 'stats' ? (
+            <>
+              {stats.length === 0 ? <Body muted>No finished sessions yet.</Body> : null}
+              {stats.map((st) => (
+                <StatsCard
+                  key={st.currency}
+                  s={st}
+                  byGame={totals.find((t) => t.currency === st.currency)?.byGame ?? {}}
+                  showCurrency={stats.length > 1}
+                />
+              ))}
+            </>
+          ) : (
+            <>
+              {sessions.length === 0 ? <Body muted>No finished sessions yet.</Body> : null}
+              {sessions.map((s, i) => (
+                <SessionCard key={s.sessionId ?? `${s.startedAt}:${i}`} s={s} />
+              ))}
+            </>
+          )}
         </>
       )}
     </Screen>
@@ -189,6 +209,42 @@ function ConnectionButtons({
   );
 }
 
+/** Their all-time numbers in one currency: net (and per game type), then the same stats as the Stats tab. */
+function StatsCard({ s, byGame, showCurrency }: { s: StatsSummary; byGame: Record<string, number>; showCurrency: boolean }) {
+  const money = (c: number, sign = false) => formatMoney(c, s.currency, { sign });
+  const games = Object.entries(byGame);
+  const items: { label: string; value: string; cents?: number | null }[] = [
+    { label: 'Total logged', value: money(s.stakeCents) },
+    { label: 'Sessions played', value: String(s.sessions) },
+    { label: 'Average buy-in', value: money(s.averageStakeCents) },
+    { label: 'Hourly rate', value: s.hourlyCents === null ? '–' : `${money(s.hourlyCents, true)}/hr`, cents: s.hourlyCents },
+    { label: 'Win rate', value: `${Math.round(s.winRate * 100)}%` },
+    { label: 'Biggest win', value: s.biggestWinCents === null ? '–' : money(s.biggestWinCents, true), cents: s.biggestWinCents },
+    { label: 'Biggest loss', value: s.biggestLossCents === null ? '–' : money(s.biggestLossCents, true), cents: s.biggestLossCents },
+    { label: 'Longest win streak', value: `${s.longestWinStreak} ${s.longestWinStreak === 1 ? 'session' : 'sessions'}` },
+    { label: 'Longest loss streak', value: `${s.longestLossStreak} ${s.longestLossStreak === 1 ? 'session' : 'sessions'}` },
+  ];
+  const netTone = moneyTone(s.netCents);
+  return (
+    <Card>
+      <Text style={styles.statLabel}>{showCurrency ? `Overall up/down · ${s.currency}` : 'Overall up/down'}</Text>
+      <Text style={[styles.net, netTone && { color: colors[netTone] }]}>{money(s.netCents, true)}</Text>
+      {games.length > 1 ? (
+        <Text style={styles.statLabel}>{games.map(([k, c]) => `${viewLabel(k)} ${money(c, true)}`).join(' · ')}</Text>
+      ) : null}
+      {items.map((i) => {
+        const tone = i.cents === undefined || i.cents === null ? undefined : moneyTone(i.cents);
+        return (
+          <View key={i.label} style={styles.stat}>
+            <Text style={styles.statLabel}>{i.label}</Text>
+            <Text style={[styles.statValue, tone && { color: colors[tone] }]}>{i.value}</Text>
+          </View>
+        );
+      })}
+    </Card>
+  );
+}
+
 /** One played session: the group (or "Personal"), their numbers, and everyone else's. */
 function SessionCard({ s }: { s: ProfileSession }) {
   const money = (c: number) => formatMoney(c, s.currency, { sign: true });
@@ -225,4 +281,9 @@ const styles = StyleSheet.create({
   countLabel: { color: colors.muted, fontSize: 13 },
   buttons: { flexDirection: 'row', gap: space.sm, alignItems: 'center' },
   flex: { flex: 1 },
+  bio: { color: colors.text, fontSize: 15, lineHeight: 21 },
+  net: { color: colors.text, fontSize: 28, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  stat: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  statLabel: { color: colors.muted, fontSize: 15 },
+  statValue: { color: colors.text, fontSize: 15, fontWeight: '700', fontVariant: ['tabular-nums'] },
 });

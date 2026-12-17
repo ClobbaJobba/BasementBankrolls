@@ -35,6 +35,7 @@ export function FlipPanel({ session, players, gameData, currency, me, myUserId, 
             <Row
               key={p.id}
               left={`${p.display_name}${p.id === me?.id ? ' (you)' : ''}`}
+              leftUserId={p.id === me?.id ? null : p.user_id}
               sub={p.id === log.winner_id ? 'Winner' : undefined}
               right={formatMoney(result, currency, { sign: true })}
               rightTone={moneyTone(result)}

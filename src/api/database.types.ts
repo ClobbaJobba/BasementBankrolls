@@ -325,14 +325,14 @@ isOneToOne: false
                   ]
                 },"profiles": {
                   Row: {
-                    "avatar_url": string | null,"created_at": string,"deleted_at": string | null,"display_name": string,"id": string,"username": string,"visibility": string
+                    "avatar_url": string | null,"bio": string | null,"created_at": string,"deleted_at": string | null,"display_name": string,"id": string,"username": string,"visibility": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "avatar_url"?: string | null,"created_at"?: string,"deleted_at"?: string | null,"display_name": string,"id": string,"username": string,"visibility"?: string
+                    "avatar_url"?: string | null,"bio"?: string | null,"created_at"?: string,"deleted_at"?: string | null,"display_name": string,"id": string,"username": string,"visibility"?: string
                   }
                   Update: {
-                    "avatar_url"?: string | null,"created_at"?: string,"deleted_at"?: string | null,"display_name"?: string,"id"?: string,"username"?: string,"visibility"?: string
+                    "avatar_url"?: string | null,"bio"?: string | null,"created_at"?: string,"deleted_at"?: string | null,"display_name"?: string,"id"?: string,"username"?: string,"visibility"?: string
                   }
                   Relationships: [
                     
@@ -510,6 +510,7 @@ isOneToOne: false
 "add_group_member":
 { Args: { "p_group": string,"p_username": string }; Returns: {
               "avatar_url": string | null,
+"bio": string | null,
 "created_at": string,
 "deleted_at": string | null,
 "display_name": string,
@@ -581,6 +582,7 @@ isOneToOne: false
 "claim_username":
 { Args: { "p_display_name": string,"p_username": string }; Returns: {
               "avatar_url": string | null,
+"bio": string | null,
 "created_at": string,
 "deleted_at": string | null,
 "display_name": string,
@@ -717,6 +719,11 @@ isOneToOne: false
               "currency": string,"game_kind": string,"group_id": string,"group_name": string,"is_personal": boolean,"result_cents": number
             }[]
                            },
+"profile_results":
+{ Args: { "p_user": string }; Returns: {
+              "currency": string,"ended_at": string,"game_kind": string,"is_personal": boolean,"result_cents": number,"session_id": string,"stake_cents": number,"started_at": string
+            }[]
+                           },
 "profile_sessions":
 { Args: { "p_limit"?: number,"p_user": string }; Returns: Json
                            },
@@ -829,6 +836,9 @@ isOneToOne: false
                            },
 "set_avatar":
 { Args: { "p_path": string | null }; Returns: undefined
+                           },
+"set_bio":
+{ Args: { "p_bio": string }; Returns: string | null
                            },
 "set_group_description":
 { Args: { "p_description": string; "p_group": string }; Returns: undefined
