@@ -12,6 +12,7 @@ import {
   joinSession,
   renameSession,
   setMyLog,
+  setMyPostTitle,
   transferSessionOwner,
 } from '../../api/sessions';
 import { toApiError } from '../../api/rpc';
@@ -295,13 +296,24 @@ export function SessionScreen() {
       {settle && !isLive ? <SettleUpCard title={title} players={players} results={results} currency={currency} /> : null}
       {isOwner && !logged ? <Button title="Rename session" variant="secondary" onPress={rename} /> : null}
       {canPost && me ? (
-        <LogEditor
-          key={`me:${session.id}`}
-          label="Your log"
-          placeholder="Your notes from the night. They go on the feed with your result."
-          initial={me.log}
-          onSave={(t) => setMyLog(session.id, t)}
-        />
+        <>
+          <LogEditor
+            key={`title:${session.id}`}
+            label="Post title"
+            placeholder={`e.g. "Rivered twice and still up"`}
+            initial={me.post_title}
+            onSave={(t) => setMyPostTitle(session.id, t)}
+            maxLength={80}
+            multiline={false}
+          />
+          <LogEditor
+            key={`me:${session.id}`}
+            label="Caption"
+            placeholder="Your notes from the night. They go on the feed with your result."
+            initial={me.log}
+            onSave={(t) => setMyLog(session.id, t)}
+          />
+        </>
       ) : null}
       <SessionPhotos
         sessionId={session.id}

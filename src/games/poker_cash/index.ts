@@ -1,5 +1,5 @@
 import type { BuyIn } from '../../api/types';
-import { formatMoney } from '../../lib/money';
+import { formatMoney, moneyTone } from '../../lib/money';
 import type { GameModule } from '../types';
 import { loadBuyIns } from './api';
 import { PokerPanel } from './PokerPanel';
@@ -19,6 +19,18 @@ export const pokerCashGame: GameModule = {
   detailLine: (detail, currency) => {
     const out = detail.cashOutCents === null || detail.cashOutCents === undefined ? '–' : formatMoney(detail.cashOutCents, currency);
     return `In ${formatMoney(detail.buyInCents ?? 0, currency)} · out ${out}`;
+  },
+  postStats: (detail, currency, resultCents) => {
+    const count = detail.buyInCount ?? 0;
+    const out = detail.cashOutCents;
+    return [
+      { label: count > 1 ? `Buy in (${count}x)` : 'Buy in', value: formatMoney(detail.buyInCents ?? 0, currency) },
+      {
+        label: 'Cash out',
+        value: out === null || out === undefined ? '–' : formatMoney(out, currency),
+        tone: out === null || out === undefined ? null : (moneyTone(resultCents) ?? null),
+      },
+    ];
   },
   // buyInCount arrived with ..._recap_buy_in_count.sql; older servers leave it out, so a
   // buy-in total with no count is taken as one buy-in.

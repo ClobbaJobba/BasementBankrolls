@@ -1,5 +1,5 @@
 import type { FlipLogRow } from '../../api/types';
-import { formatMoney } from '../../lib/money';
+import { formatMoney, moneyTone } from '../../lib/money';
 import type { GameModule } from '../types';
 import { loadFlipLog } from './api';
 import { FlipForm } from './FlipForm';
@@ -23,6 +23,14 @@ export const flipsGame: GameModule = {
   },
   detailLine: (detail, currency) =>
     typeof detail.priceCents === 'number' ? `${formatMoney(detail.priceCents, currency)} flip · ${detail.players ?? 0} players` : null,
+  postStats: (detail, currency, resultCents) =>
+    typeof detail.priceCents === 'number'
+      ? [
+          { label: 'Flip', value: formatMoney(detail.priceCents, currency) },
+          { label: 'Players', value: String(detail.players ?? 0) },
+          { label: 'Result', value: formatMoney(resultCents, currency, { sign: true }), tone: moneyTone(resultCents) ?? null },
+        ]
+      : [],
   recapStake: (detail) => (typeof detail.priceCents === 'number' ? { inCents: detail.priceCents, entries: 1 } : null),
   sessionDetails: ({ players, gameData }) => {
     const log = gameData.flips as FlipLogRow | null | undefined;

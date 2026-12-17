@@ -139,6 +139,11 @@ export async function renameSession(sessionId: string, name: string): Promise<Se
 }
 
 /** Your own log for a session you played. */
+/** Names your own post for this session (blank goes back to the session's name). */
+export async function setMyPostTitle(sessionId: string, title: string): Promise<void> {
+  unwrap(await supabase.rpc('set_my_post_title', { p_session: sessionId, p_title: title }));
+}
+
 export async function setMyLog(sessionId: string, text: string): Promise<void> {
   unwrap(await supabase.rpc('set_my_log', { p_session: sessionId, p_text: text }));
 }

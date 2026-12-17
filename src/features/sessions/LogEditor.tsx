@@ -20,6 +20,7 @@ export function LogEditor({
   initial,
   onSave,
   maxLength = 2000,
+  multiline = true,
 }: {
   label: string;
   placeholder: string;
@@ -27,6 +28,8 @@ export function LogEditor({
   onSave(text: string): Promise<unknown>;
   /** The most characters allowed (a log: 2,000; a bio: 160). */
   maxLength?: number;
+  /** False for a one-line box, like a post's title. */
+  multiline?: boolean;
 }) {
   const [text, setText] = useState(initial ?? '');
   const [state, setState] = useState<SaveState>('idle');
@@ -96,7 +99,7 @@ export function LogEditor({
         value={text}
         onChangeText={change}
         onBlur={() => void save()}
-        multiline
+        multiline={multiline}
         maxLength={maxLength}
       />
       {status ? (

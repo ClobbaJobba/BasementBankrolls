@@ -411,14 +411,14 @@ isOneToOne: false
                   ]
                 },"session_players": {
                   Row: {
-                    "cash_out_approved": boolean,"cash_out_at": string | null,"cash_out_cents": number | null,"created_at": string,"display_name": string,"guest_id": string | null,"id": string,"is_live": boolean,"log": string | null,"session_id": string,"user_id": string | null
+                    "cash_out_approved": boolean,"cash_out_at": string | null,"cash_out_cents": number | null,"created_at": string,"display_name": string,"guest_id": string | null,"id": string,"is_live": boolean,"log": string | null,"post_title": string | null,"session_id": string,"user_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "cash_out_approved"?: boolean,"cash_out_at"?: string | null,"cash_out_cents"?: number | null,"created_at"?: string,"display_name": string,"guest_id"?: string | null,"id"?: string,"is_live"?: boolean,"log"?: string | null,"session_id": string,"user_id"?: string | null
+                    "cash_out_approved"?: boolean,"cash_out_at"?: string | null,"cash_out_cents"?: number | null,"created_at"?: string,"display_name": string,"guest_id"?: string | null,"id"?: string,"is_live"?: boolean,"log"?: string | null,"post_title"?: string | null,"session_id": string,"user_id"?: string | null
                   }
                   Update: {
-                    "cash_out_approved"?: boolean,"cash_out_at"?: string | null,"cash_out_cents"?: number | null,"created_at"?: string,"display_name"?: string,"guest_id"?: string | null,"id"?: string,"is_live"?: boolean,"log"?: string | null,"session_id"?: string,"user_id"?: string | null
+                    "cash_out_approved"?: boolean,"cash_out_at"?: string | null,"cash_out_cents"?: number | null,"created_at"?: string,"display_name"?: string,"guest_id"?: string | null,"id"?: string,"is_live"?: boolean,"log"?: string | null,"post_title"?: string | null,"session_id"?: string,"user_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -628,6 +628,7 @@ isOneToOne: false
 "id": string,
 "is_live": boolean,
 "log": string | null,
+"post_title": string | null,
 "session_id": string,
 "user_id": string | null
             }
@@ -767,6 +768,7 @@ isOneToOne: false
 "id": string,
 "is_live": boolean,
 "log": string | null,
+"post_title": string | null,
 "session_id": string,
 "user_id": string | null
             }
@@ -899,6 +901,7 @@ isOneToOne: false
 "id": string,
 "is_live": boolean,
 "log": string | null,
+"post_title": string | null,
 "session_id": string,
 "user_id": string | null
             }
@@ -913,6 +916,21 @@ isOneToOne: false
                            },
 "set_my_log":
 { Args: { "p_session": string,"p_text": string }; Returns: undefined
+                           },
+"set_my_post_title":
+{ Args: { "p_session": string,"p_title": string }; Returns: undefined
+                           },
+"toggle_post_like":
+{ Args: { "p_key": string }; Returns: Json
+                           },
+"post_comments":
+{ Args: { "p_key": string }; Returns: Json
+                           },
+"add_post_comment":
+{ Args: { "p_key": string,"p_body": string }; Returns: Json
+                           },
+"delete_post_comment":
+{ Args: { "p_comment": string }; Returns: undefined
                            },
 "set_avatar":
 { Args: { "p_path": string | null }; Returns: undefined
