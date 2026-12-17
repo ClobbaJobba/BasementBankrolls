@@ -7,6 +7,8 @@ import { pickResult } from '../../lib/results';
 import { sessionTitle } from '../../lib/sessionTitle';
 import { formatSessionTimes } from '../../lib/time';
 import { Card } from '../../ui/Card';
+import { recapFromPost, recapSubtitle } from '../recap/recap';
+import { RecapSlide, useRecapShare } from '../recap/RecapCard';
 import { colors, space } from '../../ui/theme';
 import { inOutText } from './inOut';
 import { PhotoCarousel } from './PhotoCarousel';
@@ -42,6 +44,12 @@ export function FeedPost({
     ),
   );
 
+  // The recap is the first slide, ahead of everyone's photos. It's drawn from the post's own
+  // numbers, so it fixes itself if the host changes one, and shows the same redactions.
+  const recap = recapFromPost(post);
+  const header = { title, subtitle: recapSubtitle(post.groupName, post.startedAt, post.endedAt) };
+  const share = useRecapShare(recap, header, post.currency);
+
   return (
     <Card onPress={post.sessionId ? () => router.push(`/session/${post.sessionId}`) : undefined} label={post.sessionId ? `Open ${title}` : undefined}>
       <Text style={styles.title}>
@@ -51,7 +59,11 @@ export function FeedPost({
       <Text style={styles.sub}>
         {post.isPersonal ? 'Personal' : [post.groupName, `${post.playerCount} players`].filter(Boolean).join(' · ')}
       </Text>
-      <PhotoCarousel photos={photos} />
+      <PhotoCarousel
+        photos={photos}
+        lead={recap ? (size) => <RecapSlide key="recap" recap={recap} header={header} currency={post.currency} size={size} onShare={share.open} /> : undefined}
+      />
+      {share.offscreen}
       {players.map((p) => {
         const detail = inOutText(p.details, post.currency);
         const result = pickResult(p.results, 'combined');

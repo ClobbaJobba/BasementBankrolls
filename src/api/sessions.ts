@@ -91,6 +91,8 @@ export interface SessionData {
   results: SessionResult[];
   /** True for a personal log (a session in your hidden personal group). */
   isPersonal: boolean;
+  /** The group's name, for the recap card. */
+  groupName: string | null;
 }
 
 /** The game types a session uses: its main game plus every side game. */
@@ -123,6 +125,7 @@ export async function loadSession(sessionId: string): Promise<SessionData> {
     gameData: Object.fromEntries(loaded),
     results,
     isPersonal: groups?.is_personal ?? false,
+    groupName: groups?.name ?? null,
   };
 }
 

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Alert } from 'react-native';
 
 import { listSessionPhotos, MAX_PHOTOS_PER_PLAYER, pickAndAddPhoto, signPhotoUrls } from '../../api/photos';
@@ -10,14 +10,16 @@ import { SectionTitle } from '../../ui/Card';
 import { PhotoCarousel } from '../feed/PhotoCarousel';
 import { photoOptions } from '../feed/photoActions';
 
-/** The session's photos, plus "Add a photo" for players (up to 2 each). */
+/** The session's photos, plus "Add a photo" for players (up to 2 each). `lead` is the first slide (the recap). */
 export function SessionPhotos({
   sessionId,
   players,
   myUserId,
   isHost,
   canAdd,
+  lead,
 }: {
+  lead?: (size: number) => ReactNode;
   sessionId: string;
   players: SessionPlayer[];
   myUserId: string | null;
@@ -51,8 +53,9 @@ export function SessionPhotos({
 
   return (
     <>
-      {photos.length > 0 ? <SectionTitle>Photos</SectionTitle> : null}
+      {photos.length > 0 ? <SectionTitle>Photos</SectionTitle> : lead ? <SectionTitle>Recap</SectionTitle> : null}
       <PhotoCarousel
+        lead={lead}
         photos={photos.flatMap((p) => {
           const url = state.data?.urls[p.path];
           if (!url) return [];

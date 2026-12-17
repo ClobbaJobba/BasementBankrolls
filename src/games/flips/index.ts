@@ -23,4 +23,10 @@ export const flipsGame: GameModule = {
   },
   detailLine: (detail, currency) =>
     typeof detail.priceCents === 'number' ? `${formatMoney(detail.priceCents, currency)} flip · ${detail.players ?? 0} players` : null,
+  recapStake: (detail) => (typeof detail.priceCents === 'number' ? { inCents: detail.priceCents, entries: 1 } : null),
+  sessionDetails: ({ players, gameData }) => {
+    const log = gameData.flips as FlipLogRow | null | undefined;
+    if (!log) return {};
+    return Object.fromEntries(players.map((p) => [p.id, { priceCents: log.price_cents, players: players.length }]));
+  },
 };
