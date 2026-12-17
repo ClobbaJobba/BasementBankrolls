@@ -6,6 +6,7 @@ import { listGroupMembers } from '../../api/groups';
 import { useAuth } from '../../lib/auth';
 import { useAsync } from '../../lib/useAsync';
 import { PersonRow } from '../../ui/PersonRow';
+import { openProfile } from '../../ui/ProfileLink';
 import { Screen } from '../../ui/Screen';
 import { ErrorView, Loading } from '../../ui/StateViews';
 import { memberActions } from './memberActions';
@@ -37,7 +38,15 @@ export function GroupMembersScreen() {
       <Stack.Screen options={{ title: `Members (${members.length})` }} />
       {members.map((m) =>
         m.userId === profile?.id ? (
-          <PersonRow key={m.userId} name={`${m.displayName} (you)`} username={m.username} avatarPath={m.avatarUrl} right={roleLabel[m.role]} />
+          <PersonRow
+            key={m.userId}
+            name={`${m.displayName} (you)`}
+            username={m.username}
+            avatarPath={m.avatarUrl}
+            right={roleLabel[m.role]}
+            label="Your profile"
+            onPress={() => openProfile(m.userId)}
+          />
         ) : (
           <PersonRow
             key={m.userId}

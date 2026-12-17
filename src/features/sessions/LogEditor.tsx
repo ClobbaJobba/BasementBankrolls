@@ -11,7 +11,7 @@ export const AUTOSAVE_DELAY_MS = 1000;
 type SaveState = 'idle' | 'saving' | 'saved' | 'error';
 
 /**
- * A text box for a session log that saves itself: a moment after you stop typing, when
+ * A text box for a session log (or your bio) that saves itself: a moment after you stop typing, when
  * you leave the box, and when you leave the screen. Saving blank clears the log.
  */
 export function LogEditor({
@@ -19,11 +19,14 @@ export function LogEditor({
   placeholder,
   initial,
   onSave,
+  maxLength = 2000,
 }: {
   label: string;
   placeholder: string;
   initial: string | null;
-  onSave(text: string): Promise<void>;
+  onSave(text: string): Promise<unknown>;
+  /** The most characters allowed (a log: 2,000; a bio: 160). */
+  maxLength?: number;
 }) {
   const [text, setText] = useState(initial ?? '');
   const [state, setState] = useState<SaveState>('idle');
@@ -80,8 +83,8 @@ export function LogEditor({
       : state === 'saved'
         ? 'Saved'
         : state === 'error'
-          ? errorCode === 'text_too_long'
-            ? "Couldn't save: keep it under 2,000 characters."
+          ? errorCode === 'text_too_long' || errorCode === 'invalid_bio'
+            ? `Couldn't save: keep it under ${maxLength.toLocaleString('en-US')} characters.`
             : "Couldn't save. Check your connection; it tries again when you type or tap away."
           : null;
 
@@ -94,7 +97,7 @@ export function LogEditor({
         onChangeText={change}
         onBlur={() => void save()}
         multiline
-        maxLength={2000}
+        maxLength={maxLength}
       />
       {status ? (
         <Text style={[styles.status, state === 'error' && styles.error]} accessibilityLiveRegion="polite">

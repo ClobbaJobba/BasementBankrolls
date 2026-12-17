@@ -43,7 +43,9 @@ interface SessionTotal {
  * session with several game types counts once, with its games added together. Rows should
  * already be filtered (time frame, game types, logs).
  */
-export function summarize(rows: MyResultRow[]): StatsSummary[] {
+export function summarize(
+  rows: Pick<MyResultRow, 'currency' | 'session_id' | 'started_at' | 'ended_at' | 'result_cents' | 'stake_cents' | 'rebuys'>[],
+): StatsSummary[] {
   const byCurrency = new Map<string, Map<string, SessionTotal>>();
   for (const r of rows) {
     const sessions = byCurrency.get(r.currency) ?? new Map<string, SessionTotal>();

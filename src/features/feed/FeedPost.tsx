@@ -10,6 +10,7 @@ import { Card } from '../../ui/Card';
 import { recapFromPost, recapSubtitle } from '../recap/recap';
 import { useRecapShare } from '../recap/RecapCard';
 import { IconButton } from '../../ui/IconButton';
+import { ProfileLink } from '../../ui/ProfileLink';
 import { colors, space } from '../../ui/theme';
 import { inOutText } from './inOut';
 import { PhotoCarousel } from './PhotoCarousel';
@@ -73,7 +74,9 @@ export function FeedPost({
         return (
           <View key={p.userId ?? p.name} style={styles.player}>
             <View style={styles.line}>
-              <Text style={styles.name}>{p.username ? `${p.name} (@${p.username})` : p.name}</Text>
+              <ProfileLink userId={p.userId === myUserId ? null : p.userId} name={p.name} style={styles.name}>
+                {p.username ? `${p.name} (@${p.username})` : p.name}
+              </ProfileLink>
               <Text style={[styles.result, tone && { color: colors[tone] }]}>{money(result)}</Text>
             </View>
             {detail ? <Text style={styles.sub}>{detail}</Text> : null}

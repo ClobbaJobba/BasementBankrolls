@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { ProfileLink } from './ProfileLink';
 import { colors, radius, space } from './theme';
 
 /** A rounded panel. Pass onPress to make the whole card tappable. */
@@ -28,8 +29,11 @@ export function Row({
   sub,
   rightTone,
   leftTone,
+  leftUserId,
 }: {
   left: string;
+  /** Makes the title a person's name that opens their profile when tapped. */
+  leftUserId?: string | null;
   /** Small grey text right after the title, on the same line (e.g. when a session ran). */
   aside?: string;
   right?: string;
@@ -43,7 +47,7 @@ export function Row({
     <View style={styles.row}>
       <View style={styles.rowLeft}>
         <Text style={[styles.rowTitle, leftTone && { color: colors[leftTone] }]}>
-          {left}
+          {leftUserId ? <ProfileLink userId={leftUserId} name={left} /> : left}
           {aside ? <Text style={styles.rowAside}>{`  ${aside}`}</Text> : null}
         </Text>
         {sub ? <Text style={styles.rowSub}>{sub}</Text> : null}
