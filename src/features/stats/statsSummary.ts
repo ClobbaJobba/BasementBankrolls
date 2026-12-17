@@ -19,6 +19,8 @@ export interface StatsSummary {
   biggestLossCents: number | null;
   /** The most sessions in a row you finished up. */
   longestWinStreak: number;
+  /** The most sessions in a row you finished down. Breaking even ends either streak. */
+  longestLossStreak: number;
 }
 
 interface SessionTotal {
@@ -59,9 +61,13 @@ export function summarize(rows: MyResultRow[]): StatsSummary[] {
       const losses = list.filter((s) => s.result < 0).map((s) => s.result);
       let streak = 0;
       let longest = 0;
+      let lossStreak = 0;
+      let longestLoss = 0;
       for (const s of list) {
         streak = s.result > 0 ? streak + 1 : 0;
         longest = Math.max(longest, streak);
+        lossStreak = s.result < 0 ? lossStreak + 1 : 0;
+        longestLoss = Math.max(longestLoss, lossStreak);
       }
       return {
         currency,
@@ -74,6 +80,7 @@ export function summarize(rows: MyResultRow[]): StatsSummary[] {
         biggestWinCents: wins.length ? Math.max(...wins) : null,
         biggestLossCents: losses.length ? Math.min(...losses) : null,
         longestWinStreak: longest,
+        longestLossStreak: longestLoss,
       };
     })
     .sort((a, b) => b.sessions - a.sessions);
