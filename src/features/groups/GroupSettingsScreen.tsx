@@ -329,18 +329,6 @@ function SettingsForm({
         </Card>
       )}
 
-      <SectionTitle>Game presets</SectionTitle>
-      <Card
-        onPress={() => router.push(`/group/${group.id}/presets`)}
-        label="Game presets"
-      >
-        <Row
-          left="Game presets"
-          sub="Saved game setups, like Friday 10/20 NLH"
-          right="›"
-        />
-      </Card>
-
       {isOwner ? (
         <>
           <SectionTitle>Admins</SectionTitle>
