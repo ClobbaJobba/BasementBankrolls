@@ -1,10 +1,9 @@
 import { useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { ActionSheetIOS, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActionSheetIOS, Alert, StyleSheet, Text, View } from 'react-native';
 
 import { formatMoney } from '../../lib/money';
 import { captureImage, saveToPhotos, sendImage, SHARE_IMAGE, SQUARE_IMAGE } from '../../lib/shareImage';
-import { IconButton } from '../../ui/IconButton';
-import { colors, radius } from '../../ui/theme';
+import { colors } from '../../ui/theme';
 import type { Recap } from './recap';
 
 /** What the card says about the session itself. */
@@ -48,7 +47,9 @@ export function RecapLayout({
 }) {
   const k = (n: number) => (n * width) / BASE;
   const money = (c: number) => formatMoney(c, currency, { sign: true });
-  const gap = k(tall ? 28 : 10);
+  const gap = k(tall ? 28 : 8);
+  // The swing's comment is left off when that player's line above already shows it.
+  const shown = new Set([...recap.winners.slice(0, tall ? undefined : 3), ...recap.losers].map((l) => l.name));
   return (
     <View
       style={[styles.layout, { width, height, padding: k(tall ? 28 : 18), gap, justifyContent: tall ? 'center' : 'space-between' }]}
@@ -67,26 +68,28 @@ export function RecapLayout({
       {recap.potCents !== null ? (
         <View>
           <Text style={[styles.label, { fontSize: k(tall ? 13 : 10), letterSpacing: k(1) }]}>POT</Text>
-          <Text style={[styles.pot, { fontSize: k(tall ? 48 : 34) }]}>{formatMoney(recap.potCents, currency)}</Text>
+          <Text style={[styles.pot, { fontSize: k(tall ? 48 : 28) }]}>{formatMoney(recap.potCents, currency)}</Text>
         </View>
       ) : null}
 
       {recap.even ? (
         <Text style={[styles.title, { fontSize: k(tall ? 26 : 20) }]}>Even night: nobody won or lost.</Text>
       ) : (
-        <View style={{ gap: k(tall ? 20 : 8) }}>
+        <View style={{ gap: k(tall ? 20 : 6) }}>
           {recap.winners.length > 0 ? (
             <Section label={recap.winners.length === 1 ? 'WINNER' : 'WINNERS'} k={k} tall={tall}>
               {/* The square slide has room for 3; the tall picture lists everyone tied for 3rd. */}
               {(tall ? recap.winners : recap.winners.slice(0, 3)).map((w, i) => (
-                <Line key={`${w.name}:${i}`} name={w.name} amount={money(w.resultCents)} color={colors.win} k={k} tall={tall} big={i === 0} />
+                <Line key={`${w.name}:${i}`} name={w.name} amount={money(w.resultCents)} log={w.log} color={colors.win} k={k} tall={tall} big={i === 0} />
               ))}
             </Section>
           ) : null}
           {recap.losers.length > 0 ? (
             <Section label="DONATED MOST" k={k} tall={tall}>
-              {/* Everyone tied for last lost the same amount, so they share one line. */}
-              <Line name={recap.losers.map((l) => l.name).join(' & ')} amount={money(recap.losers[0].resultCents)} color={colors.loss} k={k} tall={tall} />
+              {/* Everyone tied for last lost the same amount; the square picture has room for 2. */}
+              {(tall ? recap.losers : recap.losers.slice(0, 2)).map((l, i) => (
+                <Line key={`${l.name}:${i}`} name={l.name} amount={money(l.resultCents)} log={l.log} color={colors.loss} k={k} tall={tall} />
+              ))}
             </Section>
           ) : null}
           {recap.swing ? (
@@ -94,6 +97,7 @@ export function RecapLayout({
               <Text style={[styles.swing, { fontSize: k(tall ? 17 : 13) }]} numberOfLines={2}>
                 {`${recap.swing.name}: down ${formatMoney(recap.swing.inCents, currency)} after ${recap.swing.entries} buy-ins, finished ${money(recap.swing.resultCents)}`}
               </Text>
+              {recap.swing.log && !shown.has(recap.swing.name) ? <Log text={recap.swing.log} k={k} tall={tall} /> : null}
             </Section>
           ) : null}
         </View>
@@ -111,9 +115,19 @@ function Section({ label, k, tall, children }: { label: string; k: (n: number) =
   );
 }
 
+/** A player's comment on the night, in grey italics under their name. */
+function Log({ text, k, tall }: { text: string; k: (n: number) => number; tall?: boolean }) {
+  return (
+    <Text style={[styles.log, { fontSize: k(tall ? 15 : 11) }]} numberOfLines={tall ? 2 : 1}>
+      {`“${text}”`}
+    </Text>
+  );
+}
+
 function Line({
   name,
   amount,
+  log,
   color,
   k,
   tall,
@@ -121,24 +135,28 @@ function Line({
 }: {
   name: string;
   amount: string;
+  log?: string | null;
   color: string;
   k: (n: number) => number;
   tall?: boolean;
   big?: boolean;
 }) {
-  const size = k((tall ? 20 : 15) + (big ? 3 : 0));
+  const size = k((tall ? 20 : 14) + (big ? 2 : 0));
   return (
-    <View style={styles.line}>
-      <Text style={[styles.name, { fontSize: size }]} numberOfLines={1}>
-        {name}
-      </Text>
-      <Text style={[styles.amount, { fontSize: size, color }]}>{amount}</Text>
+    <View>
+      <View style={styles.line}>
+        <Text style={[styles.name, { fontSize: size }]} numberOfLines={1}>
+          {name}
+        </Text>
+        <Text style={[styles.amount, { fontSize: size, color }]}>{amount}</Text>
+      </View>
+      {log ? <Log text={log} k={k} tall={tall} /> : null}
     </View>
   );
 }
 
 /**
- * Sharing a recap: `open()` shows Send (tall, for stories), Send (square, for group chats)
+ * Sharing a recap, from the share icon in a post's or session page's top right: `open()` shows Send (tall, for stories), Send (square, for group chats)
  * and Save to Photos. `offscreen` must be rendered somewhere on the screen: it draws the
  * picture out of sight only while one is being made.
  */
@@ -189,36 +207,9 @@ export function useRecapShare(recap: Recap | null, header: RecapHeader, currency
   return { open, offscreen, busy: shape !== null };
 }
 
-/** The recap as a square carousel slide, with a share button in the corner and long-press to share. */
-export function RecapSlide({
-  recap,
-  header,
-  currency,
-  size,
-  onShare,
-}: {
-  recap: Recap;
-  header: RecapHeader;
-  currency: string;
-  size: number;
-  onShare(): void;
-}) {
-  return (
-    <Pressable onLongPress={onShare} accessibilityLabel={`Recap of ${header.title}`} accessibilityHint="Long press to share">
-      <View style={[styles.slide, { width: size, height: size }]}>
-        <RecapLayout recap={recap} header={header} currency={currency} width={size} height={size} />
-        <View style={styles.shareButton}>
-          <IconButton symbol="square.and.arrow.up" fallback="⇪" label="Share recap" onPress={onShare} size={20} />
-        </View>
-      </View>
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
   layout: { backgroundColor: colors.background },
-  slide: { borderRadius: radius.md, overflow: 'hidden', borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background },
-  shareButton: { position: 'absolute', top: 14, right: 14 },
+  log: { color: colors.muted, fontStyle: 'italic' },
   brand: { color: colors.accent, fontWeight: '800' },
   title: { color: colors.text, fontWeight: '800' },
   muted: { color: colors.muted },

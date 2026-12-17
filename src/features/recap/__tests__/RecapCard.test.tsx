@@ -1,10 +1,9 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { render, screen } from '@testing-library/react-native';
 
 import { colors } from '../../../ui/theme';
-import { RecapLayout, RecapSlide } from '../RecapCard';
+import { RecapLayout } from '../RecapCard';
 import type { Recap } from '../recap';
 
-jest.mock('expo-symbols', () => ({ SymbolView: ({ fallback }: { fallback: unknown }) => fallback }));
 
 const recap: Recap = {
   playerCount: 6,
@@ -39,13 +38,6 @@ test('an even night says so', async () => {
   expect(screen.queryByText('WINNERS')).toBeNull();
 });
 
-test('the slide has a share button', async () => {
-  const onShare = jest.fn();
-  await render(<RecapSlide recap={recap} header={header} currency="USD" size={360} onShare={onShare} />);
-  await fireEvent.press(screen.getByLabelText('Share recap'));
-  expect(onShare).toHaveBeenCalled();
-});
-
 test('players tied for last share one line', async () => {
   await render(
     <RecapLayout
@@ -56,5 +48,38 @@ test('players tied for last share one line', async () => {
       height={360}
     />,
   );
-  expect(screen.getByText('Eve & Finn')).toBeTruthy();
+  expect(screen.getByText('Eve')).toBeTruthy();
+  expect(screen.getByText('Finn')).toBeTruthy();
+});
+
+test("each featured player's comment sits under their name, and the swing's only once", async () => {
+  await render(
+    <RecapLayout
+      recap={{
+        ...recap,
+        winners: [{ name: 'Bob', resultCents: 3000, log: 'Rivered a flush' }, { name: 'Amy', resultCents: 2000 }],
+        losers: [{ name: 'Eve', resultCents: -4000, log: 'Card dead all night' }],
+        swing: { name: 'Bob', inCents: 8000, entries: 4, resultCents: 3000, log: 'Rivered a flush' },
+      }}
+      header={header}
+      currency="USD"
+      width={360}
+      height={360}
+    />,
+  );
+  expect(screen.getAllByText('“Rivered a flush”')).toHaveLength(1);
+  expect(screen.getByText('“Card dead all night”')).toBeTruthy();
+});
+
+test('the swing shows its comment when that player is not listed above', async () => {
+  await render(
+    <RecapLayout
+      recap={{ ...recap, swing: { name: 'Dan', inCents: 6000, entries: 3, resultCents: -1000, log: 'Almost came back' } }}
+      header={header}
+      currency="USD"
+      width={360}
+      height={360}
+    />,
+  );
+  expect(screen.getByText('“Almost came back”')).toBeTruthy();
 });

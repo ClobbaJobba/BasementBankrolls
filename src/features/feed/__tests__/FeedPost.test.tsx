@@ -41,6 +41,25 @@ test('a group post shows the preset name, everyone winners first, and their logs
   expect(screen.getByText('+$10.00')).toHaveStyle({ color: colors.win });
   expect(screen.getByText('-$10.00')).toHaveStyle({ color: colors.loss });
   expect(screen.getByText(/ – /)).toBeTruthy(); // when it started and ended
+  // The recap isn't a photo slide any more: it's sent from the share icon in the top right.
+  expect(screen.queryByTestId('recap-card')).toBeNull();
+  expect(screen.getByLabelText('Share recap')).toBeTruthy();
+});
+
+test('a personal log has no recap to share', async () => {
+  await render(
+    <FeedPost
+      post={{
+        kind: 'person', sessionId: 's2', name: 'Casino', fallbackName: 'Personal', groupName: null, currency: 'USD',
+        startedAt: '2026-12-13T20:00:00', endedAt: '2026-12-14T01:00:00', playerCount: 1, isPersonal: true, others: [],
+        players: [player('Alice', 'alice', 1000, null)],
+      }}
+      urls={{}}
+      myUserId="alice"
+      onChange={jest.fn()}
+    />,
+  );
+  expect(screen.queryByLabelText('Share recap')).toBeNull();
 });
 
 test('a person post shows the group, their numbers, and everyone else as unknown', async () => {

@@ -10,11 +10,14 @@ export interface RecapPlayer {
   resultCents: number;
   /** Each game's details, the same shape as on feed posts (private.profile_detail_<game>). */
   details: Record<string, Record<string, number | null>>;
+  /** Their comment on the night (session_players.log), shown under their name on the card. */
+  log?: string | null;
 }
 
 export interface RecapLine {
   name: string;
   resultCents: number;
+  log?: string | null;
 }
 
 export interface Recap {
@@ -26,7 +29,7 @@ export interface Recap {
   /** Whoever lost most (several when tied). Empty when nobody finished down. */
   losers: RecapLine[];
   /** The best comeback among players who bought in more than once. */
-  swing: { name: string; inCents: number; entries: number; resultCents: number } | null;
+  swing: { name: string; inCents: number; entries: number; resultCents: number; log?: string | null } | null;
   /** Nobody won or lost anything. */
   even: boolean;
 }
@@ -66,7 +69,7 @@ function topWithTies(sorted: RecapLine[], n: number): RecapLine[] {
 export function buildRecap(players: RecapPlayer[]): Recap | null {
   if (players.length < 2) return null;
   const lines = players
-    .map((p) => ({ name: p.name, resultCents: p.resultCents }))
+    .map((p) => ({ name: p.name, resultCents: p.resultCents, ...(p.log?.trim() ? { log: p.log.trim() } : {}) }))
     .sort((a, b) => b.resultCents - a.resultCents || a.name.localeCompare(b.name));
 
   const stakes = players.map((p) => ({ p, stake: stakeOf(p) }));
@@ -90,7 +93,13 @@ export function buildRecap(players: RecapPlayer[]): Recap | null {
     const out = stake.inCents + p.resultCents;
     if (out > bestOut) {
       bestOut = out;
-      swing = { name: p.name, inCents: stake.inCents, entries: stake.entries, resultCents: p.resultCents };
+      swing = {
+        name: p.name,
+        inCents: stake.inCents,
+        entries: stake.entries,
+        resultCents: p.resultCents,
+        ...(p.log?.trim() ? { log: p.log.trim() } : {}),
+      };
     }
   }
 
@@ -108,7 +117,7 @@ export function buildRecap(players: RecapPlayer[]): Recap | null {
 export function recapFromPost(post: FeedPost): Recap | null {
   if (post.isPersonal) return null;
   return buildRecap([
-    ...post.players.map((p) => ({ name: p.name, resultCents: pickResult(p.results, 'combined'), details: p.details })),
+    ...post.players.map((p) => ({ name: p.name, resultCents: pickResult(p.results, 'combined'), details: p.details, log: p.log })),
     ...(post.others ?? []).map((o) => ({ name: o.name, resultCents: pickResult(o.results, 'combined'), details: o.details })),
   ]);
 }
@@ -145,7 +154,7 @@ export function recapFromSession(
     for (const r of saved) results[r.player_id] = (results[r.player_id] ?? 0) + r.result_cents;
   }
   return buildRecap(
-    view.players.map((p) => ({ name: p.display_name, resultCents: results[p.id] ?? 0, details: details[p.id] ?? {} })),
+    view.players.map((p) => ({ name: p.display_name, resultCents: results[p.id] ?? 0, details: details[p.id] ?? {}, log: p.log })),
   );
 }
 
