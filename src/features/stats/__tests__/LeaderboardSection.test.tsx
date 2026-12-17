@@ -60,3 +60,32 @@ test('weekly is the past 7 days', () => {
   const w = leaderboardWindow('week', new Date(2026, 11, 14, 9));
   expect(w.from).toEqual(new Date(2026, 11, 7, 9));
 });
+
+test('with 3 or more ranked players, each gets a tier badge', async () => {
+  load.mockResolvedValue([
+    { user_id: 'a', display_name: 'Alice', sessions_played: 2, game_kind: 'poker_cash', result_cents: 1500 },
+    { user_id: 'b', display_name: 'Bob', sessions_played: 1, game_kind: 'poker_cash', result_cents: 0 },
+    { user_id: 'c', display_name: 'Cara', sessions_played: 3, game_kind: 'poker_cash', result_cents: -1500 },
+  ]);
+  await render(<LeaderboardSection groupId="g1" currency="USD" />);
+  expect(await screen.findByText('🦈 Shark · 2 sessions')).toBeTruthy();
+  expect(screen.getByText('♠️ Regular · 1 session')).toBeTruthy();
+  expect(screen.getByText('💵 ATM · 3 sessions')).toBeTruthy();
+  expect(screen.getAllByTestId('tier-divider')).toHaveLength(2);
+});
+
+test('monthly needs 2 sessions to be ranked; the rest show under Not ranked yet', async () => {
+  load.mockResolvedValue([
+    { user_id: 'a', display_name: 'Alice', sessions_played: 2, game_kind: 'poker_cash', result_cents: 1500 },
+    { user_id: 'b', display_name: 'Bob', sessions_played: 1, game_kind: 'poker_cash', result_cents: 3000 },
+    { user_id: 'c', display_name: 'Cara', sessions_played: 2, game_kind: 'poker_cash', result_cents: 0 },
+    { user_id: 'd', display_name: 'Dan', sessions_played: 4, game_kind: 'poker_cash', result_cents: -1500 },
+  ]);
+  await render(<LeaderboardSection groupId="g1" currency="USD" />);
+  await fireEvent.press(await screen.findByRole('radio', { name: 'Monthly' }));
+  expect(await screen.findByText('1. Alice')).toBeTruthy();
+  expect(screen.getByText('3. Dan')).toBeTruthy();
+  expect(screen.getByText('Not ranked yet')).toBeTruthy();
+  expect(screen.getByText('Bob')).toBeTruthy();
+  expect(screen.getByText('1 session')).toBeTruthy();
+});
