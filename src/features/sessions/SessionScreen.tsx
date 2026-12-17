@@ -24,7 +24,8 @@ import { Screen } from '../../ui/Screen';
 import { ErrorView, Loading } from '../../ui/StateViews';
 import { colors, space } from '../../ui/theme';
 import { recapFromSession, recapSubtitle } from '../recap/recap';
-import { RecapSlide, useRecapShare } from '../recap/RecapCard';
+import { useRecapShare } from '../recap/RecapCard';
+import { IconButton } from '../../ui/IconButton';
 import { LogEditor } from './LogEditor';
 import { SessionPhotos } from './SessionPhotos';
 import { SettleUpCard } from './SettleUpCard';
@@ -40,7 +41,7 @@ export function SessionScreen() {
   const [ending, setEnding] = useState(false);
   const groupId = live.data?.session.group_id;
   const myRole = useAsync(async () => (groupId ? getMyGroupRole(groupId) : null), [groupId]);
-  // The recap card, once the session has ended: the first slide above the photos.
+  // The recap card, once the session has ended: sent from the share icon in the top right.
   const recap =
     live.data && !live.data.isPersonal
       ? recapFromSession(live.data, gamesForSession(live.data.session).map((g) => g.key), live.data.results)
@@ -221,7 +222,13 @@ export function SessionScreen() {
 
   return (
     <Screen scroll>
-      <Stack.Screen options={{ title, headerShown: true }} />
+      <Stack.Screen
+        options={{
+          title,
+          headerShown: true,
+          headerRight: recap ? () => <IconButton symbol="square.and.arrow.up" fallback="⇪" label="Share recap" onPress={recapShare.open} size={20} /> : undefined,
+        }}
+      />
       {logged ? (
         <Text style={styles.ownerLine}>{formatSessionTimes(session.started_at, session.ended_at)}</Text>
       ) : (
@@ -259,7 +266,6 @@ export function SessionScreen() {
         myUserId={profile?.id ?? null}
         isHost={isOwner}
         canAdd={canPost}
-        lead={recap ? (size) => <RecapSlide key="recap" recap={recap} header={recapHeader} currency={currency} size={size} onShare={recapShare.open} /> : undefined}
       />
       {recapShare.offscreen}
       {canHandOver ? <Button title="Hand over session" variant="secondary" onPress={handOver} /> : null}

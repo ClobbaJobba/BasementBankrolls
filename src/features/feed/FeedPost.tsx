@@ -8,7 +8,8 @@ import { sessionTitle } from '../../lib/sessionTitle';
 import { formatSessionTimes } from '../../lib/time';
 import { Card } from '../../ui/Card';
 import { recapFromPost, recapSubtitle } from '../recap/recap';
-import { RecapSlide, useRecapShare } from '../recap/RecapCard';
+import { useRecapShare } from '../recap/RecapCard';
+import { IconButton } from '../../ui/IconButton';
 import { colors, space } from '../../ui/theme';
 import { inOutText } from './inOut';
 import { PhotoCarousel } from './PhotoCarousel';
@@ -44,25 +45,26 @@ export function FeedPost({
     ),
   );
 
-  // The recap is the first slide, ahead of everyone's photos. It's drawn from the post's own
-  // numbers, so it fixes itself if the host changes one, and shows the same redactions.
+  // The share icon in the post's top right sends the recap card (Lucas, 2026-12-17: not a
+  // carousel slide). It's drawn from the post's own numbers, so it fixes itself if the host
+  // changes one, and shows the same redactions.
   const recap = recapFromPost(post);
   const header = { title, subtitle: recapSubtitle(post.groupName, post.startedAt, post.endedAt) };
   const share = useRecapShare(recap, header, post.currency);
 
   return (
     <Card onPress={post.sessionId ? () => router.push(`/session/${post.sessionId}`) : undefined} label={post.sessionId ? `Open ${title}` : undefined}>
-      <Text style={styles.title}>
-        {title}
-        <Text style={styles.sub}>{`  ${formatSessionTimes(post.startedAt, post.endedAt)}`}</Text>
-      </Text>
+      <View style={styles.head}>
+        <Text style={[styles.title, styles.headText]}>
+          {title}
+          <Text style={styles.sub}>{`  ${formatSessionTimes(post.startedAt, post.endedAt)}`}</Text>
+        </Text>
+        {recap ? <IconButton symbol="square.and.arrow.up" fallback="⇪" label="Share recap" onPress={share.open} size={20} /> : null}
+      </View>
       <Text style={styles.sub}>
         {post.isPersonal ? 'Personal' : [post.groupName, `${post.playerCount} players`].filter(Boolean).join(' · ')}
       </Text>
-      <PhotoCarousel
-        photos={photos}
-        lead={recap ? (size) => <RecapSlide key="recap" recap={recap} header={header} currency={post.currency} size={size} onShare={share.open} /> : undefined}
-      />
+      <PhotoCarousel photos={photos} />
       {share.offscreen}
       {players.map((p) => {
         const detail = inOutText(p.details, post.currency);
@@ -97,6 +99,8 @@ export function FeedPost({
 }
 
 const styles = StyleSheet.create({
+  head: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm },
+  headText: { flex: 1 },
   title: { color: colors.text, fontSize: 18, fontWeight: '700' },
   sub: { color: colors.muted, fontSize: 13, fontWeight: '400' },
   player: { paddingTop: space.sm, gap: 2 },

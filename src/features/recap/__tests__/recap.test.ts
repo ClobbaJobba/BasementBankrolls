@@ -139,3 +139,12 @@ test('the subtitle: group, day and how long it ran', () => {
   // A logged game (same start and end) has no running time.
   expect(recapSubtitle('Friday', '2026-12-13T20:00:00Z', '2026-12-13T20:00:00Z', 'UTC')).toBe('Friday · Dec 13');
 });
+
+test("players' comments come along, trimmed, and blank ones are dropped", () => {
+  const recap = buildRecap([
+    { ...poker('Amy', [2000], 3000), log: '  Ran hot  ' },
+    { ...poker('Bob', [2000], 1000), log: '   ' },
+  ]);
+  expect(recap?.winners).toEqual([{ name: 'Amy', resultCents: 1000, log: 'Ran hot' }]);
+  expect(recap?.losers).toEqual([{ name: 'Bob', resultCents: -1000 }]);
+});
