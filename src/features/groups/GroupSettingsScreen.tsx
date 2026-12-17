@@ -1,42 +1,68 @@
-import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
-import { Alert, Text } from 'react-native';
+import { router, Stack, useLocalSearchParams } from "expo-router";
+import { useState } from "react";
+import {
+  ActionSheetIOS,
+  Alert,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+
+import {
+  pickAvatar,
+  removeGroupPicture,
+  setGroupPicture,
+} from "../../api/avatars";
 
 import {
   getGroup,
   leaveGroup,
   listGroupMembers,
+  setGroupDescription,
   setMemberRole,
   updateGroupSettings,
-} from '../../api/groups';
-import { toApiError } from '../../api/rpc';
-import type { Group, GroupMember, SessionStarters } from '../../api/types';
-import { useAuth } from '../../lib/auth';
-import { COMMON_CURRENCIES } from '../../lib/currencies';
-import { useAsync } from '../../lib/useAsync';
-import { Button } from '../../ui/Button';
-import { Card, Row, SectionTitle } from '../../ui/Card';
-import { Chips } from '../../ui/Chips';
-import { Screen } from '../../ui/Screen';
-import { ErrorView, Loading } from '../../ui/StateViews';
-import { TextField } from '../../ui/TextField';
-import { colors } from '../../ui/theme';
-import { groupErrorText } from './messages';
+} from "../../api/groups";
+import { toApiError } from "../../api/rpc";
+import type { Group, GroupMember, SessionStarters } from "../../api/types";
+import { useAuth } from "../../lib/auth";
+import { COMMON_CURRENCIES } from "../../lib/currencies";
+import { useAsync } from "../../lib/useAsync";
+import { Avatar } from "../../ui/Avatar";
+import { Button } from "../../ui/Button";
+import { Card, Row, SectionTitle } from "../../ui/Card";
+import { Chips } from "../../ui/Chips";
+import { Screen } from "../../ui/Screen";
+import { ErrorView, Loading } from "../../ui/StateViews";
+import { TextField } from "../../ui/TextField";
+import { colors, space } from "../../ui/theme";
+import { groupErrorText } from "./messages";
 
-const STARTERS: readonly SessionStarters[] = ['members', 'admins'];
-const startersLabel = (s: SessionStarters) => (s === 'members' ? 'Any member' : 'Owner and admins');
+const STARTERS: readonly SessionStarters[] = ["members", "admins"];
+const startersLabel = (s: SessionStarters) =>
+  s === "members" ? "Any member" : "Owner and admins";
 
 export function GroupSettingsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { profile } = useAuth();
   const state = useAsync(async () => {
-    const [group, members] = await Promise.all([getGroup(id), listGroupMembers(id)]);
+    const [group, members] = await Promise.all([
+      getGroup(id),
+      listGroupMembers(id),
+    ]);
     return { group, members };
   }, [id]);
 
   if (state.loading && !state.data) return <Loading />;
   if (!state.data) return <ErrorView onRetry={state.reload} />;
-  return <SettingsForm group={state.data.group} members={state.data.members} myId={profile?.id} reload={state.reload} />;
+  return (
+    <SettingsForm
+      group={state.data.group}
+      members={state.data.members}
+      myId={profile?.id}
+      reload={state.reload}
+    />
+  );
 }
 
 function SettingsForm({
@@ -52,12 +78,15 @@ function SettingsForm({
 }) {
   const [name, setName] = useState(group.name);
   const [currency, setCurrency] = useState(group.currency);
-  const [starters, setStarters] = useState<SessionStarters>(group.session_starters as SessionStarters);
+  const [description, setDescription] = useState(group.description ?? "");
+  const [starters, setStarters] = useState<SessionStarters>(
+    group.session_starters as SessionStarters,
+  );
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const myRole = members.find((m) => m.userId === myId)?.role;
-  const canManage = myRole === 'owner' || myRole === 'admin';
-  const isOwner = myRole === 'owner';
+  const canManage = myRole === "owner" || myRole === "admin";
+  const isOwner = myRole === "owner";
 
   async function run(action: () => Promise<unknown>, done?: string) {
     setBusy(true);
@@ -73,53 +102,153 @@ function SettingsForm({
     }
   }
 
-  function confirmLeave() {
-    Alert.alert('Leave this group?', 'Your past results stay in the group history.', [
-      { text: 'Cancel', style: 'cancel' },
+  function changePicture() {
+    const has = !!group.avatar_url;
+    const options = [
+      "Choose a photo",
+      ...(has ? ["Remove photo"] : []),
+      "Cancel",
+    ];
+    ActionSheetIOS.showActionSheetWithOptions(
       {
-        text: 'Leave',
-        style: 'destructive',
-        onPress: () =>
-          void run(async () => {
-            await leaveGroup(group.id);
-            router.replace('/');
-          }),
+        title: "Group picture",
+        options,
+        cancelButtonIndex: options.length - 1,
+        destructiveButtonIndex: has ? 1 : undefined,
       },
-    ]);
+      (i) => {
+        if (i === 0) {
+          void (async () => {
+            const picked = await pickAvatar();
+            if (picked)
+              await run(() =>
+                setGroupPicture(group.id, picked, group.avatar_url),
+              );
+          })();
+        } else if (has && i === 1) {
+          void run(() => removeGroupPicture(group.id, group.avatar_url));
+        }
+      },
+    );
+  }
+
+  function confirmLeave() {
+    Alert.alert(
+      "Leave this group?",
+      "Your past results stay in the group history.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Leave",
+          style: "destructive",
+          onPress: () =>
+            void run(async () => {
+              await leaveGroup(group.id);
+              router.replace("/");
+            }),
+        },
+      ],
+    );
   }
 
   return (
     <Screen scroll>
-      <Stack.Screen options={{ title: 'Group settings', headerShown: true }} />
+      <Stack.Screen options={{ title: "Group settings", headerShown: true }} />
+      <View style={styles.picture}>
+        {canManage ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Change group picture"
+            onPress={changePicture}
+            disabled={busy}
+          >
+            <Avatar
+              name={group.name}
+              path={group.avatar_url}
+              bucket="group-pictures"
+              size={88}
+            />
+            <Text style={styles.edit}>{busy ? "…" : "Edit"}</Text>
+          </Pressable>
+        ) : (
+          <Avatar
+            name={group.name}
+            path={group.avatar_url}
+            bucket="group-pictures"
+            size={88}
+          />
+        )}
+      </View>
       {canManage ? (
         <>
-          <TextField label="Group name" value={name} onChangeText={setName} maxLength={60} />
+          <TextField
+            label="Group name"
+            value={name}
+            onChangeText={setName}
+            maxLength={60}
+          />
+          <TextField
+            label="Description"
+            value={description}
+            onChangeText={setDescription}
+            maxLength={300}
+            multiline
+            placeholder="What's this group about?"
+            hint={`${description.length}/300`}
+          />
           <Chips
             label="Currency"
             options={COMMON_CURRENCIES}
             value={currency as (typeof COMMON_CURRENCIES)[number]}
             onChange={setCurrency}
           />
-          <Chips label="Who can start sessions" options={STARTERS} value={starters} onChange={setStarters} format={startersLabel} />
+          <Chips
+            label="Who can start sessions"
+            options={STARTERS}
+            value={starters}
+            onChange={setStarters}
+            format={startersLabel}
+          />
           <Button
             title="Save"
             busy={busy}
             onPress={() =>
-              void run(() => updateGroupSettings(group.id, { name, currency, sessionStarters: starters }), 'Saved.')
+              void run(async () => {
+                await updateGroupSettings(group.id, {
+                  name,
+                  currency,
+                  sessionStarters: starters,
+                });
+                if (description.trim() !== (group.description ?? ""))
+                  await setGroupDescription(group.id, description);
+              }, "Saved.")
             }
           />
         </>
       ) : (
         <Card>
+          {group.description ? (
+            <Text style={styles.description}>{group.description}</Text>
+          ) : null}
           <Row left="Currency" right={group.currency} />
-          <Row left="Who can start sessions" right={startersLabel(group.session_starters as SessionStarters)} />
+          <Row
+            left="Who can start sessions"
+            right={startersLabel(group.session_starters as SessionStarters)}
+          />
         </Card>
       )}
       {message ? <Text style={{ color: colors.muted }}>{message}</Text> : null}
 
       <SectionTitle>Game presets</SectionTitle>
-      <Card onPress={() => router.push(`/group/${group.id}/presets`)} label="Game presets">
-        <Row left="Game presets" sub="Saved game setups, like Friday 10/20 NLH" right="›" />
+      <Card
+        onPress={() => router.push(`/group/${group.id}/presets`)}
+        label="Game presets"
+      >
+        <Row
+          left="Game presets"
+          sub="Saved game setups, like Friday 10/20 NLH"
+          right="›"
+        />
       </Card>
 
       {isOwner ? (
@@ -127,15 +256,17 @@ function SettingsForm({
           <SectionTitle>Admins</SectionTitle>
           <Card>
             {members
-              .filter((m) => m.role !== 'owner')
+              .filter((m) => m.role !== "owner")
               .map((m) => (
                 <Chips
                   key={m.userId}
                   label={`${m.displayName} (@${m.username})`}
-                  options={['member', 'admin'] as const}
-                  value={m.role === 'admin' ? 'admin' : 'member'}
-                  onChange={(role) => void run(() => setMemberRole(group.id, m.userId, role))}
-                  format={(r) => (r === 'admin' ? 'Admin' : 'Member')}
+                  options={["member", "admin"] as const}
+                  value={m.role === "admin" ? "admin" : "member"}
+                  onChange={(role) =>
+                    void run(() => setMemberRole(group.id, m.userId, role))
+                  }
+                  format={(r) => (r === "admin" ? "Admin" : "Member")}
                 />
               ))}
           </Card>
@@ -146,3 +277,15 @@ function SettingsForm({
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  picture: { alignItems: "center", marginBottom: space.sm },
+  edit: {
+    color: colors.accent,
+    fontSize: 13,
+    fontWeight: "700",
+    textAlign: "center",
+    marginTop: 4,
+  },
+  description: { color: colors.text, fontSize: 15, marginBottom: space.sm },
+});

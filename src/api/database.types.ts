@@ -305,14 +305,14 @@ isOneToOne: false
                   ]
                 },"groups": {
                   Row: {
-                    "created_at": string,"currency": string,"id": string,"invite_token": string,"is_personal": boolean,"name": string,"owner_id": string | null,"session_starters": string,"visibility": string
+                    "avatar_url": string | null,"created_at": string,"currency": string,"description": string | null,"id": string,"invite_token": string,"is_personal": boolean,"name": string,"owner_id": string | null,"session_starters": string,"visibility": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"currency"?: string,"id"?: string,"invite_token": string,"is_personal"?: boolean,"name": string,"owner_id"?: string | null,"session_starters"?: string,"visibility"?: string
+                    "avatar_url"?: string | null,"created_at"?: string,"currency"?: string,"description"?: string | null,"id"?: string,"invite_token": string,"is_personal"?: boolean,"name": string,"owner_id"?: string | null,"session_starters"?: string,"visibility"?: string
                   }
                   Update: {
-                    "created_at"?: string,"currency"?: string,"id"?: string,"invite_token"?: string,"is_personal"?: boolean,"name"?: string,"owner_id"?: string | null,"session_starters"?: string,"visibility"?: string
+                    "avatar_url"?: string | null,"created_at"?: string,"currency"?: string,"description"?: string | null,"id"?: string,"invite_token"?: string,"is_personal"?: boolean,"name"?: string,"owner_id"?: string | null,"session_starters"?: string,"visibility"?: string
                   }
                   Relationships: [
                     {
@@ -596,8 +596,10 @@ isOneToOne: false
       } },
 "create_group":
 { Args: { "p_currency"?: string,"p_name": string }; Returns: {
-              "created_at": string,
+              "avatar_url": string | null,
+"created_at": string,
 "currency": string,
+"description": string | null,
 "id": string,
 "invite_token": string,
 "is_personal": boolean,
@@ -815,6 +817,12 @@ isOneToOne: false
 "set_avatar":
 { Args: { "p_path": string | null }; Returns: undefined
                            },
+"set_group_description":
+{ Args: { "p_description": string; "p_group": string }; Returns: undefined
+                           },
+"set_group_picture":
+{ Args: { "p_group": string; "p_path": string | null }; Returns: undefined
+                           },
 "set_profile_visibility":
 { Args: { "p_visibility": string }; Returns: undefined
                            },
@@ -868,8 +876,10 @@ isOneToOne: false
                            },
 "update_group_settings":
 { Args: { "p_currency": string,"p_group": string,"p_name": string,"p_session_starters": string }; Returns: {
-              "created_at": string,
+              "avatar_url": string | null,
+"created_at": string,
 "currency": string,
+"description": string | null,
 "id": string,
 "invite_token": string,
 "is_personal": boolean,

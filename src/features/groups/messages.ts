@@ -8,6 +8,11 @@ export function groupErrorText(code: string): string {
       return "That code doesn't match a group. Check it, or ask for the group's current code.";
     case 'invalid_user':
       return "We couldn't find anyone you can add with that username.";
+    case 'invalid_description':
+      return 'Keep the description to 300 characters.';
+    case 'invalid_photo':
+    case 'upload_failed':
+      return "That picture didn't upload. Try again.";
     case 'not_allowed':
       return 'Only the group owner or an admin can do that.';
     default:
