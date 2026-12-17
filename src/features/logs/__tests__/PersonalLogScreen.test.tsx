@@ -56,7 +56,7 @@ test('posting a new log shows the result, saves it and goes back to the Logs tab
   await waitFor(() => expect(save).toHaveBeenCalled());
   const [id, log] = save.mock.calls[0];
   expect(id).toBeNull();
-  expect(log).toMatchObject({ name: 'Bellagio 1/2', buyInCents: 20000, cashOutCents: 35000 });
+  expect(log).toMatchObject({ name: 'Bellagio 1/2', gameKind: 'poker_cash', buyInCents: 20000, cashOutCents: 35000 });
   expect(log.startedAt).toBe(log.endedAt); // no times entered
   expect(upload).not.toHaveBeenCalled();
   expect(mockBack).toHaveBeenCalled();
@@ -114,19 +114,36 @@ test('if a photo fails to upload, the posted log opens so it can be added again'
 test('an existing log opens filled in, and saves changes to the same log', async () => {
   mockId = 'log1';
   (loadSession as jest.Mock).mockResolvedValue({
-    session: { id: 'log1', name: 'Casino', started_at: '2026-12-12T20:00:00Z', ended_at: '2026-12-13T01:00:00Z' },
+    session: { id: 'log1', name: 'Casino', game_kind: 'flips', started_at: '2026-12-12T20:00:00Z', ended_at: '2026-12-13T01:00:00Z' },
     players: [{ id: 'p1', user_id: 'me', cash_out_cents: 5000, log: 'Rough' }],
-    gameData: { poker_cash: [{ amount_cents: 10000 }] },
+    gameData: {},
+    results: [{ player_id: 'p1', game_kind: 'flips', result_cents: -5000 }],
     isPersonal: true,
   });
   await render(<PersonalLogScreen />);
   expect(await screen.findByDisplayValue('Casino')).toBeTruthy();
   expect(screen.getByDisplayValue('100.00')).toBeTruthy();
   expect(screen.getByText('Result -$50.00')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Game type: Flips' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Delete log' })).toBeTruthy();
   await fireEvent.press(screen.getByRole('button', { name: 'Save changes' }));
   await waitFor(() => expect(save).toHaveBeenCalled());
   expect(save.mock.calls[0][0]).toBe('log1');
-  expect(save.mock.calls[0][1]).toMatchObject({ note: 'Rough' });
+  expect(save.mock.calls[0][1]).toMatchObject({ note: 'Rough', gameKind: 'flips', buyInCents: 10000, cashOutCents: 5000 });
   expect(save.mock.calls[0][1].startedAt).not.toBe(save.mock.calls[0][1].endedAt); // keeps its times
+});
+
+test('the game type menu lists every game type and the pick is saved with the log', async () => {
+  mockId = 'new';
+  await render(<PersonalLogScreen />);
+  await fireEvent.press(screen.getByRole('button', { name: 'Game type: Poker' }));
+  expect(screen.getByRole('radio', { name: 'Poker' })).toBeTruthy();
+  await fireEvent.press(screen.getByRole('radio', { name: 'Flips' }));
+  expect(screen.getByRole('button', { name: 'Game type: Flips' })).toBeTruthy();
+  await fireEvent.changeText(screen.getByLabelText('Name'), 'Flip night');
+  await fireEvent.changeText(screen.getByLabelText('Total buy-in'), '20');
+  await fireEvent.changeText(screen.getByLabelText('Cash-out'), '60');
+  await fireEvent.press(screen.getByRole('button', { name: 'Post' }));
+  await waitFor(() => expect(save).toHaveBeenCalled());
+  expect(save.mock.calls[0][1]).toMatchObject({ gameKind: 'flips', buyInCents: 2000, cashOutCents: 6000 });
 });

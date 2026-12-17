@@ -778,7 +778,7 @@ isOneToOne: false
 { Args: { "p_group": string,"p_name"?: string,"p_played_at": string,"p_players": (string)[],"p_price_cents": number,"p_session": string,"p_winner": string }; Returns: string
                            },
 "save_personal_log":
-{ Args: { "p_buy_in_cents": number,"p_cash_out_cents": number,"p_ended_at": string,"p_name": string,"p_note": string,"p_session": string,"p_started_at": string }; Returns: string
+{ Args: { "p_buy_in_cents": number,"p_cash_out_cents": number,"p_ended_at": string,"p_game_kind"?: string,"p_name": string,"p_note": string,"p_session": string,"p_started_at": string }; Returns: string
                            },
 "search_users":
 { Args: { "p_query": string }; Returns: {

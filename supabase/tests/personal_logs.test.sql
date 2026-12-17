@@ -1,8 +1,8 @@
--- Personal logs: your own cash games outside groups, kept in a hidden personal group.
+-- Personal logs: your own games outside groups, kept in a hidden personal group.
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(16);
+select plan(22);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'a@test.local'),
@@ -52,6 +52,26 @@ select is((select sum(amount_cents)::bigint from public.buy_ins b join public.se
 select is((select result_cents from public.session_results r join public.session_players sp on sp.id = r.player_id
             where sp.session_id = (select id from log1)), 5000::bigint, 'and the result');
 select is((select log from public.session_players where session_id = (select id from log1)), null, 'a blank note clears it');
+
+-- A log can be any game type. Without one (an older app) it's poker.
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000a');
+create temp table log2 as
+  select public.save_personal_log(null, 'Flip night', '2026-12-11T12:00:00Z', '2026-12-11T12:00:00Z', 2000, 6000, null, 'flips') as id;
+grant select on log2 to authenticated;
+reset role;
+select is((select game_kind from public.sessions where id = (select id from log2)), 'flips', 'a log is saved as the game type picked');
+select is((select game_kind || ' ' || result_cents from public.session_results r join public.session_players sp on sp.id = r.player_id
+            where sp.session_id = (select id from log2)), 'flips 4000', 'and its result counts under that game type');
+select is((select game_kind from public.sessions where id = (select id from log1)), 'poker_cash', 'a log saved without a game type is poker');
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000a');
+select public.save_personal_log((select id from log2), 'Flip night', '2026-12-11T12:00:00Z', '2026-12-11T12:00:00Z', 2000, 6000, null, 'poker_cash');
+reset role;
+select is((select game_kind from public.sessions where id = (select id from log2)), 'poker_cash', 'an edit can change the game type');
+select is((select string_agg(game_kind, ',') from public.session_results r join public.session_players sp on sp.id = r.player_id
+            where sp.session_id = (select id from log2)), 'poker_cash', 'and moves the result, leaving no old one behind');
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000a');
+select throws_ok($$ select public.save_personal_log(null, 'X', now(), now(), 100, 0, null, 'blackjack') $$, 'P0001', 'unknown_game',
+  'the game type must be one the app knows');
 
 -- The rules.
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000a');
