@@ -2,7 +2,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(20);
+select plan(21);
 
 -- Alice plays in Friday with Bob and Carol. Dave is Alice's friend (not in Friday) and
 -- friends with Bob. Erin follows nobody. Frank will follow Alice.
@@ -65,6 +65,7 @@ select is(pg_temp.first_session() -> 'others' -> 0 ->> 'name', 'Bob', 'a mutual 
 select is(pg_temp.first_session() -> 'others' -> 1 ->> 'name', 'Unknown Player 1', 'non-friends are Unknown Player 1');
 select is(pg_temp.first_session() ->> 'groupName', 'Friday', 'with the group''s name');
 select is(pg_temp.first_session() -> 'details' -> 'poker_cash' ->> 'buyInCents', '2000', 'Alice''s buy-in is shown');
+select is(pg_temp.first_session() -> 'details' -> 'poker_cash' ->> 'buyInCount', '1', 'with how many times she bought in, for the recap card');
 
 -- Erin (stranger) and a private profile: nothing.
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000e');

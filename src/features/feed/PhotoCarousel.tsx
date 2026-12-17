@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { colors, radius, space } from '../../ui/theme';
@@ -12,11 +12,14 @@ export interface CarouselPhoto {
   onLongPress?: () => void;
 }
 
-/** Photos side by side; swipe to see the next. Each shows who posted it. */
-export function PhotoCarousel({ photos }: { photos: CarouselPhoto[] }) {
+/**
+ * Photos side by side; swipe to see the next. Each shows who posted it. `lead` is drawn as
+ * the first square slide, ahead of the photos (the session recap card).
+ */
+export function PhotoCarousel({ photos, lead }: { photos: CarouselPhoto[]; lead?: (size: number) => ReactNode }) {
   // Square photos as wide as the space they're given (measured once laid out).
   const [size, setSize] = useState(0);
-  if (photos.length === 0) return null;
+  if (photos.length === 0 && !lead) return null;
   return (
     <ScrollView
       horizontal
@@ -26,6 +29,7 @@ export function PhotoCarousel({ photos }: { photos: CarouselPhoto[] }) {
       style={styles.strip}
       accessibilityLabel="Photos"
     >
+      {lead && size > 0 ? lead(size) : null}
       {photos.map((p) => (
         <Pressable
           key={p.key}
