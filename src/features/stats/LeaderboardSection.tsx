@@ -10,6 +10,7 @@ import { Button } from '../../ui/Button';
 import { Card, SectionTitle } from '../../ui/Card';
 import { Chips } from '../../ui/Chips';
 import { openProfile } from '../../ui/ProfileLink';
+import { SkeletonCard } from '../../ui/Skeleton';
 import { ErrorView } from '../../ui/StateViews';
 import { colors, space } from '../../ui/theme';
 import { Body } from '../../ui/Title';
@@ -76,6 +77,7 @@ export function LeaderboardSection({
   currency,
   version,
   tiers = DEFAULT_TIERS,
+  hideTitle,
 }: {
   groupId: string;
   currency: string;
@@ -83,6 +85,8 @@ export function LeaderboardSection({
   tiers?: readonly Tier[];
   /** Change this (e.g. the number of finished sessions) to reload. */
   version?: number;
+  /** Leave off the "Leaderboard" heading (the group page's tab already says it). */
+  hideTitle?: boolean;
 }) {
   const [period, setPeriod] = useState<LeaderboardPeriod>('week');
   const [view, setView] = useState<ResultView>('combined');
@@ -109,7 +113,7 @@ export function LeaderboardSection({
 
   return (
     <>
-      <SectionTitle>Leaderboard</SectionTitle>
+      {hideTitle ? null : <SectionTitle>Leaderboard</SectionTitle>}
       <Chips
         label="Time period"
         options={PERIODS}
@@ -123,6 +127,7 @@ export function LeaderboardSection({
       />
       {views.length > 2 ? <Chips label="Show" options={views} value={shown} onChange={setView} format={viewLabel} /> : null}
       {state.error ? <ErrorView onRetry={state.reload} /> : null}
+      {!state.data && !state.error ? <SkeletonCard lines={3} block={0} /> : null}
       {state.data && entries.length === 0 ? <Body muted>No finished sessions in this period yet.</Body> : null}
       {sections.map((section) => (
         <Card key={section.key}>
