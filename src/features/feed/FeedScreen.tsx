@@ -1,8 +1,10 @@
+import { router } from 'expo-router';
 import { useState } from 'react';
 
 import type { FeedView } from '../../api/feed';
-import { Chips } from '../../ui/Chips';
+import type { EmptyStateProps } from '../../ui/EmptyState';
 import { Screen } from '../../ui/Screen';
+import { SegmentedTabs } from '../../ui/SegmentedTabs';
 import { FeedList } from './FeedList';
 import type { Viewport } from './seen';
 
@@ -14,8 +16,15 @@ const emptyText: Record<FeedView, string> = {
   people: "Your own games, and your friends' and people you follow, show up here after each session.",
 };
 
+const findPeople = { title: 'Find people', onPress: () => router.push('/find-people') };
+const emptyCard: Record<FeedView, EmptyStateProps> = {
+  all: { emoji: '🃏', title: 'Your feed is quiet', text: emptyText.all, action: findPeople },
+  sessions: { emoji: '🎲', title: 'No sessions yet', text: emptyText.sessions, action: { title: 'Go to Groups', onPress: () => router.navigate('/') } },
+  people: { emoji: '👋', title: 'Nothing from friends yet', text: emptyText.people, action: findPeople },
+};
+
 /**
- * The Feed tab: All (everything), Sessions (each finished session in your groups) and
+ * The Feed tab, with All / Sessions / Friends pinned at the top: All (everything), Sessions (each finished session in your groups) and
  * Friends (each player's own post). New posts come first under "Unseen"; once you've
  * scrolled past one it's remembered as seen and moves under "Old logs" next time.
  */
@@ -25,6 +34,7 @@ export function FeedScreen() {
   return (
     <Screen
       scroll
+      header={<SegmentedTabs<FeedView> label="View" tabs={VIEWS} value={view} onChange={setView} format={(v) => viewName[v]} />}
       scrollProps={{
         scrollEventThrottle: 250,
         onScroll: (e) => {
@@ -37,8 +47,7 @@ export function FeedScreen() {
         },
       }}
     >
-      <Chips<FeedView> label="View" options={VIEWS} value={view} onChange={setView} format={(v) => viewName[v]} />
-      <FeedList key={view} view={view} emptyText={emptyText[view]} viewport={viewport.height > 0 ? viewport : undefined} />
+      <FeedList key={view} view={view} emptyText={emptyText[view]} empty={emptyCard[view]} viewport={viewport.height > 0 ? viewport : undefined} />
     </Screen>
   );
 }

@@ -7,7 +7,9 @@ import { signPhotoUrls } from '../../api/photos';
 import { useAuth } from '../../lib/auth';
 import { useAsync } from '../../lib/useAsync';
 import { Button } from '../../ui/Button';
-import { ErrorView, Loading } from '../../ui/StateViews';
+import { EmptyState, type EmptyStateProps } from '../../ui/EmptyState';
+import { SkeletonPost } from '../../ui/Skeleton';
+import { ErrorView } from '../../ui/StateViews';
 import { colors, space } from '../../ui/theme';
 import { Body } from '../../ui/Title';
 import { FeedPost } from './FeedPost';
@@ -31,12 +33,15 @@ export function FeedList({
   view,
   userId,
   emptyText,
+  empty,
   filters,
   viewport,
 }: {
   view: FeedView;
   userId?: string;
   emptyText: string;
+  /** With nothing to show: this friendly card instead of the plain emptyText line. */
+  empty?: EmptyStateProps;
   filters?: FeedFilters;
   viewport?: Viewport;
 }) {
@@ -85,7 +90,15 @@ export function FeedList({
     [flush],
   );
 
-  if (first.loading && !first.data) return <Loading />;
+  // Placeholder posts the size of the real ones, until the first page comes back.
+  if (first.loading && !first.data) {
+    return (
+      <>
+        <SkeletonPost />
+        <SkeletonPost />
+      </>
+    );
+  }
   if (!first.data) return <ErrorView onRetry={first.reload} />;
 
   const posts = [...first.data.posts, ...more.posts];
@@ -117,7 +130,7 @@ export function FeedList({
     </View>
   );
 
-  if (posts.length === 0) return <Body muted>{emptyText}</Body>;
+  if (posts.length === 0) return empty ? <EmptyState {...empty} /> : <Body muted>{emptyText}</Body>;
 
   if (!viewport) {
     return (
@@ -131,7 +144,7 @@ export function FeedList({
   const { unseen, seen } = splitBySeen(posts);
   return (
     <>
-      {unseen.length > 0 ? <Divider text="Unseen" /> : <Text style={styles.caughtUp}>{"You're all caught up"}</Text>}
+      {unseen.length > 0 ? <Divider text={`Unseen · ${unseen.length}`} /> : <Text style={styles.caughtUp}>{"You're all caught up"}</Text>}
       {unseen.map((p) => render(p, true))}
       {seen.length > 0 ? <Divider text="Old logs" /> : null}
       {seen.map((p) => render(p, false))}
@@ -153,6 +166,6 @@ function Divider({ text }: { text: string }) {
 const styles = StyleSheet.create({
   divider: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   line: { flex: 1, height: 1, backgroundColor: colors.border },
-  dividerText: { color: colors.accent, fontSize: 13, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.8 },
+  dividerText: { color: colors.muted, fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.6 },
   caughtUp: { color: colors.win, fontSize: 15, fontWeight: '700', textAlign: 'center', paddingVertical: space.sm },
 });

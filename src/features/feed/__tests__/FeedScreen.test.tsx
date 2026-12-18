@@ -1,22 +1,38 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { fireEvent, render, screen } from '@testing-library/react-native';
 
-import { getFeed } from '../../../api/feed';
 import { FeedScreen } from '../FeedScreen';
 
-jest.mock('expo-router', () => ({ router: { push: jest.fn() }, useFocusEffect: () => undefined }));
-jest.mock('expo-image', () => ({ Image: () => null }));
+const mockPush = jest.fn();
+const mockNavigate = jest.fn();
+jest.mock('expo-router', () => ({
+  router: { push: (p: string) => mockPush(p), navigate: (p: string) => mockNavigate(p) },
+  useFocusEffect: () => undefined,
+}));
 jest.mock('../../../lib/supabase', () => ({ supabase: {} }));
-jest.mock('../../../lib/auth', () => ({ useAuth: () => ({ profile: { id: 'u1' } }) }));
+jest.mock('../../../lib/auth', () => ({ useAuth: () => ({ profile: { id: 'me' } }) }));
 jest.mock('../../../api/photos', () => ({ signPhotoUrls: () => Promise.resolve({}) }));
-jest.mock('../../../api/feed', () => ({ getFeed: jest.fn(), markFeedSeen: jest.fn().mockResolvedValue(undefined) }));
+let mockResolve: (posts: unknown[]) => void = () => undefined;
+jest.mock('../../../api/feed', () => ({
+  getFeed: () => new Promise((resolve) => (mockResolve = resolve)),
+  markFeedSeen: () => Promise.resolve(),
+}));
 
-const feed = getFeed as jest.Mock;
-
-beforeEach(() => feed.mockReset().mockResolvedValue([]));
-
-test('opens on All, and Friends switches to everyone\'s own posts', async () => {
+test('pinned view tabs, skeleton posts while loading, then a friendly empty card', async () => {
   await render(<FeedScreen />);
-  await waitFor(() => expect(feed).toHaveBeenCalledWith({ view: 'all', userId: undefined, limit: 20 }));
-  await fireEvent.press(screen.getByRole('radio', { name: 'Friends' }));
-  await waitFor(() => expect(feed).toHaveBeenCalledWith({ view: 'people', userId: undefined, limit: 20 }));
+  expect(screen.getByRole('tab', { name: 'All' })).toBeTruthy();
+  expect(screen.getAllByLabelText('Loading')).toHaveLength(2);
+  mockResolve([]);
+  expect(await screen.findByText('Your feed is quiet')).toBeTruthy();
+  expect(screen.queryByLabelText('Loading')).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: 'Find people' }));
+  expect(mockPush).toHaveBeenCalledWith('/find-people');
+});
+
+test('the Sessions tab points to Groups when empty', async () => {
+  await render(<FeedScreen />);
+  await fireEvent.press(screen.getByRole('tab', { name: 'Sessions' }));
+  mockResolve([]);
+  expect(await screen.findByText('No sessions yet')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Go to Groups' }));
+  expect(mockNavigate).toHaveBeenCalledWith('/');
 });
