@@ -14,6 +14,7 @@ import { Dropdown } from '../../ui/Dropdown';
 import { IconButton } from '../../ui/IconButton';
 import { Screen } from '../../ui/Screen';
 import { SegmentedTabs } from '../../ui/SegmentedTabs';
+import { SkeletonCard } from '../../ui/Skeleton';
 import { colors, radius, space } from '../../ui/theme';
 import { Body } from '../../ui/Title';
 import { gameTypeOptions, matchesFilters, PERSONAL, sourceOptions } from '../filters/logFilters';
@@ -35,7 +36,7 @@ import {
 import { BANKROLL_PERIODS, bankrollRange, DEFAULT_PERIOD, periodChip, periodLabel, startOfDay, type BankrollPeriod } from './bankrollRange';
 import { PlayerPicker } from './PlayerPicker';
 import { RivalsSection } from './RivalsSection';
-import { Sparkline } from './Sparkline';
+import { HeroCard, UnlockTrends } from './HeroCard';
 import { summarize, type StatsSummary } from './statsSummary';
 
 export type StatsTab = 'overview' | 'graphs' | 'advanced' | 'rivals';
@@ -197,15 +198,24 @@ export function StatsScreen() {
 
   const loadError = results.error ? <Body muted>Couldn’t load your results. Switch tabs and come back to try again.</Body> : null;
   const nothing = results.data && summaries.length === 0 ? <Body muted>Nothing in this time frame.</Body> : null;
+  // Placeholder shapes the size of the real cards, until the first answer comes back.
+  const loadingResults = !results.data && !results.error;
+  const heroWho = {
+    name: myName,
+    avatarPath: profile?.avatar_url,
+    badge: period === 'custom' ? periodText : periodLabel[period],
+    detail: [kindText, sourceText || 'All logs'].join(' · '),
+  };
 
   return (
     <Screen scroll header={header}>
       {tab === 'overview' ? (
         <>
           {loadError}
-          {nothing}
+          {loadingResults ? <SkeletonCard lines={3} /> : null}
+          {results.data && summaries.length === 0 ? <UnlockTrends /> : null}
           {summaries.map((s) => (
-            <HeroCard key={s.currency} s={s} context={[periodText, kindText, sourceText].filter(Boolean).join(' · ')} />
+            <HeroCard key={s.currency} s={s} who={heroWho} />
           ))}
         </>
       ) : null}
@@ -213,6 +223,7 @@ export function StatsScreen() {
       {tab === 'advanced' ? (
         <>
           {loadError}
+          {loadingResults ? <SkeletonCard lines={6} block={0} /> : null}
           {nothing}
           {summaries.map((s) => (
             <AdvancedStats key={s.currency} s={s} showCurrency={summaries.length > 1} />
@@ -263,6 +274,7 @@ export function StatsScreen() {
               />
             </View>
           )}
+          {!series.data && !series.error ? <SkeletonCard lines={2} block={200} /> : null}
           {series.data && rows.length === 0 ? <Body muted>No finished sessions in this time frame.</Body> : null}
           {series.error ? <Body muted>Couldn’t load the graph. Switch tabs and come back to try again.</Body> : null}
           {currencies.length > 1 ? <Chips<string> label="Currency" options={currencies} value={currency ?? ''} onChange={setCurrencyPick} /> : null}
@@ -287,33 +299,6 @@ export function StatsScreen() {
 
       {tab === 'rivals' ? <RivalsSection range={range} rangeKey={key} period={period} gameKind={gameKind} /> : null}
     </Screen>
-  );
-}
-
-/** The Overview card: your net big, how it got there, and three quick numbers. */
-function HeroCard({ s, context }: { s: StatsSummary; context: string }) {
-  const tone = moneyTone(s.netCents);
-  const pills = [
-    `${s.sessions} ${s.sessions === 1 ? 'session' : 'sessions'}`,
-    `${Math.round(s.winRate * 100)}% win rate`,
-    s.hourlyCents === null ? null : `${formatMoney(s.hourlyCents, s.currency, { sign: true })}/hr`,
-  ].filter((p): p is string => p !== null);
-  return (
-    <View style={[styles.box, styles.hero]}>
-      <Text style={styles.heroLabel}>{`Net profit · ${s.currency}`}</Text>
-      <Text style={[styles.net, tone && { color: colors[tone] }]} accessibilityLabel={`Net profit ${formatMoney(s.netCents, s.currency, { sign: true })}`}>
-        {formatMoney(s.netCents, s.currency, { sign: true })}
-      </Text>
-      <Text style={styles.heroContext}>{context}</Text>
-      <Sparkline values={s.runningCents} />
-      <View style={styles.pills}>
-        {pills.map((p) => (
-          <View key={p} style={styles.pill}>
-            <Text style={styles.pillText}>{p}</Text>
-          </View>
-        ))}
-      </View>
-    </View>
   );
 }
 
