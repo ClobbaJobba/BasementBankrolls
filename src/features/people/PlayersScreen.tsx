@@ -18,6 +18,7 @@ import { formatMoney } from '../../lib/money';
 import { useAsync } from '../../lib/useAsync';
 import { Avatar } from '../../ui/Avatar';
 import { EmptyState } from '../../ui/EmptyState';
+import { Pill } from '../../ui/Pill';
 import { Screen } from '../../ui/Screen';
 import { SegmentedTabs } from '../../ui/SegmentedTabs';
 import { SkeletonBlock } from '../../ui/Skeleton';
@@ -170,7 +171,7 @@ export function PlayersScreen() {
               right={
                 <View style={styles.pair}>
                   <Pill title="Accept" primary busy={busy === p.id} onPress={() => void act(p.id, () => respondFollowRequest(p.id, true))} label={`Accept ${p.displayName}`} />
-                  <Pill title="✕" busy={false} onPress={() => void act(p.id, () => respondFollowRequest(p.id, false))} label={`Decline ${p.displayName}`} />
+                  <Pill title="✕" onPress={() => void act(p.id, () => respondFollowRequest(p.id, false))} label={`Decline ${p.displayName}`} />
                 </View>
               }
             />
@@ -243,21 +244,6 @@ function PersonLine({ person, line, right }: { person: { id: string; displayName
   );
 }
 
-/** A small rounded button for a row: gold for the thing to do, outlined otherwise. */
-function Pill({ title, primary, busy, onPress, label }: { title: string; primary?: boolean; busy: boolean; onPress(): void; label: string }) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ busy }}
-      onPress={busy ? undefined : onPress}
-      style={({ pressed }) => [styles.pill, primary ? styles.pillPrimary : styles.pillOutline, (pressed || busy) && styles.pressed]}
-    >
-      <Text style={[styles.pillText, primary && styles.pillTextPrimary]}>{title}</Text>
-    </Pressable>
-  );
-}
-
 function SkeletonRows() {
   return (
     <View style={styles.card} accessible accessibilityLabel="Loading">
@@ -309,9 +295,4 @@ const styles = StyleSheet.create({
   sub: { color: colors.muted, fontSize: 13 },
   line: { color: colors.text, fontSize: 13 },
   pair: { flexDirection: 'row', gap: space.xs + 2 },
-  pill: { paddingVertical: 6, paddingHorizontal: 12, borderRadius: radius.sm + 2, borderWidth: 1 },
-  pillPrimary: { backgroundColor: colors.accent, borderColor: colors.accent },
-  pillOutline: { borderColor: colors.border },
-  pillText: { color: colors.text, fontSize: 14, fontWeight: '800' },
-  pillTextPrimary: { color: colors.background },
 });
