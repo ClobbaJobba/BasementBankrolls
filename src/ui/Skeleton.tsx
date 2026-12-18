@@ -39,6 +39,28 @@ export function SkeletonCard({ lines = 3, block = 44 }: { lines?: number; block?
   );
 }
 
+/** A placeholder the shape of a feed post: picture and name, a title, three numbers and a box. */
+export function SkeletonPost() {
+  return (
+    <View style={styles.card} accessible accessibilityLabel="Loading">
+      <View style={styles.row}>
+        <SkeletonBlock width={44} height={44} round />
+        <View style={styles.lines}>
+          <SkeletonBlock width="55%" height={14} />
+          <SkeletonBlock width="35%" height={12} />
+        </View>
+      </View>
+      <SkeletonBlock width="65%" height={22} />
+      <View style={styles.row}>
+        <SkeletonBlock width="28%" height={30} />
+        <SkeletonBlock width="28%" height={30} />
+        <SkeletonBlock width="28%" height={30} />
+      </View>
+      <SkeletonBlock width="100%" height={72} />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   block: { backgroundColor: colors.border, borderRadius: radius.sm },
   card: {
