@@ -1,6 +1,5 @@
 import type { BankrollPointRow, RivalRow, RivalrySessionRow } from '../../api/stats';
-import { slotStyle, type GraphPerson } from './bankrollGraph';
-import { startOfDay } from './bankrollRange';
+import { graphDomain, slotStyle, type GraphPerson } from './bankrollGraph';
 
 /** How the Rivals list is ordered: most sessions together, who you beat most, who beats you most. */
 export type RivalSort = 'played' | 'beat' | 'lost';
@@ -119,19 +118,5 @@ export function recordHeadline(s: { wins: number; losses: number; ties: number }
   return `You're ${rec} vs ${name}`;
 }
 
-/**
- * The rivalry graph's span: the time frame, or for All time (no from) the day of the first
- * shared session. It ends at the time frame's end, or now if that's sooner.
- */
-export function rivalryDomain(
-  range: { from?: string; to?: string },
-  firstEndedAt: string | undefined,
-  now = Date.now(),
-): { start: number; end: number } {
-  const start = range.from
-    ? Date.parse(range.from)
-    : firstEndedAt
-      ? startOfDay(new Date(firstEndedAt)).getTime()
-      : now;
-  return { start, end: Math.min(range.to ? Date.parse(range.to) : now, now) };
-}
+/** The rivalry graph's span: the time frame, or for All time the day of the first shared session. */
+export const rivalryDomain = graphDomain;

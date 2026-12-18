@@ -34,6 +34,8 @@ test('adds up a bankroll', () => {
   expect(s.biggestLossCents).toBe(-3000);
   expect(s.longestWinStreak).toBe(2);
   expect(s.longestLossStreak).toBe(1);
+  // The sparkline: the running total after each session, in order.
+  expect(s.runningCents).toEqual([5000, 7000, 4000, 4500]);
 });
 
 test('the longest loss streak counts sessions in a row finished down; breaking even ends it', () => {

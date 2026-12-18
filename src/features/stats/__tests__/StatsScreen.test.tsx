@@ -81,20 +81,29 @@ beforeEach(() => {
 });
 
 
-test('the time frame defaults to the past year, and Win / Loss shows your net', async () => {
+test('the time frame defaults to All, and Overview shows your net, a sparkline and three quick numbers', async () => {
   await render(<StatsScreen />);
   expect(await screen.findByText('+$19.00')).toBeTruthy();
-  expect(screen.getByRole('radio', { name: 'Past year' }).props.accessibilityState.selected).toBe(true);
-  expect(results.mock.calls[0][0].from).toBeTruthy();
+  expect(screen.getByRole('radio', { name: 'All time' }).props.accessibilityState.selected).toBe(true);
+  expect(results.mock.calls[0][0]).toEqual({});
+  expect(screen.getByRole('tab', { name: 'Overview' }).props.accessibilityState.selected).toBe(true);
+  expect(screen.getByText('3 sessions')).toBeTruthy();
+  expect(screen.getByText('67% win rate')).toBeTruthy();
+  expect(screen.getByText('+$2.50/hr')).toBeTruthy();
+  expect(screen.getByText('All time · All game types')).toBeTruthy();
 });
 
 test('picking another time frame reloads your results', async () => {
   await render(<StatsScreen />);
-  await fireEvent.press(screen.getByRole('radio', { name: 'Past week' }));
+  await fireEvent.press(screen.getByRole('radio', { name: 'Last 7 days' }));
   await waitFor(() => expect(results).toHaveBeenCalledTimes(2));
   const weekFrom = new Date(results.mock.calls[1][0].from).getTime();
   expect(Date.now() - weekFrom).toBeGreaterThan(6.9 * 24 * 3600 * 1000);
   expect(Date.now() - weekFrom).toBeLessThan(7.1 * 24 * 3600 * 1000);
+  expect(screen.getByText('7D')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('radio', { name: 'This year' }));
+  await waitFor(() => expect(results).toHaveBeenCalledTimes(3));
+  expect(new Date(results.mock.calls[2][0].from).getMonth()).toBe(0);
 });
 
 test('custom shows from and to dates', async () => {
@@ -104,46 +113,37 @@ test('custom shows from and to dates', async () => {
   expect(screen.getByText('To')).toBeTruthy();
 });
 
-test('Win / Loss filters by logs and game types', async () => {
+test('the pinned bar filters by logs and game type', async () => {
   await render(<StatsScreen />);
   expect(await screen.findByText('+$19.00')).toBeTruthy();
+  await waitFor(() => expect(myGroups).toHaveBeenCalled());
   await fireEvent.press(screen.getByRole('button', { name: 'Logs: All logs' }));
-  await fireEvent.press(screen.getByRole('checkbox', { name: 'Personal logs' }));
-  await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
-  expect(screen.getByText('-$10.00')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('radio', { name: 'Personal logs' }));
+  expect(await screen.findByText('-$10.00')).toBeTruthy();
+  expect(screen.getByText('All time · All game types · Personal logs')).toBeTruthy();
   await fireEvent.press(screen.getByRole('button', { name: 'Logs: Personal logs' }));
-  await fireEvent.press(screen.getByRole('checkbox', { name: 'All logs' }));
-  await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
-  // The game type is in the pinned header; picking one closes the menu.
+  await fireEvent.press(screen.getByRole('radio', { name: 'All logs' }));
   await fireEvent.press(screen.getByRole('button', { name: 'Game type: All game types' }));
   await fireEvent.press(screen.getByRole('radio', { name: 'Flips' }));
   expect(screen.getByText('+$4.00')).toBeTruthy();
 });
 
-test('Advanced stats start closed and open on a tap', async () => {
-  await render(<StatsScreen />);
-  await screen.findByText('+$19.00');
-  expect(screen.queryByText('Win rate')).toBeNull();
-  await fireEvent.press(screen.getByRole('button', { name: 'Advanced stats' }));
-  expect(screen.getByText('Win rate')).toBeTruthy();
-  expect(screen.getByText('67%')).toBeTruthy();
-  expect(screen.getByText('2 sessions')).toBeTruthy(); // longest win streak
-  // Longest loss streak sits right under it: the one personal log you lost.
-  expect(screen.getByText('Longest loss streak')).toBeTruthy();
-  expect(screen.getByText('1 session')).toBeTruthy();
-  // $15 over 6 timed hours (the flip has no times).
-  expect(screen.getByText('+$2.50/hr')).toBeTruthy();
-  // Rebought in two sessions and came back in one; the most was two rebuys.
-  expect(screen.getByText('Comeback rate')).toBeTruthy();
-  expect(screen.getByText('50%')).toBeTruthy();
-  expect(screen.getByText('2 rebuys')).toBeTruthy();
-});
-
-test('every advanced stat has an (i) that explains it', async () => {
+test('there are four tabs, and Advanced shows every stat with an (i)', async () => {
   const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
   await render(<StatsScreen />);
   await screen.findByText('+$19.00');
-  await fireEvent.press(screen.getByRole('button', { name: 'Advanced stats' }));
+  expect(screen.getAllByRole('tab').map((t) => t.props.accessibilityLabel)).toEqual(['Overview', 'Graphs', 'Advanced', 'Rivals']);
+  expect(screen.queryByText('Win rate')).toBeNull();
+  await fireEvent.press(screen.getByRole('tab', { name: 'Advanced' }));
+  expect(screen.getByText('Win rate')).toBeTruthy();
+  expect(screen.getByText('67%')).toBeTruthy();
+  expect(screen.getByText('2 sessions')).toBeTruthy(); // longest win streak
+  expect(screen.getByText('Longest loss streak')).toBeTruthy();
+  expect(screen.getByText('1 session')).toBeTruthy();
+  expect(screen.getByText('+$2.50/hr')).toBeTruthy();
+  expect(screen.getByText('Comeback rate')).toBeTruthy();
+  expect(screen.getByText('50%')).toBeTruthy();
+  expect(screen.getByText('2 rebuys')).toBeTruthy();
   const labels = ['Average buy-in', 'Sessions played', 'Hourly rate', 'Win rate', 'Biggest win', 'Biggest loss',
     'Longest win streak', 'Longest loss streak', 'Comeback rate', 'Most rebuys in a session'];
   expect(screen.getAllByRole('button', { name: /^About / })).toHaveLength(labels.length);
@@ -157,7 +157,7 @@ test('every advanced stat has an (i) that explains it', async () => {
 async function openGraphs() {
   await render(<StatsScreen />);
   await screen.findByText('+$19.00');
-  await fireEvent.press(screen.getByRole('button', { name: 'Graphs' }));
+  await fireEvent.press(screen.getByRole('tab', { name: 'Graphs' }));
   expect(await screen.findByText('You')).toBeTruthy();
 }
 
@@ -166,29 +166,25 @@ test('the graph starts with just you over the time frame', async () => {
   // Titled with your name, not "Bankroll".
   expect(screen.getByText('Lucas')).toBeTruthy();
   expect(screen.queryByText('Bankroll')).toBeNull();
-  expect(screen.getByText(/Past year \(since .*\) · All game types/)).toBeTruthy();
+  expect(screen.getByText('All time · All game types')).toBeTruthy();
   expect(series.mock.calls[0][0]).toEqual([]);
 });
 
-test('the header game type narrows Win / Loss, Advanced stats and the graph together', async () => {
+test('the pinned game type narrows Overview, Advanced and the graph together', async () => {
   await openGraphs();
-  await fireEvent.press(screen.getByRole('button', { name: 'Advanced stats' }));
-  expect(screen.getByText('67%')).toBeTruthy();
   await fireEvent.press(screen.getByRole('button', { name: 'Game type: All game types' }));
   await fireEvent.press(screen.getByRole('radio', { name: 'Flips' }));
   await waitFor(() => expect(series).toHaveBeenLastCalledWith([], expect.anything(), 'flips'));
-  expect(screen.getAllByText('+$4.00').length).toBeGreaterThan(0);
-  expect(screen.queryByText('67%')).toBeNull();
   expect(screen.getByText(/· Flips$/)).toBeTruthy();
+  await fireEvent.press(screen.getByRole('tab', { name: 'Overview' }));
+  expect(screen.getByText('+$4.00')).toBeTruthy();
   // There's only one game type menu on the screen.
   expect(screen.getAllByRole('button', { name: /^Game type/ })).toHaveLength(1);
 });
 
-test('Friends asks which friends to compare with', async () => {
+test('Compare adds friends to the graph', async () => {
   await openGraphs();
-  await fireEvent.press(screen.getByRole('button', { name: 'Contents: Personal' }));
-  await fireEvent.press(screen.getByRole('radio', { name: 'Friends' }));
-  // The Friends menu opens by itself the first time, showing each friend like the Account tab.
+  await fireEvent.press(screen.getByRole('button', { name: 'Friends: Pick friends' }));
   expect(await screen.findByText('Pick up to 10.')).toBeTruthy();
   expect(screen.getByText('@bob')).toBeTruthy();
   await fireEvent.press(await screen.findByRole('checkbox', { name: 'Bob' }));
@@ -198,13 +194,14 @@ test('Friends asks which friends to compare with', async () => {
   expect(screen.getByText('You vs Bob')).toBeTruthy();
 });
 
-test('a group puts everyone in it on the graph, and you can hide people', async () => {
+test('picking a group in the bar puts everyone in it on the graph, and you can hide people', async () => {
   await openGraphs();
   await waitFor(() => expect(myGroups).toHaveBeenCalled());
-  await fireEvent.press(screen.getByRole('button', { name: 'Contents: Personal' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Logs: All logs' }));
   await fireEvent.press(screen.getByRole('radio', { name: 'Friday' }));
   await waitFor(() => expect(groupSeries).toHaveBeenCalledWith('g1', expect.anything(), null));
   expect(await screen.findByText('-$15.00')).toBeTruthy();
+  expect(screen.getAllByText('Friday').length).toBeGreaterThan(0);
   await fireEvent.press(await screen.findByRole('button', { name: 'Players: Everyone' }));
   expect(await screen.findByText('@bobby')).toBeTruthy();
   await fireEvent.press(screen.getByRole('checkbox', { name: 'Bob' }));
@@ -215,6 +212,15 @@ test('a group puts everyone in it on the graph, and you can hide people', async 
   await fireEvent.press(screen.getByRole('checkbox', { name: 'Show everyone' }));
   await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
   expect(screen.getByText('-$15.00')).toBeTruthy();
+});
+
+test('Personal logs in the bar shows only your personal logs on the graph', async () => {
+  await openGraphs();
+  await fireEvent.press(screen.getByRole('button', { name: 'Logs: All logs' }));
+  await fireEvent.press(screen.getByRole('radio', { name: 'Personal logs' }));
+  // Only the -$10 personal log is left on your line.
+  expect(await screen.findByText('-$10.00')).toBeTruthy();
+  expect(screen.getByText('All time · All game types · Personal logs')).toBeTruthy();
 });
 
 test('Send shares a full-size picture and Save puts it in Photos', async () => {
@@ -240,7 +246,8 @@ test('Rivals lists the people you played with, sorts them, and opens a rivalry w
   ]);
   await render(<StatsScreen />);
   expect(getRivals).not.toHaveBeenCalled();
-  await fireEvent.press(screen.getByRole('button', { name: 'Rivals' }));
+  await fireEvent.press(screen.getByRole('radio', { name: 'Last 90 days' }));
+  await fireEvent.press(screen.getByRole('tab', { name: 'Rivals' }));
   expect(await screen.findByText('4–2 · 6 sessions')).toBeTruthy();
   expect(screen.getByText('You +$30.00')).toBeTruthy();
   expect((getRivals as jest.Mock).mock.calls[0][0].from).toBeTruthy();
@@ -248,5 +255,5 @@ test('Rivals lists the people you played with, sorts them, and opens a rivalry w
   expect(screen.queryByText('Bob')).toBeNull();
   expect(screen.getByText('Amy')).toBeTruthy();
   await fireEvent.press(screen.getByRole('button', { name: 'Rivalry with Amy' }));
-  expect(router.push).toHaveBeenCalledWith({ pathname: '/rival/[id]', params: { id: 'amy', period: 'year' } });
+  expect(router.push).toHaveBeenCalledWith({ pathname: '/rival/[id]', params: { id: 'amy', period: '90d' } });
 });

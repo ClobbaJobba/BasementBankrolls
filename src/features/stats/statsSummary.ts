@@ -28,6 +28,8 @@ export interface StatsSummary {
   comebacks: number;
   /** The most rebuys in one session. */
   mostRebuys: number;
+  /** Your running total after each session, oldest first (the Overview sparkline). */
+  runningCents: number[];
 }
 
 interface SessionTotal {
@@ -99,6 +101,7 @@ export function summarize(
         rebuySessions: rebought.length,
         comebacks,
         mostRebuys: list.reduce((m, s) => Math.max(m, s.rebuys), 0),
+        runningCents: list.reduce<number[]>((out, s) => [...out, (out[out.length - 1] ?? 0) + s.result], []),
       };
     })
     .sort((a, b) => b.sessions - a.sessions);

@@ -28,7 +28,7 @@ export function RivalsSection({
   period,
   gameKind,
 }: {
-  range: { from: string; to?: string };
+  range: { from?: string; to?: string };
   /** Changes when the time frame does (not on every render's new "now"). */
   rangeKey: string;
   period: BankrollPeriod;
@@ -47,7 +47,7 @@ export function RivalsSection({
       params: {
         id: r.user_id,
         period,
-        ...(period === 'custom' ? { from: range.from, ...(range.to ? { to: range.to } : {}) } : {}),
+        ...(period === 'custom' && range.from ? { from: range.from, ...(range.to ? { to: range.to } : {}) } : {}),
         ...(gameKind ? { kind: gameKind } : {}),
       },
     });

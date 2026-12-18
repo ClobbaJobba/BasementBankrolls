@@ -1,6 +1,9 @@
 import type { BankrollPointRow } from '../../../api/stats';
 import {
   axisMoney,
+  nearestSession,
+  sessionResultsAt,
+  sessionTimes,
   buildLines,
   currenciesIn,
   filterRows,
@@ -131,4 +134,30 @@ test('the graph is titled by what it shows, never just "Bankroll"', () => {
   expect(graphTitle({ kind: 'friends', myName: 'Lucas', friends: ['Bob'] })).toBe('You vs Bob');
   expect(graphTitle({ kind: 'friends', myName: 'Lucas', friends: ['Bob', 'Amy'] })).toBe('You vs Bob and Amy');
   expect(graphTitle({ kind: 'friends', myName: 'Lucas', friends: ['Bob', 'Amy', 'Cy', 'Di', 'Ed'] })).toBe('You vs Bob, Amy, Cy and 2 more');
+});
+
+describe('scrubbing locks onto logged sessions', () => {
+  const line = (id: string, points: [number, number, boolean][]) => ({
+    id, name: id, isMe: id === 'me', color: '#fff', points: points.map(([t, cents, session]) => ({ t, cents, session })), totalCents: 0, sessions: 0,
+  });
+  const lines = [
+    line('me', [[0, 0, false], [10, 500, true], [30, -200, true], [100, -200, false]]),
+    line('bob', [[0, 0, false], [30, 900, true], [100, 900, false]]),
+  ];
+
+  test('every session time once, oldest first, leaving out the line ends', () => {
+    expect(sessionTimes(lines)).toEqual([10, 30]);
+  });
+
+  test('a touch anywhere snaps to the closest session', () => {
+    expect(nearestSession([10, 30], 0)).toBe(10);
+    expect(nearestSession([10, 30], 22)).toBe(30);
+    expect(nearestSession([10, 30], 95)).toBe(30);
+    expect(nearestSession([], 50)).toBeNull();
+  });
+
+  test('what each player won or lost in the session it locked onto', () => {
+    expect([...sessionResultsAt(lines, 30)]).toEqual([['me', -700], ['bob', 900]]);
+    expect([...sessionResultsAt(lines, 10)]).toEqual([['me', 500]]);
+  });
 });

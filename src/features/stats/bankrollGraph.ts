@@ -1,4 +1,5 @@
 import type { BankrollPointRow, BankrollSource } from '../../api/stats';
+import { startOfDay } from './bankrollRange';
 
 /** Line colours: you in the app's gold; everyone else takes a numbered slot. Green and red
  *  are left out because they mean win and loss. Only a few hues stay apart for colour-blind
@@ -131,6 +132,31 @@ export function buildLines(
   });
 }
 
+/** Every time a session lands on the graph (any line), oldest first, without repeats. */
+export function sessionTimes(lines: GraphLine[]): number[] {
+  return [...new Set(lines.flatMap((l) => l.points.filter((p) => p.session).map((p) => p.t)))].sort((a, b) => a - b);
+}
+
+/** The session time closest to t, or null when nobody has a session on the graph. */
+export function nearestSession(times: number[], t: number): number | null {
+  let best: number | null = null;
+  for (const s of times) if (best === null || Math.abs(s - t) < Math.abs(best - t)) best = s;
+  return best;
+}
+
+/** For each line with a session at exactly time t: that session's result (the step it made). */
+export function sessionResultsAt(lines: GraphLine[], t: number): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const l of lines) {
+    let delta: number | null = null;
+    l.points.forEach((p, i) => {
+      if (p.session && p.t === t && i > 0) delta = (delta ?? 0) + p.cents - l.points[i - 1].cents;
+    });
+    if (delta !== null) out.set(l.id, delta);
+  }
+  return out;
+}
+
 /** Each line's running total at time t (the last session at or before t). */
 export function valuesAt(lines: GraphLine[], t: number): { line: GraphLine; cents: number }[] {
   return lines.map((line) => {
@@ -175,9 +201,17 @@ export function shortDate(t: number, withYear = false): string {
   return new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(withYear ? { year: 'numeric' } : {}) });
 }
 
-/** The graph runs from the start of the time frame to its end, or to now if that's sooner. */
-export function graphDomain(range: { from: string; to?: string }, now = Date.now()): { start: number; end: number } {
-  return { start: Date.parse(range.from), end: Math.min(range.to ? Date.parse(range.to) : now, now) };
+/**
+ * The graph's span: the start of the time frame or, for All time (no start), the day of the
+ * first session on it. It ends at the time frame's end, or now if that's sooner.
+ */
+export function graphDomain(
+  range: { from?: string; to?: string },
+  firstEndedAt?: string,
+  now = Date.now(),
+): { start: number; end: number } {
+  const start = range.from ? Date.parse(range.from) : firstEndedAt ? startOfDay(new Date(firstEndedAt)).getTime() : now;
+  return { start, end: Math.min(range.to ? Date.parse(range.to) : now, now) };
 }
 
 /**
