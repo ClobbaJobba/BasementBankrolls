@@ -1,7 +1,8 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import { addSharedChipStack, listChipStacks, listChipStackShares, saveChipStack } from '../../../api/chipStacks';
-import { ChipToolScreen, describeStack, formatAmount, rowCents } from '../ChipToolScreen';
+import { ChipToolScreen, describeStack, formatAmount } from '../ChipToolScreen';
+import { ActionSheetIOS } from 'react-native';
 
 jest.mock('../../../api/people', () => ({ listFriends: jest.fn().mockResolvedValue([]) }));
 jest.mock('../../../api/chipStacks', () => ({
@@ -37,6 +38,9 @@ test('saved stacks are listed, and a new one can be saved', async () => {
   expect(await screen.findByText('$20 buy-in')).toBeTruthy();
   await fireEvent.press(screen.getByRole('button', { name: 'Save a new stack' }));
   await fireEvent.changeText(screen.getByLabelText('Stack name'), 'Big game');
+  expect(screen.queryByLabelText('White value')).toBeNull();
+  chooseFromSheet('White');
+  await fireEvent.press(screen.getByRole('button', { name: 'Add a chip colour' }));
   await fireEvent.changeText(screen.getByLabelText('White value'), '1');
   await fireEvent.changeText(screen.getByLabelText('In standard stack'), '20');
   expect(screen.getByText('Standard stack: 20.00')).toBeTruthy();
@@ -44,23 +48,11 @@ test('saved stacks are listed, and a new one can be saved', async () => {
   await waitFor(() => expect(saveChipStack).toHaveBeenCalledWith(null, 'Big game', [{ color: 'white', valueCents: 100, standardCount: 20 }]));
 });
 
-test('a row is its value times its count', () => {
-  expect(rowCents({ value: '0.25', count: '8' })).toBe(200);
-  expect(rowCents({ value: '0.25', count: '' })).toBe(0);
-  expect(rowCents({ value: 'abc', count: '3' })).toBe(0);
+test('amounts show without a currency, and there is no stack counter', async () => {
   expect(formatAmount(125050)).toBe('1,250.50');
-});
-
-test('counting chips adds up the stack', async () => {
   await render(<ChipToolScreen />);
-  expect(screen.getByLabelText('Stack total 0.00')).toBeTruthy();
-  await fireEvent.changeText(screen.getByLabelText('White count'), '8');
-  await fireEvent.changeText(screen.getByLabelText('Red count'), '3');
-  await fireEvent.changeText(screen.getByLabelText('Blue value'), '2');
-  await fireEvent.changeText(screen.getByLabelText('Blue count'), '1');
-  expect(screen.getByLabelText('Stack total 7.00')).toBeTruthy();
-  await fireEvent.press(screen.getByRole('button', { name: 'Clear counts' }));
-  expect(screen.getByLabelText('Stack total 0.00')).toBeTruthy();
+  expect(await screen.findByText('$20 buy-in')).toBeTruthy();
+  expect(screen.queryByText('Count a stack')).toBeNull();
 });
 
 test('stacks friends share wait at the top, showing who created them', async () => {
@@ -74,3 +66,10 @@ test('stacks friends share wait at the top, showing who created them', async () 
   await fireEvent.press(screen.getByRole('button', { name: 'Add' }));
   await waitFor(() => expect(addSharedChipStack).toHaveBeenCalledWith('sh1'));
 });
+
+/** Answers the next action sheet by choosing the option with this label. */
+function chooseFromSheet(label: string) {
+  jest
+    .spyOn(ActionSheetIOS, 'showActionSheetWithOptions')
+    .mockImplementationOnce((o, cb) => cb((o.options as string[]).indexOf(label)));
+}

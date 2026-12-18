@@ -53,7 +53,7 @@ function MenuItem({
 
 /**
  * The menu that slides in from the left when you tap your picture on the top bar: your name with
- * View profile, then Requests and Settings, then Presets and the Chip tool, then the privacy
+ * View profile, then Requests and Settings, then Game Presets and Chip Denominations, then the privacy
  * policy and Sign out.
  */
 export function SideMenu({ open, onClose, requestCount }: { open: boolean; onClose(): void; requestCount: number }) {
@@ -116,8 +116,8 @@ export function SideMenu({ open, onClose, requestCount }: { open: boolean; onClo
             <MenuItem symbol="gearshape" fallback="⚙︎" title="Settings" onPress={() => go('/settings')} />
           </View>
           <View style={styles.section}>
-            <MenuItem symbol="square.grid.2x2" fallback="▦" title="Presets" sub="Your saved game setups, to share with friends" onPress={() => go('/presets')} />
-            <MenuItem symbol="circle.grid.2x2" fallback="◎" title="Chip tool" sub="Your chips and what they're worth" onPress={() => go('/chip-tool')} />
+            <MenuItem symbol="square.grid.2x2" fallback="▦" title="Game Presets" sub="Your saved game setups, to share with friends" onPress={() => go('/presets')} />
+            <MenuItem symbol="circle.grid.2x2" fallback="◎" title="Chip Denominations" sub="Your chip stacks and what each colour is worth" onPress={() => go('/chip-tool')} />
           </View>
           <View style={styles.section}>
             <MenuItem symbol="hand.raised" fallback="✋" title="Privacy policy" onPress={() => void Linking.openURL(PRIVACY_POLICY_URL)} />

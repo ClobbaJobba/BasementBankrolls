@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 
 import { PresetsScreen } from '../PresetsScreen';
 import { addSharedPreset, createPreset, listMyPresets, listPresetShares } from '../../../api/presets';
+import { ActionSheetIOS } from 'react-native';
 
 jest.mock('expo-router', () => ({ Stack: { Screen: () => null }, useFocusEffect: jest.fn() }));
 jest.mock('../../../api/groups', () => ({ listMyGroups: jest.fn().mockResolvedValue([{ id: 'g1', currency: 'USD' }]) }));
@@ -76,12 +77,15 @@ test('a preset can set chip values and a standard stack', async () => {
   await fireEvent.changeText(screen.getByLabelText('Name'), 'Chips');
   await fireEvent.changeText(screen.getByLabelText('Small blind'), '0.10');
   await fireEvent.changeText(screen.getByLabelText('Big blind'), '0.20');
+  // You pick each colour; red first here, but the rows end up in order of value.
+  chooseFromSheet('Red');
   await fireEvent.press(screen.getByRole('button', { name: 'Add a chip colour' }));
+  chooseFromSheet('White');
   await fireEvent.press(screen.getByRole('button', { name: 'Add a chip colour' }));
   await fireEvent.changeText(screen.getByLabelText('White value'), '0.25');
   await fireEvent.changeText(screen.getByLabelText('Red value'), '1');
-  await fireEvent.changeText(screen.getAllByLabelText('In standard stack')[0], '8');
-  await fireEvent.changeText(screen.getAllByLabelText('In standard stack')[1], '4');
+  await fireEvent.changeText(screen.getAllByLabelText('In standard stack')[1], '8');
+  await fireEvent.changeText(screen.getAllByLabelText('In standard stack')[0], '4');
   expect(screen.getByText('Usual buy-in: $6.00, the standard stack below.')).toBeTruthy();
   expect(screen.queryByLabelText('Usual buy-in (optional)')).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
@@ -126,3 +130,10 @@ test('presets friends share wait at the top to be added', async () => {
   await fireEvent.press(screen.getByRole('button', { name: 'Add' }));
   await waitFor(() => expect(addSharedPreset).toHaveBeenCalledWith('sh1'));
 });
+
+/** Answers the next action sheet by choosing the option with this label. */
+function chooseFromSheet(label: string) {
+  jest
+    .spyOn(ActionSheetIOS, 'showActionSheetWithOptions')
+    .mockImplementationOnce((o, cb) => cb((o.options as string[]).indexOf(label)));
+}

@@ -5,11 +5,12 @@ import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
 import { TextField } from '../../ui/TextField';
 import { colors, radius, space } from '../../ui/theme';
-import { nextChipRow, type ChipFormRow } from '../presets/presetForm';
+import { freeChipColors, sortChipRows, type ChipFormRow } from '../presets/presetForm';
 
 /**
  * The chip colours of a preset or a saved chip stack: each colour's value and how many a
- * standard buy-in gets, with Remove and "Add a chip colour".
+ * standard buy-in gets, with Remove and "Add a chip colour" (you pick the colour). Rows
+ * are kept in order of value: they're re-sorted when you finish typing a value.
  */
 export function ChipRowsEditor({
   rows,
@@ -23,8 +24,13 @@ export function ChipRowsEditor({
 }) {
   const setChip = (index: number, patch: Partial<ChipFormRow>) => onChange(rows.map((r, i) => (i === index ? { ...r, ...patch } : r)));
   const addChip = () => {
-    const row = nextChipRow(rows);
-    if (row) onChange([...rows, row]);
+    const free = freeChipColors(rows);
+    ActionSheetIOS.showActionSheetWithOptions(
+      { title: 'Which colour?', options: [...free.map((c) => c.label), 'Cancel'], cancelButtonIndex: free.length },
+      (i) => {
+        if (i < free.length) onChange([...rows, { color: free[i].key, value: '', standard: '' }]);
+      },
+    );
   };
   const pickColor = (index: number) => {
     const free = CHIP_COLORS.filter((c) => c.key === rows[index].color || !rows.some((r) => r.color === c.key));
@@ -68,6 +74,7 @@ export function ChipRowsEditor({
                   label={`${c.label} value`}
                   value={row.value}
                   onChangeText={(t) => setChip(index, { value: t })}
+                  onBlur={() => onChange(sortChipRows(rows))}
                   keyboardType="decimal-pad"
                   placeholder="0.25"
                 />

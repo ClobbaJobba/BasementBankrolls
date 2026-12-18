@@ -41,9 +41,14 @@ export function chipColor(key: string): { key: string; label: string; hex: strin
   return CHIP_COLORS.find((c) => c.key === key) ?? { key, label: key, hex: '#8E979C' };
 }
 
-/** The chip set the session or preset plays with, or [] when it has none. */
+/** Chips from the smallest value to the biggest, the order they're always listed in. */
+export function byValue<C extends { valueCents: number }>(chips: readonly C[]): C[] {
+  return [...chips].sort((a, b) => a.valueCents - b.valueCents);
+}
+
+/** The chip set the session or preset plays with, smallest value first, or [] when it has none. */
 export function chipsOf(settings: { chips?: PokerChip[] } | null | undefined): PokerChip[] {
-  return Array.isArray(settings?.chips) ? settings.chips : [];
+  return Array.isArray(settings?.chips) ? byValue(settings.chips) : [];
 }
 
 /** What a pile of chips is worth, in cents. */
@@ -81,7 +86,7 @@ export function validChips(chips: unknown): boolean {
 
 /** The chips in one short line, e.g. "White $0.25 · Red $1.00". */
 export function describeChips(chips: PokerChip[], currency: string): string {
-  return chips.map((c) => `${chipColor(c.color).label} ${formatMoney(c.valueCents, currency)}`).join(' · ');
+  return byValue(chips).map((c) => `${chipColor(c.color).label} ${formatMoney(c.valueCents, currency)}`).join(' · ');
 }
 
 /** A pile of chips in one short line, e.g. "8 white, 4 red", skipping colours with none. */

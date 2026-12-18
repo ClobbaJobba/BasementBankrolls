@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 import { saveChipStack } from '../../../api/chipStacks';
 import { startSession } from '../../../api/sessions';
 import { NewSessionScreen, startErrorText } from '../NewSessionScreen';
+import { ActionSheetIOS } from 'react-native';
 
 const mockReplace = jest.fn();
 jest.mock('expo-router', () => ({ router: { replace: (p: string) => mockReplace(p) }, useLocalSearchParams: () => ({ id: 'g1' }) }));
@@ -99,8 +100,12 @@ test('a custom chip stack can be built, and saved if named', async () => {
   expect(await screen.findByRole('radio', { name: "Don't track chips" })).toBeTruthy();
   await fireEvent.press(screen.getByRole('radio', { name: 'Build a custom stack' }));
   await fireEvent.press(screen.getByRole('button', { name: 'Start session' }));
-  expect(await screen.findByText('Give this chip a value above zero.')).toBeTruthy();
+  expect(await screen.findByText('Add at least one chip colour.')).toBeTruthy();
   expect(start).not.toHaveBeenCalled();
+  chooseFromSheet('White');
+  await fireEvent.press(screen.getByRole('button', { name: 'Add a chip colour' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Start session' }));
+  expect(await screen.findByText('Give this chip a value above zero.')).toBeTruthy();
 
   await fireEvent.changeText(screen.getByLabelText('White value'), '0.25');
   await fireEvent.changeText(screen.getByLabelText('In standard stack'), '40');
@@ -112,3 +117,10 @@ test('a custom chip stack can be built, and saved if named', async () => {
   );
   expect(saveChipStack).toHaveBeenCalledWith(null, 'Quarters', chips);
 });
+
+/** Answers the next action sheet by choosing the option with this label. */
+function chooseFromSheet(label: string) {
+  jest
+    .spyOn(ActionSheetIOS, 'showActionSheetWithOptions')
+    .mockImplementationOnce((o, cb) => cb((o.options as string[]).indexOf(label)));
+}
