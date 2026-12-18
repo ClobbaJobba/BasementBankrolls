@@ -1,10 +1,10 @@
 import { useRef, useState, type ComponentRef } from 'react';
-import { Alert, StyleSheet, Text, View } from 'react-native';
+import { ActionSheetIOS, Alert, StyleSheet, Text, View } from 'react-native';
 import Svg, { Line } from 'react-native-svg';
 
 import { formatMoney, moneyTone } from '../../lib/money';
-import { captureImage, saveToPhotos, sendImage, SHARE_IMAGE } from '../../lib/shareImage';
-import { Button } from '../../ui/Button';
+import { captureImage, saveToPhotos, sendImage, SHARE_IMAGE, SQUARE_IMAGE } from '../../lib/shareImage';
+import { IconButton } from '../../ui/IconButton';
 import { colors, radius, space } from '../../ui/theme';
 import { BankrollChart } from './BankrollChart';
 import type { GraphLine } from './bankrollGraph';
@@ -20,31 +20,38 @@ interface Props {
   subtitle: string;
 }
 
-/** The shared picture's layout, in points. Captured at SHARE_IMAGE pixels (3x), so it stays sharp. */
-const SHARE_W = SHARE_IMAGE.width / 3;
-const SHARE_H = SHARE_IMAGE.height / 3;
+/** The shared pictures, in points; captured at 3x (1080 pixels wide) so they stay sharp. */
+const SHAPES = {
+  tall: { points: { width: SHARE_IMAGE.width / 3, height: SHARE_IMAGE.height / 3 }, pixels: SHARE_IMAGE },
+  square: { points: { width: SQUARE_IMAGE.width / 3, height: SQUARE_IMAGE.height / 3 }, pixels: SQUARE_IMAGE },
+} as const;
+type Shape = keyof typeof SHAPES;
 const SHARE_PAD = 24;
+/** A square picture only has room for a short legend. */
+const SQUARE_MAX_LINES = 4;
 
 /** Waits for the next drawn frame, so a view that just appeared is on screen before it's captured. */
 const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
 /**
- * The graph in the app (title, time frame, lines, legend), with Save to Photos and Send.
- * Sharing draws a separate phone-screen-shaped version off screen and turns it into a
- * 1080x1920 PNG; no link is ever made.
+ * The graph in the app (title, time frame, lines, legend), with a share icon in its top right
+ * corner like the Overview card: Send tall (1080x1920, for stories), Send square (1080x1080,
+ * for group chats, when 4 or fewer people are on it) or Save to Photos. Sharing draws a
+ * separate version off screen and turns it into a PNG; no link is ever made.
  */
 export function BankrollGraphCard({ lines, currency, start, end, title, subtitle }: Props) {
   const shareView = useRef<ComponentRef<typeof View>>(null);
-  const [busy, setBusy] = useState<'save' | 'send' | null>(null);
+  const [shape, setShape] = useState<Shape | null>(null);
+  const squareOk = lines.length <= SQUARE_MAX_LINES;
 
-  const run = async (kind: 'save' | 'send') => {
-    setBusy(kind);
+  const make = async (next: Shape, save: boolean) => {
+    setShape(next);
     try {
-      // The share layout is drawn while busy is set; give it two frames to appear.
+      // The share layout is drawn while shape is set; give it two frames to appear.
       await nextFrame();
       await nextFrame();
-      const uri = await captureImage(shareView, SHARE_IMAGE);
-      if (kind === 'send') {
+      const uri = await captureImage(shareView, SHAPES[next].pixels);
+      if (!save) {
         await sendImage(uri);
       } else if ((await saveToPhotos(uri)) === 'saved') {
         Alert.alert('Saved to Photos');
@@ -52,42 +59,61 @@ export function BankrollGraphCard({ lines, currency, start, end, title, subtitle
         Alert.alert('Can’t save to Photos', 'Allow Basement Bankrolls to add photos in the iPhone Settings app, then try again.');
       }
     } catch {
-      Alert.alert(kind === 'send' ? 'Couldn’t send the graph' : 'Couldn’t save the graph', 'Please try again.');
+      Alert.alert(save ? 'Couldn’t save the graph' : 'Couldn’t send the graph', 'Please try again.');
     } finally {
-      setBusy(null);
+      setShape(null);
     }
   };
 
+  const share = () => {
+    if (shape) return;
+    const options = squareOk
+      ? ['Send (tall, for stories)', 'Send (square, for group chats)', 'Save to Photos', 'Cancel']
+      : ['Send (tall, for stories)', 'Save to Photos', 'Cancel'];
+    ActionSheetIOS.showActionSheetWithOptions({ title: 'Share graph', options, cancelButtonIndex: options.length - 1 }, (i) => {
+      const picked = options[i];
+      if (picked === 'Send (tall, for stories)') void make('tall', false);
+      else if (picked === 'Send (square, for group chats)') void make('square', false);
+      else if (picked === 'Save to Photos') void make('tall', true);
+    });
+  };
+
+  const points = shape ? SHAPES[shape].points : null;
+  const tall = shape === 'tall';
   return (
     <View style={styles.wrap}>
       <View style={styles.card}>
-        <Text style={styles.title} numberOfLines={2}>
-          {title}
-        </Text>
-        <Text style={styles.subtitle}>{subtitle}</Text>
+        <View style={styles.head}>
+          <View style={styles.headText}>
+            <Text style={styles.title} numberOfLines={2}>
+              {title}
+            </Text>
+            <Text style={styles.subtitle}>{subtitle}</Text>
+          </View>
+          <IconButton symbol="square.and.arrow.up" fallback="⇪" label="Share graph" onPress={share} size={20} tint={colors.muted} />
+        </View>
         <BankrollChart lines={lines} currency={currency} start={start} end={end} />
         <Legend lines={lines} currency={currency} />
       </View>
-      <View style={styles.buttons}>
-        <View style={styles.button}>
-          <Button title="Save to Photos" variant="secondary" onPress={() => run('save')} busy={busy === 'save'} disabled={busy !== null} />
-        </View>
-        <View style={styles.button}>
-          <Button title="Send" onPress={() => run('send')} busy={busy === 'send'} disabled={busy !== null} />
-        </View>
-      </View>
-      {busy ? (
+      {points ? (
         // Drawn off screen only while saving or sending.
-        <View ref={shareView} collapsable={false} style={styles.share} pointerEvents="none" testID="share-image">
+        <View ref={shareView} collapsable={false} style={[styles.share, points, !tall && styles.shareSquare]} pointerEvents="none" testID="share-image">
           <Text style={styles.shareBrand}>BASEMENT BANKROLLS</Text>
           <View style={styles.shareHead}>
-            <Text style={styles.shareTitle} numberOfLines={2}>
+            <Text style={[styles.shareTitle, !tall && styles.shareTitleSquare]} numberOfLines={tall ? 2 : 1}>
               {title}
             </Text>
             <Text style={styles.shareSubtitle}>{subtitle}</Text>
           </View>
-          <BankrollChart lines={lines} currency={currency} start={start} end={end} width={SHARE_W - SHARE_PAD * 2} height={shareChartHeight(lines.length)} />
-          <Legend lines={lines} currency={currency} big={lines.length <= 6} />
+          <BankrollChart
+            lines={lines}
+            currency={currency}
+            start={start}
+            end={end}
+            width={points.width - SHARE_PAD * 2}
+            height={tall ? shareChartHeight(lines.length) : 150}
+          />
+          <Legend lines={lines} currency={currency} big={tall && lines.length <= 6} />
         </View>
       ) : null}
     </View>
@@ -149,19 +175,19 @@ const styles = StyleSheet.create({
   legendTotal: { color: colors.text, fontSize: 15, fontWeight: '700' },
   win: { color: colors.win },
   loss: { color: colors.loss },
-  buttons: { flexDirection: 'row', gap: space.sm },
-  button: { flex: 1 },
+  head: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm },
+  headText: { flex: 1, gap: space.xs },
   share: {
     position: 'absolute',
     left: -10000,
     top: 0,
-    width: SHARE_W,
-    height: SHARE_H,
     padding: SHARE_PAD,
     justifyContent: 'center',
     gap: space.lg,
     backgroundColor: colors.background,
   },
+  shareSquare: { gap: space.sm, paddingVertical: space.md },
+  shareTitleSquare: { fontSize: 22 },
   shareBrand: { color: colors.accent, fontSize: 13, fontWeight: '800', letterSpacing: 2 },
   shareHead: { gap: space.xs },
   shareTitle: { color: colors.text, fontSize: 30, fontWeight: '800' },

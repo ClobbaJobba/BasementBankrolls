@@ -113,6 +113,7 @@ export function RivalryScreen() {
         format={(p) => periodChip[p]}
         describe={(p) => periodLabel[p]}
         fill
+        byText
       />
       <View style={styles.filters}>
         <Text style={styles.filterLabel}>Game type:</Text>
