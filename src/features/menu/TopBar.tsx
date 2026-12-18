@@ -10,11 +10,18 @@ import { colors, space } from '../../ui/theme';
 import { loadAllRequests, requestCount } from '../people/FriendRequestsScreen';
 import { SideMenu } from './SideMenu';
 
+/** The gold + on the right of a tab's top bar. */
+export interface TopBarAction {
+  label: string;
+  onPress(): void;
+}
+
 /**
  * The bar across the top of every main tab: your picture on the left (tap it for the side menu,
- * with a gold count when requests are waiting) and the tab's name beside it.
+ * with a gold count when requests are waiting), the tab's name beside it, and an optional gold +
+ * on the right for the tab's main action (Logs: New entry).
  */
-export function TopBar({ title }: { title: string }) {
+export function TopBar({ title, action }: { title: string; action?: TopBarAction }) {
   const { profile } = useAuth();
   const insets = useSafeAreaInsets();
   const [open, setOpen] = useState(false);
@@ -51,6 +58,17 @@ export function TopBar({ title }: { title: string }) {
       <Text style={styles.title} numberOfLines={1} accessibilityRole="header">
         {title}
       </Text>
+      {action ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={action.label}
+          onPress={action.onPress}
+          hitSlop={8}
+          style={({ pressed }) => [styles.action, pressed && styles.pressed]}
+        >
+          <Text style={styles.actionGlyph}>+</Text>
+        </Pressable>
+      ) : null}
       <SideMenu
         open={open}
         onClose={() => {
@@ -102,5 +120,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   badgeText: { color: colors.background, fontSize: 11, fontWeight: '800' },
+  action: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
+  actionGlyph: { color: colors.background, fontSize: 26, lineHeight: 28, fontWeight: '800' },
   title: { flex: 1, color: colors.text, fontSize: 24, fontWeight: '800' },
 });

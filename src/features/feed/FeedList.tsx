@@ -12,6 +12,7 @@ import { SkeletonPost } from '../../ui/Skeleton';
 import { ErrorView } from '../../ui/StateViews';
 import { colors, space } from '../../ui/theme';
 import { Body } from '../../ui/Title';
+import { monthSections, monthSummary } from '../logs/months';
 import { FeedPost } from './FeedPost';
 import { newlySeen, splitBySeen, type Viewport } from './seen';
 
@@ -36,12 +37,15 @@ export function FeedList({
   empty,
   filters,
   viewport,
+  months,
 }: {
   view: FeedView;
   userId?: string;
   emptyText: string;
   /** With nothing to show: this friendly card instead of the plain emptyText line. */
   empty?: EmptyStateProps;
+  /** Under a heading per month, with that month's net and count (Logs, with `userId` yours). */
+  months?: boolean;
   filters?: FeedFilters;
   viewport?: Viewport;
 }) {
@@ -132,6 +136,23 @@ export function FeedList({
 
   if (posts.length === 0) return empty ? <EmptyState {...empty} /> : <Body muted>{emptyText}</Body>;
 
+  if (!viewport && months && userId) {
+    return (
+      <>
+        {monthSections(posts, userId).map((m) => (
+          <View key={m.key} style={styles.month}>
+            <View style={styles.monthHead} accessibilityRole="header">
+              <Text style={styles.monthTitle}>{m.title}</Text>
+              <Text style={[styles.monthSummary, m.netCents ? { color: m.netCents > 0 ? colors.win : colors.loss } : null]}>{monthSummary(m)}</Text>
+            </View>
+            {m.posts.map((p) => render(p, false))}
+          </View>
+        ))}
+        {canLoadMore ? <Button title="Load more" variant="secondary" onPress={loadMore} busy={loadingMore} /> : null}
+      </>
+    );
+  }
+
   if (!viewport) {
     return (
       <>
@@ -164,6 +185,10 @@ function Divider({ text }: { text: string }) {
 }
 
 const styles = StyleSheet.create({
+  month: { gap: space.md },
+  monthHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginTop: space.xs },
+  monthTitle: { color: colors.muted, fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.6 },
+  monthSummary: { color: colors.muted, fontSize: 14, fontWeight: '700', fontVariant: ['tabular-nums'] },
   divider: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   line: { flex: 1, height: 1, backgroundColor: colors.border },
   dividerText: { color: colors.muted, fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.6 },
