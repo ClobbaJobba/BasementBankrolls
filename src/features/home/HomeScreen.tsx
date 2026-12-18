@@ -11,7 +11,7 @@ import { Button } from "../../ui/Button";
 import { Card, Row } from "../../ui/Card";
 import { Screen } from "../../ui/Screen";
 import { colors, space } from "../../ui/theme";
-import { Body, Title } from "../../ui/Title";
+import { Body } from "../../ui/Title";
 import { groupErrorText } from "../groups/messages";
 
 /** "4 people" / "1 person". */
@@ -73,7 +73,6 @@ export function HomeScreen() {
 
   return (
     <Screen scroll>
-      <Title>Your groups</Title>
       <View style={styles.actions}>
         <View style={styles.flex}>
           <Button

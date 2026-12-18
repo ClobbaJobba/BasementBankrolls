@@ -12,7 +12,6 @@ import { Card, SectionTitle } from '../../ui/Card';
 import { Screen } from '../../ui/Screen';
 import { TextField } from '../../ui/TextField';
 import { colors, space } from '../../ui/theme';
-import { Title } from '../../ui/Title';
 import { FeedList } from '../feed/FeedList';
 import { LogFilterBar } from '../filters/LogFilterBar';
 import { NO_FILTERS, toFeedFilters, type LogFilters } from '../filters/logFilters';
@@ -58,7 +57,6 @@ export function LogsScreen() {
 
   return (
     <Screen scroll>
-      <Title>Logs</Title>
       <View style={styles.actions}>
         <View style={styles.flex}>
           <Button title="New entry" onPress={() => router.push('/log/new')} />
