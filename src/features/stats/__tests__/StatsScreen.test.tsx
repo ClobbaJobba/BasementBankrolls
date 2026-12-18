@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { Alert } from 'react-native';
+import { ActionSheetIOS, Alert } from 'react-native';
 
 import { listMyGroups } from '../../../api/groups';
 import { listFriends } from '../../../api/people';
@@ -30,6 +30,7 @@ jest.mock('../../../lib/shareImage', () => ({
   saveToPhotos: jest.fn(async () => 'saved'),
   sendImage: jest.fn(async () => undefined),
   SHARE_IMAGE: { width: 1080, height: 1920 },
+  SQUARE_IMAGE: { width: 1080, height: 1080 },
 }));
 
 const results = getMyResults as jest.Mock;
@@ -53,6 +54,9 @@ const point = (p: Record<string, unknown>) => ({
 });
 
 beforeEach(() => {
+  (captureImage as jest.Mock).mockClear();
+  (sendImage as jest.Mock).mockClear();
+  (saveToPhotos as jest.Mock).mockClear();
   const r = (p: Record<string, unknown>) => ({
     session_id: 's1', group_id: 'g1', group_name: 'Friday', currency: 'USD', game_kind: 'poker_cash', is_personal: false,
     started_at: '2026-12-01T18:00:00Z', ended_at: '2026-12-01T22:00:00Z', result_cents: 2500, stake_cents: 10000, rebuys: 0, ...p,
@@ -81,16 +85,65 @@ beforeEach(() => {
 });
 
 
-test('the time frame defaults to All, and Overview shows your net, a sparkline and three quick numbers', async () => {
+test('the time frame defaults to All, and Overview shows a feed-style card with your net and scoreboard', async () => {
   await render(<StatsScreen />);
   expect(await screen.findByText('+$19.00')).toBeTruthy();
+  expect(screen.queryByLabelText('Loading')).toBeNull();
   expect(screen.getByRole('radio', { name: 'All time' }).props.accessibilityState.selected).toBe(true);
   expect(results.mock.calls[0][0]).toEqual({});
   expect(screen.getByRole('tab', { name: 'Overview' }).props.accessibilityState.selected).toBe(true);
-  expect(screen.getByText('3 sessions')).toBeTruthy();
-  expect(screen.getByText('67% win rate')).toBeTruthy();
+  // Your name with the time frame on a gold badge, like a feed post.
+  expect(screen.getByText('Lucas')).toBeTruthy();
+  expect(screen.getByText('All time')).toBeTruthy();
+  expect(screen.getByText('All game types · All logs')).toBeTruthy();
+  expect(screen.getByText('Sessions')).toBeTruthy();
+  expect(screen.getByText('3')).toBeTruthy();
+  expect(screen.getByText('67%')).toBeTruthy();
   expect(screen.getByText('+$2.50/hr')).toBeTruthy();
-  expect(screen.getByText('All time · All game types')).toBeTruthy();
+  expect(screen.getByText('Best night')).toBeTruthy();
+  expect(screen.getByText('+$25.00')).toBeTruthy();
+});
+
+test('placeholder shapes show until your results come back', async () => {
+  let finish: (rows: unknown[]) => void = () => undefined;
+  results.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+  await render(<StatsScreen />);
+  expect(screen.getByLabelText('Loading')).toBeTruthy();
+  finish([]);
+  expect(await screen.findByText('Log a few more to unlock trends')).toBeTruthy();
+  expect(screen.queryByLabelText('Loading')).toBeNull();
+});
+
+test('under 3 sessions the card asks you to log more; with none it says so on its own', async () => {
+  const { router } = jest.requireMock('expo-router');
+  await render(<StatsScreen />);
+  await screen.findByText('+$19.00');
+  await fireEvent.press(screen.getByRole('button', { name: 'Game type: All game types' }));
+  await fireEvent.press(screen.getByRole('radio', { name: 'Flips' }));
+  // One flip: the net still shows, the trends wait.
+  expect(await screen.findByText('+$4.00')).toBeTruthy();
+  expect(screen.getByText('Log a few more to unlock trends')).toBeTruthy();
+  expect(screen.getByText('1 of 3 sessions')).toBeTruthy();
+  expect(screen.queryByText('Best night')).toBeNull();
+  results.mockResolvedValueOnce([]);
+  await fireEvent.press(screen.getByRole('radio', { name: 'Last 7 days' }));
+  expect(await screen.findByText('0 of 3 sessions')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Log a session' }));
+  expect(router.push).toHaveBeenCalledWith('/log/new');
+});
+
+test('the share icon sends the card as a tall or square picture, or saves it', async () => {
+  const sheet = jest.spyOn(ActionSheetIOS, 'showActionSheetWithOptions').mockImplementation((_o, cb) => cb(1));
+  await render(<StatsScreen />);
+  await screen.findByText('+$19.00');
+  await fireEvent.press(screen.getByRole('button', { name: 'Share your stats' }));
+  await waitFor(() => expect(sendImage).toHaveBeenCalledWith('file:///tmp/graph.png', 'Send stats'));
+  expect((captureImage as jest.Mock).mock.calls.at(-1)?.[1]).toEqual({ width: 1080, height: 1080 });
+  sheet.mockImplementation((_o, cb) => cb(2));
+  await fireEvent.press(screen.getByRole('button', { name: 'Share your stats' }));
+  await waitFor(() => expect(saveToPhotos).toHaveBeenCalled());
+  expect((captureImage as jest.Mock).mock.calls.at(-1)?.[1]).toEqual({ width: 1080, height: 1920 });
+  sheet.mockRestore();
 });
 
 test('picking another time frame reloads your results', async () => {
@@ -120,12 +173,12 @@ test('the pinned bar filters by logs and game type', async () => {
   await fireEvent.press(screen.getByRole('button', { name: 'Logs: All logs' }));
   await fireEvent.press(screen.getByRole('radio', { name: 'Personal logs' }));
   expect(await screen.findByText('-$10.00')).toBeTruthy();
-  expect(screen.getByText('All time · All game types · Personal logs')).toBeTruthy();
+  expect(screen.getByText('All game types · Personal logs')).toBeTruthy();
   await fireEvent.press(screen.getByRole('button', { name: 'Logs: Personal logs' }));
   await fireEvent.press(screen.getByRole('radio', { name: 'All logs' }));
   await fireEvent.press(screen.getByRole('button', { name: 'Game type: All game types' }));
   await fireEvent.press(screen.getByRole('radio', { name: 'Flips' }));
-  expect(screen.getByText('+$4.00')).toBeTruthy();
+  expect(await screen.findByText('+$4.00')).toBeTruthy();
 });
 
 test('there are four tabs, and Advanced shows every stat with an (i)', async () => {
@@ -133,7 +186,7 @@ test('there are four tabs, and Advanced shows every stat with an (i)', async () 
   await render(<StatsScreen />);
   await screen.findByText('+$19.00');
   expect(screen.getAllByRole('tab').map((t) => t.props.accessibilityLabel)).toEqual(['Overview', 'Graphs', 'Advanced', 'Rivals']);
-  expect(screen.queryByText('Win rate')).toBeNull();
+  expect(screen.queryByText('Longest win streak')).toBeNull();
   await fireEvent.press(screen.getByRole('tab', { name: 'Advanced' }));
   expect(screen.getByText('Win rate')).toBeTruthy();
   expect(screen.getByText('67%')).toBeTruthy();
@@ -177,7 +230,7 @@ test('the pinned game type narrows Overview, Advanced and the graph together', a
   await waitFor(() => expect(series).toHaveBeenLastCalledWith([], expect.anything(), 'flips'));
   expect(screen.getByText(/· Flips$/)).toBeTruthy();
   await fireEvent.press(screen.getByRole('tab', { name: 'Overview' }));
-  expect(screen.getByText('+$4.00')).toBeTruthy();
+  expect(await screen.findByText('+$4.00')).toBeTruthy();
   // There's only one game type menu on the screen.
   expect(screen.getAllByRole('button', { name: /^Game type/ })).toHaveLength(1);
 });
