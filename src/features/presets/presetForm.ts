@@ -1,5 +1,5 @@
 import { parseMoney } from '../../lib/money';
-import { CHIP_COLORS, MAX_CHIP_COUNT, standardStackCents, type PokerChip } from '../../games/poker_cash/chips';
+import { byValue, CHIP_COLORS, MAX_CHIP_COUNT, standardStackCents, type PokerChip } from '../../games/poker_cash/chips';
 import { validatePokerSettings, type PokerSettings, type PokerSettingsError } from '../../games/poker_cash/settings';
 
 /** What the preset form's text boxes hold. Money boxes are plain text until saved. */
@@ -27,17 +27,31 @@ export type PresetFormField = keyof PresetFormValues | `chip:${number}`;
 const centsText = (c: number | undefined) => (c === undefined ? '' : (c / 100).toFixed(2));
 
 export function chipRowsFrom(s: PokerSettings): ChipFormRow[] {
-  return (s.chips ?? []).map((c) => ({
+  return byValue(s.chips ?? []).map((c) => ({
     color: c.color,
     value: centsText(c.valueCents),
     standard: c.standardCount ? String(c.standardCount) : '',
   }));
 }
 
-/** A new chip row in the first colour not used yet, or null when every colour is taken. */
-export function nextChipRow(rows: ChipFormRow[]): ChipFormRow | null {
-  const free = CHIP_COLORS.find((c) => !rows.some((r) => r.color === c.key));
-  return free ? { color: free.key, value: '', standard: '' } : null;
+/** The colours not used yet, for picking the next chip's colour. */
+export function freeChipColors(rows: ChipFormRow[]): (typeof CHIP_COLORS)[number][] {
+  return CHIP_COLORS.filter((c) => !rows.some((r) => r.color === c.key));
+}
+
+/**
+ * The rows in order of value, smallest first. Rows whose value can't be read yet stay
+ * at the end, in the order they were added.
+ */
+export function sortChipRows(rows: ChipFormRow[]): ChipFormRow[] {
+  const cents = (r: ChipFormRow) => {
+    const v = parseMoney(r.value);
+    return v.ok && v.cents > 0 ? v.cents : Infinity;
+  };
+  return rows
+    .map((r, i) => ({ r, i, c: cents(r) }))
+    .sort((a, b) => (a.c === b.c ? a.i - b.i : a.c - b.c))
+    .map((x) => x.r);
 }
 
 /**
@@ -73,7 +87,7 @@ export function chipsFromRows(
     }
     chips.push(chip);
   }
-  return { ok: true, chips };
+  return { ok: true, chips: byValue(chips) };
 }
 
 export function formValuesFrom(name: string, s: PokerSettings): PresetFormValues {

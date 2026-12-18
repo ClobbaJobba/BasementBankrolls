@@ -67,6 +67,7 @@ describe('chips', () => {
     expect(describeCounts(chips, { white: 8, black: 1 })).toBe('8 white, 1 black');
     expect(describeCounts(chips, {})).toBe('No chips');
     expect(chipsOf({})).toEqual([]);
-    expect(chipsOf({ chips })).toBe(chips);
+    expect(chipsOf({ chips })).toEqual(chips);
+    expect(chipsOf({ chips: [chips[2], chips[0]] }).map((c) => c.color)).toEqual(['white', 'black']);
   });
 });

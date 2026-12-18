@@ -1,4 +1,4 @@
-import type { PokerChip } from '../games/poker_cash/chips';
+import { byValue, type PokerChip } from '../games/poker_cash/chips';
 import { supabase } from '../lib/supabase';
 import type { Json } from './database.types';
 import { addKnownErrors, toApiError, unwrap } from './rpc';
@@ -22,7 +22,7 @@ export interface ChipStack {
 
 type CreatorJoin = { display_name: string } | null;
 type Row = { id: string; name: string; chips: Json; created_by: string | null; creator?: CreatorJoin };
-const chipsOf = (chips: Json) => (Array.isArray(chips) ? (chips as unknown as PokerChip[]) : []);
+const chipsOf = (chips: Json) => (Array.isArray(chips) ? byValue(chips as unknown as PokerChip[]) : []);
 const fromRow = (r: Row, me?: string): ChipStack => ({
   id: r.id,
   name: r.name,

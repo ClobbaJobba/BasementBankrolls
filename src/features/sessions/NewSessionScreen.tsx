@@ -58,7 +58,7 @@ export function NewSessionScreen() {
   // Which chips to play with: the preset's own, a saved stack's id, or none.
   const [chipChoice, setChipChoice] = useState<string>(NO_CHIPS);
   // A stack built on this screen (Build a custom stack), and the name to save it under, if any.
-  const [customRows, setCustomRows] = useState<ChipFormRow[]>([{ color: 'white', value: '', standard: '' }]);
+  const [customRows, setCustomRows] = useState<ChipFormRow[]>([]);
   const [customName, setCustomName] = useState('');
   const [chipProblem, setChipProblem] = useState<{ index: number | null; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -166,7 +166,7 @@ export function NewSessionScreen() {
           format={(pid) => (pid === NO_PRESET ? 'No preset' : (gamePresets.find((p) => p.id === pid)?.name ?? ''))}
         />
       ) : game === 'poker_cash' ? (
-        <Body muted>No presets yet. Save your usual stakes under Presets in the menu.</Body>
+        <Body muted>No presets yet. Save your usual stakes under Game Presets in the menu.</Body>
       ) : null}
       {chosen && game === 'poker_cash' ? (
         <Text style={styles.detail}>{describePokerSettings(chosen.settings as PokerSettings, group.currency)}</Text>

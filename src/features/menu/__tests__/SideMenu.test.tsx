@@ -32,9 +32,9 @@ test('menu items open their screens, with the request count on Requests', async 
   expect(router.push).toHaveBeenLastCalledWith('/requests');
   await fireEvent.press(screen.getByRole('button', { name: 'Settings' }));
   expect(router.push).toHaveBeenLastCalledWith('/settings');
-  await fireEvent.press(screen.getByRole('button', { name: 'Presets' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Game Presets' }));
   expect(router.push).toHaveBeenLastCalledWith('/presets');
-  await fireEvent.press(screen.getByRole('button', { name: 'Chip tool' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Chip Denominations' }));
   expect(router.push).toHaveBeenLastCalledWith('/chip-tool');
 });
 

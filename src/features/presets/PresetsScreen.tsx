@@ -144,7 +144,7 @@ export function PresetsScreen() {
 
   return (
     <Screen scroll>
-      <Stack.Screen options={{ title: 'Presets' }} />
+      <Stack.Screen options={{ title: 'Game Presets' }} />
       <Text style={styles.muted}>
         Presets save your usual stakes so starting a session is one tap, in any group. The usual buy-in fills in
         automatically, and with chips set, players buy in with the standard stack and cash out by counting their chips.

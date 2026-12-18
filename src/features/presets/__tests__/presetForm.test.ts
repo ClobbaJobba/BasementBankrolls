@@ -1,4 +1,4 @@
-import { chipRowsFrom, formValuesFrom, nextChipRow, settingsFromForm, standardStackFromRows } from '../presetForm';
+import { chipRowsFrom, formValuesFrom, freeChipColors, settingsFromForm, sortChipRows, standardStackFromRows } from '../presetForm';
 
 const filled = { ...formValuesFrom('Friday', {}), smallBlind: '0.10', bigBlind: '0.20' };
 
@@ -74,14 +74,33 @@ describe('chips on the form', () => {
     });
   });
 
-  test('saved chips come back as rows, and new rows take a free colour', () => {
-    const back = chipRowsFrom({ chips: [{ color: 'red', valueCents: 100, standardCount: 4 }, { color: 'blue', valueCents: 500 }] });
+  test('saved chips come back as rows in order of value, and only unused colours are offered', () => {
+    const back = chipRowsFrom({ chips: [{ color: 'blue', valueCents: 500 }, { color: 'red', valueCents: 100, standardCount: 4 }] });
     expect(back).toEqual([
       { color: 'red', value: '1.00', standard: '4' },
       { color: 'blue', value: '5.00', standard: '' },
     ]);
-    expect(nextChipRow(back)).toEqual({ color: 'white', value: '', standard: '' });
+    expect(freeChipColors(back).map((c) => c.key)).not.toContain('red');
+    expect(freeChipColors(back)).toHaveLength(8);
     expect(standardStackFromRows(back)).toBe(400);
     expect(standardStackFromRows([{ color: 'red', value: '1', standard: '' }])).toBeUndefined();
+  });
+
+  test('rows sort by value, with unreadable values last', () => {
+    const rows = [
+      { color: 'green', value: '25', standard: '' },
+      { color: 'pink', value: '', standard: '' },
+      { color: 'white', value: '0.25', standard: '' },
+      { color: 'red', value: '1', standard: '' },
+    ];
+    expect(sortChipRows(rows).map((r) => r.color)).toEqual(['white', 'red', 'green', 'pink']);
+  });
+
+  test('saved chips are stored in order of value', () => {
+    const r = settingsFromForm(filled, [
+      { color: 'red', value: '1', standard: '' },
+      { color: 'white', value: '0.25', standard: '' },
+    ]);
+    expect(r).toMatchObject({ ok: true, settings: { chips: [{ color: 'white' }, { color: 'red' }] } });
   });
 });
