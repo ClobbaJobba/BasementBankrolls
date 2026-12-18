@@ -1,13 +1,25 @@
-import { Stack, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
-import { ActionSheetIOS, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Stack, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { ActionSheetIOS, Alert, StyleSheet, Text, View } from 'react-native';
 
+import { listChipStacks, type ChipStack } from '../../api/chipStacks';
 import type { Json } from '../../api/database.types';
-import { getGroup } from '../../api/groups';
-import { createPreset, deletePreset, listPresets, updatePreset } from '../../api/presets';
+import { listMyGroups } from '../../api/groups';
+import {
+  addSharedPreset,
+  createPreset,
+  deletePreset,
+  dismissPresetShare,
+  listMyPresets,
+  listPresetShares,
+  sharePreset,
+  updatePreset,
+  type MyPreset,
+  type PresetShare,
+} from '../../api/presets';
 import { toApiError } from '../../api/rpc';
 import { MONEY_MODES, moneyModeLabel, type GamePreset, type MoneyMode } from '../../api/types';
-import { CHIP_COLORS, chipColor, chipsOf } from '../../games/poker_cash/chips';
+import { chipsOf } from '../../games/poker_cash/chips';
 import { ChipLegend } from '../../games/poker_cash/ChipLegend';
 import { describePokerSettings, pokerSettingsErrorText, type PokerSettings } from '../../games/poker_cash/settings';
 import { formatMoney } from '../../lib/money';
@@ -15,14 +27,17 @@ import { useAsync } from '../../lib/useAsync';
 import { Button } from '../../ui/Button';
 import { Card, Row, SectionTitle } from '../../ui/Card';
 import { Chips } from '../../ui/Chips';
+import { CreatedByTag } from '../../ui/CreatedByTag';
 import { Screen } from '../../ui/Screen';
 import { ErrorView, Loading } from '../../ui/StateViews';
 import { TextField } from '../../ui/TextField';
-import { colors, radius, space } from '../../ui/theme';
+import { colors, space } from '../../ui/theme';
+import { Body } from '../../ui/Title';
+import { ChipRowsEditor } from '../chips/ChipRowsEditor';
+import { ShareWithFriends } from '../people/ShareWithFriends';
 import {
   chipRowsFrom,
   formValuesFrom,
-  nextChipRow,
   settingsFromForm,
   standardStackFromRows,
   type ChipFormRow,
@@ -46,27 +61,69 @@ const formErrorText = (e: PresetFormError) => {
   }
 };
 
-/** Lists a group's game presets. Whoever may start sessions in the group may add and edit them. */
+/** Presets aren't tied to a group, so amounts show in the currency of your first group (else dollars). */
+export function presetCurrency(groups: { currency: string }[]): string {
+  return groups[0]?.currency ?? 'USD';
+}
+
+function PresetSummary({ preset, currency }: { preset: GamePreset; currency: string }) {
+  const settings = preset.settings as PokerSettings;
+  return (
+    <>
+      <Row
+        left={preset.name}
+        sub={describePokerSettings(settings, currency) + (preset.money_mode === 'settle' ? ` · ${moneyModeLabel('settle')}` : '')}
+      />
+      {chipsOf(settings).length > 0 ? <ChipLegend chips={chipsOf(settings)} currency={currency} /> : null}
+    </>
+  );
+}
+
+
+/**
+ * Presets (route /presets, from the side menu): your saved game setups. They're yours, not
+ * a group's, so they work in any group you start a game in. Share one with friends; presets
+ * friends send you wait at the top until you add or dismiss them.
+ */
 export function PresetsScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
   const state = useAsync(async () => {
-    const [group, presets] = await Promise.all([getGroup(id), listPresets(id)]);
-    return { group, presets };
-  }, [id]);
+    const [presets, shares, groups] = await Promise.all([listMyPresets(), listPresetShares(), listMyGroups()]);
+    return { presets, shares, currency: presetCurrency(groups) };
+  }, []);
   // null = list view; 'new' = blank form; otherwise the preset being edited.
-  const [editing, setEditing] = useState<GamePreset | 'new' | null>(null);
+  const [editing, setEditing] = useState<MyPreset | 'new' | null>(null);
+  const [sharing, setSharing] = useState<MyPreset | null>(null);
+
+  useFocusEffect(
+    useCallback(() => {
+      void state.reload();
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []),
+  );
 
   if (state.loading && !state.data) return <Loading />;
   if (!state.data) return <ErrorView onRetry={state.reload} />;
-  const { group, presets } = state.data;
+  const { presets, shares, currency } = state.data;
+
+  if (sharing) {
+    return (
+      <ShareWithFriends
+        title={`Share ${sharing.name}`}
+        intro="Friends you pick can add this preset to their own list. It shows who created it."
+        sentText={`${sharing.name} is waiting in their presets for them to add.`}
+        onSend={(ids) => sharePreset(sharing.id, ids)}
+        onDone={() => setSharing(null)}
+      />
+    );
+  }
 
   if (editing) {
     return (
       <PresetForm
         key={editing === 'new' ? 'new' : editing.id}
-        groupId={group.id}
-        currency={group.currency}
+        currency={currency}
         preset={editing === 'new' ? null : editing}
+        onShare={editing === 'new' ? undefined : () => setSharing(editing)}
         onDone={async () => {
           setEditing(null);
           await state.reload();
@@ -75,42 +132,61 @@ export function PresetsScreen() {
     );
   }
 
+  async function answerShare(share: PresetShare, add: boolean) {
+    try {
+      if (add) await addSharedPreset(share.id);
+      else await dismissPresetShare(share.id);
+      await state.reload();
+    } catch {
+      Alert.alert(add ? "Couldn't add the preset" : "Couldn't dismiss the preset", 'Check your connection and try again.');
+    }
+  }
+
   return (
     <Screen scroll>
-      <Stack.Screen options={{ title: 'Game presets' }} />
-      <Text style={{ color: colors.muted }}>
-        Presets save your usual stakes so starting a session is one tap. The usual buy-in fills in automatically, and
-        with chips set, players buy in with the standard stack and cash out by counting their chips.
+      <Stack.Screen options={{ title: 'Presets' }} />
+      <Text style={styles.muted}>
+        Presets save your usual stakes so starting a session is one tap, in any group. The usual buy-in fills in
+        automatically, and with chips set, players buy in with the standard stack and cash out by counting their chips.
       </Text>
-      {presets.length > 0 ? <SectionTitle>Saved</SectionTitle> : null}
-      {presets.map((p) => (
-        <Card key={p.id} onPress={() => setEditing(p)} label={`Edit ${p.name}`}>
-          <Row
-            left={p.name}
-            sub={
-              describePokerSettings(p.settings as PokerSettings, group.currency) +
-              (p.money_mode === 'settle' ? ` · ${moneyModeLabel('settle')}` : '')
-            }
-          />
-          {chipsOf(p.settings as PokerSettings).length > 0 ? (
-            <ChipLegend chips={chipsOf(p.settings as PokerSettings)} currency={group.currency} />
-          ) : null}
+      {shares.length > 0 ? <SectionTitle>Shared with you</SectionTitle> : null}
+      {shares.map((share) => (
+        <Card key={share.id}>
+          <PresetSummary preset={share.preset} currency={currency} />
+          <CreatedByTag name={share.createdByName} />
+          <Text style={styles.muted}>{`Sent by ${share.fromName}`}</Text>
+          <View style={styles.actions}>
+            <View style={styles.action}>
+              <Button title="Add" onPress={() => void answerShare(share, true)} />
+            </View>
+            <View style={styles.action}>
+              <Button title="Dismiss" variant="secondary" onPress={() => void answerShare(share, false)} />
+            </View>
+          </View>
         </Card>
       ))}
+      {presets.length > 0 ? <SectionTitle>Your presets</SectionTitle> : null}
+      {presets.map((p) => (
+        <Card key={p.id} onPress={() => setEditing(p)} label={`Edit ${p.name}`}>
+          <PresetSummary preset={p} currency={currency} />
+          <CreatedByTag name={p.createdByName} />
+        </Card>
+      ))}
+      {presets.length === 0 ? <Body muted>No presets yet.</Body> : null}
       <Button title="Add a preset" onPress={() => setEditing('new')} />
     </Screen>
   );
 }
 
 function PresetForm({
-  groupId,
   currency,
   preset,
+  onShare,
   onDone,
 }: {
-  groupId: string;
   currency: string;
-  preset: GamePreset | null;
+  preset: MyPreset | null;
+  onShare?: () => void;
   onDone(): Promise<void>;
 }) {
   const [values, setValues] = useState<PresetFormValues>(() =>
@@ -121,23 +197,19 @@ function PresetForm({
   const [moneyMode, setMoneyMode] = useState<MoneyMode>((preset?.money_mode as MoneyMode | undefined) ?? 'bank');
   const [problem, setProblem] = useState<{ field: PresetFormField; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const stacks = useAsync<ChipStack[]>(() => listChipStacks(), []);
   const set = (field: keyof PresetFormValues) => (text: string) => setValues((v) => ({ ...v, [field]: text }));
   const errorFor = (field: PresetFormField) => (problem?.field === field ? problem.text : null);
-  const setChip = (index: number, patch: Partial<ChipFormRow>) =>
-    setChipRows((rows) => rows.map((r, i) => (i === index ? { ...r, ...patch } : r)));
-  const addChip = () => {
-    const row = nextChipRow(chipRows);
-    if (row) setChipRows((rows) => [...rows, row]);
-  };
-  const pickColor = (index: number) => {
-    const free = CHIP_COLORS.filter((c) => c.key === chipRows[index].color || !chipRows.some((r) => r.color === c.key));
+
+  function pickSavedStack() {
+    const saved = stacks.data ?? [];
     ActionSheetIOS.showActionSheetWithOptions(
-      { title: 'Chip colour', options: [...free.map((c) => c.label), 'Cancel'], cancelButtonIndex: free.length },
+      { title: 'Use a saved chip stack', options: [...saved.map((s) => s.name), 'Cancel'], cancelButtonIndex: saved.length },
       (i) => {
-        if (i < free.length) setChip(index, { color: free[i].key });
+        if (i < saved.length) setChipRows(chipRowsFrom({ chips: saved[i].chips }));
       },
     );
-  };
+  }
 
   async function save() {
     const r = settingsFromForm(values, chipRows);
@@ -150,14 +222,10 @@ function PresetForm({
     try {
       const settings = r.settings as Json;
       if (preset) await updatePreset(preset.id, r.name, settings, moneyMode);
-      else await createPreset(groupId, r.name, settings, undefined, moneyMode);
+      else await createPreset(r.name, settings, undefined, moneyMode);
       await onDone();
-    } catch (e) {
-      const code = toApiError(e).code;
-      Alert.alert(
-        "Couldn't save the preset",
-        code === 'not_allowed' ? 'In this group, only the owner and admins can manage presets.' : 'Check your connection and try again.',
-      );
+    } catch {
+      Alert.alert("Couldn't save the preset", 'Check your connection and try again.');
     } finally {
       setBusy(false);
     }
@@ -165,7 +233,7 @@ function PresetForm({
 
   function remove() {
     if (!preset) return;
-    Alert.alert(`Delete ${preset.name}?`, 'Past sessions keep their stakes.', [
+    Alert.alert(`Delete ${preset.name}?`, 'Past sessions keep their stakes, and friends you shared it with keep their copies.', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete',
@@ -174,8 +242,8 @@ function PresetForm({
           try {
             await deletePreset(preset.id);
             await onDone();
-          } catch {
-            Alert.alert("Couldn't delete the preset", 'Check your connection and try again.');
+          } catch (e) {
+            Alert.alert("Couldn't delete the preset", toApiError(e).code === 'not_found' ? 'It was already deleted.' : 'Check your connection and try again.');
           }
         },
       },
@@ -185,6 +253,7 @@ function PresetForm({
   return (
     <Screen scroll>
       <Stack.Screen options={{ title: preset ? 'Edit preset' : 'New preset' }} />
+      {preset ? <CreatedByTag name={preset.createdByName} /> : null}
       <TextField label="Name" value={values.name} onChangeText={set('name')} placeholder="Friday 10/20" error={errorFor('name')} />
       <TextField label="Game" value={values.variant} onChangeText={set('variant')} placeholder="NLH" error={errorFor('variant')} />
       <TextField label="Small blind" value={values.smallBlind} onChangeText={set('smallBlind')} keyboardType="decimal-pad" placeholder="0.10" error={errorFor('smallBlind')} />
@@ -201,56 +270,13 @@ function PresetForm({
         Set what each colour is worth, and how many of each a standard buy-in gets. Players then buy in with the standard
         stack and cash out by counting their chips.
       </Text>
-      {chipRows.map((row, index) => {
-        const c = chipColor(row.color);
-        return (
-          <Card key={row.color}>
-            <View style={styles.chipHeader}>
-              <Pressable
-                onPress={() => pickColor(index)}
-                accessibilityRole="button"
-                accessibilityLabel={`${c.label} chip, change colour`}
-                style={({ pressed }) => [styles.chipColor, pressed && styles.pressed]}
-              >
-                <View style={[styles.swatch, { backgroundColor: c.hex }]} />
-                <Text style={styles.chipName}>{c.label}</Text>
-              </Pressable>
-              <Pressable
-                onPress={() => setChipRows((rows) => rows.filter((_, i) => i !== index))}
-                accessibilityRole="button"
-                accessibilityLabel={`Remove ${c.label.toLowerCase()} chip`}
-                hitSlop={12}
-              >
-                <Text style={styles.remove}>Remove</Text>
-              </Pressable>
-            </View>
-            <View style={styles.chipFields}>
-              <View style={styles.chipField}>
-                <TextField
-                  label={`${c.label} value`}
-                  value={row.value}
-                  onChangeText={(t) => setChip(index, { value: t })}
-                  keyboardType="decimal-pad"
-                  placeholder="0.25"
-                />
-              </View>
-              <View style={styles.chipField}>
-                <TextField
-                  label="In standard stack"
-                  value={row.standard}
-                  onChangeText={(t) => setChip(index, { standard: t })}
-                  keyboardType="number-pad"
-                  placeholder="0"
-                />
-              </View>
-            </View>
-            {errorFor(`chip:${index}`) ? <Text style={styles.error}>{errorFor(`chip:${index}`)}</Text> : null}
-          </Card>
-        );
-      })}
-      {chipRows.length < CHIP_COLORS.length ? <Button title="Add a chip colour" variant="secondary" onPress={addChip} /> : null}
+      {stacks.data && stacks.data.length > 0 ? (
+        <Button title="Use a saved chip stack" variant="secondary" onPress={pickSavedStack} />
+      ) : null}
+      <ChipRowsEditor rows={chipRows} onChange={setChipRows} errorFor={(i) => errorFor(`chip:${i}`)} />
       <Chips label="Money" options={MONEY_MODES} value={moneyMode} onChange={setMoneyMode} format={moneyModeLabel} fill />
       <Button title="Save" onPress={save} busy={busy} />
+      {onShare ? <Button title="Share with friends" variant="secondary" onPress={onShare} /> : null}
       {preset ? <Button title="Delete preset" variant="danger" onPress={remove} /> : null}
       <Button title="Cancel" variant="secondary" onPress={() => void onDone()} />
     </Screen>
@@ -259,13 +285,6 @@ function PresetForm({
 
 const styles = StyleSheet.create({
   muted: { color: colors.muted },
-  chipHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  chipColor: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  swatch: { width: 24, height: 24, borderRadius: 12, borderWidth: 1, borderColor: colors.border },
-  chipName: { color: colors.text, fontSize: 17, fontWeight: '700' },
-  remove: { color: colors.danger, fontWeight: '600' },
-  chipFields: { flexDirection: 'row', gap: space.sm },
-  chipField: { flex: 1 },
-  error: { color: colors.danger, fontSize: 14 },
-  pressed: { opacity: 0.6, borderRadius: radius.sm },
+  actions: { flexDirection: 'row', gap: space.sm },
+  action: { flex: 1 },
 });

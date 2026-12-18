@@ -25,9 +25,9 @@ $$;
 
 -- Presets: bank unless asked, and editing without a mode keeps it.
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000a');
-create temp table bank_preset as select * from public.create_preset('10000000-0000-0000-0000-000000000001', 'Friday NLH', 'poker_cash',
+create temp table bank_preset as select * from public.create_preset('Friday NLH', 'poker_cash',
   '{"variant": "NLH", "smallBlindCents": 10, "bigBlindCents": 20}');
-create temp table settle_preset as select * from public.create_preset('10000000-0000-0000-0000-000000000001', 'No bank', 'poker_cash',
+create temp table settle_preset as select * from public.create_preset('No bank', 'poker_cash',
   '{"variant": "NLH", "smallBlindCents": 10, "bigBlindCents": 20}', 'settle');
 grant select on bank_preset, settle_preset to authenticated;
 select is((select money_mode from bank_preset), 'bank', 'a preset is a bank game unless told otherwise');
@@ -36,7 +36,7 @@ select is((select money_mode from public.update_preset((select id from settle_pr
   '{"variant": "NLH", "smallBlindCents": 10, "bigBlindCents": 20}')), 'settle', 'editing a preset without a mode keeps it');
 select is((select money_mode from public.update_preset((select id from settle_preset), 'No bank 2',
   '{"variant": "NLH", "smallBlindCents": 10, "bigBlindCents": 20}', 'bank')), 'bank', 'editing a preset can change its mode');
-select throws_ok($$ select public.create_preset('10000000-0000-0000-0000-000000000001', 'Bad', 'poker_cash', '{}', 'iou') $$,
+select throws_ok($$ select public.create_preset('Bad', 'poker_cash', '{}', 'iou') $$,
   'P0001', 'invalid_money_mode', 'an unknown preset mode is rejected');
 
 -- Sessions: bank by default, settle when asked, the preset's mode when started from one.
@@ -55,13 +55,13 @@ reset role;
 delete from public.sessions;
 update public.game_presets set money_mode = 'settle' where name = 'No bank 2';
 
-select pg_temp.act_as('00000000-0000-0000-0000-00000000000b');
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000a');
 select is((select money_mode from public.start_session('10000000-0000-0000-0000-000000000001',
   p_preset => (select id from settle_preset))), 'settle', 'starting from a preset takes its mode');
 reset role;
 delete from public.sessions;
 
-select pg_temp.act_as('00000000-0000-0000-0000-00000000000b');
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000a');
 select is((select money_mode from public.start_session('10000000-0000-0000-0000-000000000001',
   p_preset => (select id from settle_preset), p_money_mode => 'bank')), 'bank', 'the starter can override the preset''s mode');
 select is((select money_mode from public.sessions limit 1), 'bank', 'members can read a session''s mode');

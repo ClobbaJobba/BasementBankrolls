@@ -91,3 +91,17 @@ export function describeCounts(chips: PokerChip[], counts: ChipCounts): string {
     .map((c) => `${counts[c.color]} ${chipColor(c.color).label.toLowerCase()}`);
   return parts.length > 0 ? parts.join(', ') : 'No chips';
 }
+
+/**
+ * Settings with these chips swapped in (a saved chip stack picked when starting a session).
+ * With a standard stack, the usual buy-in becomes what it's worth, as on the preset form.
+ * Settings with no stakes stay a custom game: just the chips.
+ */
+export function withChips<S extends { chips?: PokerChip[]; defaultBuyInCents?: number; smallBlindCents?: number }>(
+  settings: S,
+  chips: PokerChip[],
+): S {
+  if (settings.smallBlindCents === undefined) return { chips } as S;
+  const stack = standardStackCents(chips);
+  return { ...settings, chips, ...(stack !== undefined ? { defaultBuyInCents: stack } : {}) };
+}

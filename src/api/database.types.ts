@@ -195,14 +195,14 @@ isOneToOne: false
                   ]
                 },"game_presets": {
                   Row: {
-                    "created_at": string,"created_by": string | null,"game_kind": string,"group_id": string,"id": string,"money_mode": string,"name": string,"settings": NonNullable<Json>
+                    "created_at": string,"created_by": string | null,"game_kind": string,"owner_id": string,"id": string,"money_mode": string,"name": string,"settings": NonNullable<Json>
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"created_by"?: string | null,"game_kind"?: string,"group_id": string,"id"?: string,"money_mode"?: string,"name": string,"settings"?: NonNullable<Json>
+                    "created_at"?: string,"created_by"?: string | null,"game_kind"?: string,"owner_id": string,"id"?: string,"money_mode"?: string,"name": string,"settings"?: NonNullable<Json>
                   }
                   Update: {
-                    "created_at"?: string,"created_by"?: string | null,"game_kind"?: string,"group_id"?: string,"id"?: string,"money_mode"?: string,"name"?: string,"settings"?: NonNullable<Json>
+                    "created_at"?: string,"created_by"?: string | null,"game_kind"?: string,"owner_id"?: string,"id"?: string,"money_mode"?: string,"name"?: string,"settings"?: NonNullable<Json>
                   }
                   Relationships: [
                     {
@@ -218,10 +218,100 @@ isOneToOne: false
       referencedRelation: "game_kinds"
       referencedColumns: ["key"]
     },{
-      foreignKeyName: "game_presets_group_id_fkey"
-      columns: ["group_id"]
+      foreignKeyName: "game_presets_owner_id_fkey"
+      columns: ["owner_id"]
 isOneToOne: false
-      referencedRelation: "groups"
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"preset_shares": {
+                  Row: {
+                    "created_at": string,"from_id": string,"id": string,"preset_id": string,"to_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"from_id": string,"id"?: string,"preset_id": string,"to_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"from_id"?: string,"id"?: string,"preset_id"?: string,"to_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "preset_shares_from_id_fkey"
+      columns: ["from_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "preset_shares_preset_id_fkey"
+      columns: ["preset_id"]
+isOneToOne: false
+      referencedRelation: "game_presets"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "preset_shares_to_id_fkey"
+      columns: ["to_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"chip_stacks": {
+                  Row: {
+                    "chips": Json,"created_at": string,"created_by": string | null,"id": string,"name": string,"owner_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "chips": Json,"created_at"?: string,"created_by"?: string | null,"id"?: string,"name": string,"owner_id": string
+                  }
+                  Update: {
+                    "chips"?: Json,"created_at"?: string,"created_by"?: string | null,"id"?: string,"name"?: string,"owner_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "chip_stacks_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "chip_stacks_owner_id_fkey"
+      columns: ["owner_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"chip_stack_shares": {
+                  Row: {
+                    "created_at": string,"from_id": string,"id": string,"stack_id": string,"to_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"from_id": string,"id"?: string,"stack_id": string,"to_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"from_id"?: string,"id"?: string,"stack_id"?: string,"to_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "chip_stack_shares_from_id_fkey"
+      columns: ["from_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "chip_stack_shares_stack_id_fkey"
+      columns: ["stack_id"]
+isOneToOne: false
+      referencedRelation: "chip_stacks"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "chip_stack_shares_to_id_fkey"
+      columns: ["to_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
       referencedColumns: ["id"]
     }
                   ]
@@ -694,12 +784,74 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
-"create_preset":
-{ Args: { "p_game_kind": string,"p_group": string,"p_money_mode"?: string,"p_name": string,"p_settings": Json }; Returns: {
+"add_shared_preset":
+{ Args: { "p_share": string }; Returns: {
               "created_at": string,
 "created_by": string | null,
 "game_kind": string,
-"group_id": string,
+"owner_id": string,
+"id": string,
+"money_mode": string,
+"name": string,
+"settings": NonNullable<Json>
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "game_presets"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"delete_chip_stack":
+{ Args: { "p_stack": string }; Returns: undefined
+                           },
+"dismiss_preset_share":
+{ Args: { "p_share": string }; Returns: undefined
+                           },
+"add_shared_chip_stack":
+{ Args: { "p_share": string }; Returns: {
+              "chips": Json,
+"created_at": string,
+"created_by": string | null,
+"id": string,
+"name": string,
+"owner_id": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "chip_stacks"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"dismiss_chip_stack_share":
+{ Args: { "p_share": string }; Returns: undefined
+                           },
+"share_chip_stack":
+{ Args: { "p_friends": string[],"p_stack": string }; Returns: number
+                           },
+"save_chip_stack":
+{ Args: { "p_chips": Json,"p_name": string,"p_stack": string | null }; Returns: {
+              "chips": Json,
+"created_at": string,
+"created_by": string | null,
+"id": string,
+"name": string,
+"owner_id": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "chip_stacks"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"share_preset":
+{ Args: { "p_friends": string[],"p_preset": string }; Returns: number
+                           },
+"create_preset":
+{ Args: { "p_game_kind": string,"p_money_mode"?: string,"p_name": string,"p_settings": Json }; Returns: {
+              "created_at": string,
+"created_by": string | null,
+"game_kind": string,
+"owner_id": string,
 "id": string,
 "money_mode": string,
 "name": string,
@@ -1027,7 +1179,7 @@ isOneToOne: false
               "created_at": string,
 "created_by": string | null,
 "game_kind": string,
-"group_id": string,
+"owner_id": string,
 "id": string,
 "money_mode": string,
 "name": string,

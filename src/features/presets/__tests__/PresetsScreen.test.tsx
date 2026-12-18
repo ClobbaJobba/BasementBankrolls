@@ -1,18 +1,25 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import { PresetsScreen } from '../PresetsScreen';
-import { createPreset, listPresets } from '../../../api/presets';
+import { addSharedPreset, createPreset, listMyPresets, listPresetShares } from '../../../api/presets';
 
-jest.mock('expo-router', () => ({ Stack: { Screen: () => null }, useLocalSearchParams: () => ({ id: 'g1' }) }));
-jest.mock('../../../api/groups', () => ({ getGroup: jest.fn().mockResolvedValue({ id: 'g1', currency: 'USD' }) }));
+jest.mock('expo-router', () => ({ Stack: { Screen: () => null }, useFocusEffect: jest.fn() }));
+jest.mock('../../../api/groups', () => ({ listMyGroups: jest.fn().mockResolvedValue([{ id: 'g1', currency: 'USD' }]) }));
+jest.mock('../../../api/chipStacks', () => ({ listChipStacks: jest.fn().mockResolvedValue([]) }));
+jest.mock('../../../api/people', () => ({ listFriends: jest.fn().mockResolvedValue([]) }));
 jest.mock('../../../api/presets', () => ({
-  listPresets: jest.fn(),
+  ...jest.requireActual('../../../api/presets'),
+  listMyPresets: jest.fn(),
+  listPresetShares: jest.fn().mockResolvedValue([]),
+  addSharedPreset: jest.fn(),
+  dismissPresetShare: jest.fn(),
+  sharePreset: jest.fn(),
   createPreset: jest.fn(),
   updatePreset: jest.fn(),
   deletePreset: jest.fn(),
 }));
 
-const list = listPresets as jest.Mock;
+const list = listMyPresets as jest.Mock;
 const create = createPreset as jest.Mock;
 
 beforeEach(() => {
@@ -42,7 +49,7 @@ test('adds a preset in cents', async () => {
   await fireEvent.changeText(screen.getByLabelText('Big blind'), '0.20');
   await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
   await waitFor(() =>
-    expect(create).toHaveBeenCalledWith('g1', 'Dime game', { variant: 'NLH', smallBlindCents: 10, bigBlindCents: 20 }, undefined, 'bank'),
+    expect(create).toHaveBeenCalledWith('Dime game', { variant: 'NLH', smallBlindCents: 10, bigBlindCents: 20 }, undefined, 'bank'),
   );
 });
 
@@ -57,7 +64,7 @@ test('a preset can remember settle up after', async () => {
   await fireEvent.press(screen.getByRole('radio', { name: 'Settle up after' }));
   await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
   await waitFor(() =>
-    expect(create).toHaveBeenCalledWith('g1', 'No bank', { variant: 'NLH', smallBlindCents: 10, bigBlindCents: 20 }, undefined, 'settle'),
+    expect(create).toHaveBeenCalledWith('No bank', { variant: 'NLH', smallBlindCents: 10, bigBlindCents: 20 }, undefined, 'settle'),
   );
 });
 
@@ -80,7 +87,6 @@ test('a preset can set chip values and a standard stack', async () => {
   await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
   await waitFor(() =>
     expect(create).toHaveBeenCalledWith(
-      'g1',
       'Chips',
       {
         variant: 'NLH',
@@ -96,4 +102,27 @@ test('a preset can set chip values and a standard stack', async () => {
       'bank',
     ),
   );
+});
+
+test('a preset added from a friend shows who created it', async () => {
+  list.mockResolvedValue([
+    { id: 'p5', name: 'Bob game', money_mode: 'bank', settings: { variant: 'NLH', smallBlindCents: 10, bigBlindCents: 20 }, createdByName: 'Bob' },
+    { id: 'p6', name: 'Mine', money_mode: 'bank', settings: {}, createdByName: null },
+  ]);
+  await render(<PresetsScreen />);
+  expect(await screen.findByText('Bob game')).toBeTruthy();
+  expect(screen.getAllByText('Created by Bob')).toHaveLength(1);
+});
+
+test('presets friends share wait at the top to be added', async () => {
+  list.mockResolvedValue([]);
+  (listPresetShares as jest.Mock).mockResolvedValueOnce([
+    { id: 'sh1', fromName: 'Bob', createdByName: 'Alice', preset: { id: 'p7', name: 'Deep stack', money_mode: 'bank', settings: {} } },
+  ]);
+  await render(<PresetsScreen />);
+  expect(await screen.findByText('Deep stack')).toBeTruthy();
+  expect(screen.getByText('Created by Alice')).toBeTruthy();
+  expect(screen.getByText('Sent by Bob')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Add' }));
+  await waitFor(() => expect(addSharedPreset).toHaveBeenCalledWith('sh1'));
 });

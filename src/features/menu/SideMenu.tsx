@@ -116,7 +116,7 @@ export function SideMenu({ open, onClose, requestCount }: { open: boolean; onClo
             <MenuItem symbol="gearshape" fallback="⚙︎" title="Settings" onPress={() => go('/settings')} />
           </View>
           <View style={styles.section}>
-            <MenuItem symbol="square.grid.2x2" fallback="▦" title="Presets" sub="Saved game setups for your groups" onPress={() => go('/presets')} />
+            <MenuItem symbol="square.grid.2x2" fallback="▦" title="Presets" sub="Your saved game setups, to share with friends" onPress={() => go('/presets')} />
             <MenuItem symbol="circle.grid.2x2" fallback="◎" title="Chip tool" sub="Your chips and what they're worth" onPress={() => go('/chip-tool')} />
           </View>
           <View style={styles.section}>
