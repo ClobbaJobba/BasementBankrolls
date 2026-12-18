@@ -59,7 +59,16 @@ function RootNavigator() {
         <Stack.Screen name="chip-tool" options={{ headerShown: true, title: 'Chip tool' }} />
         <Stack.Screen name="account" options={{ headerShown: true, title: 'Your account' }} />
         <Stack.Screen name="guest/[id]" options={{ headerShown: true, title: 'Guest' }} />
-        <Stack.Screen name="comments" options={{ headerShown: true, title: 'Comments', presentation: 'modal' }} />
+        <Stack.Screen
+          name="comments"
+          options={{
+            presentation: 'formSheet',
+            sheetAllowedDetents: [0.65, 1],
+            sheetGrabberVisible: true,
+            sheetCornerRadius: 20,
+            contentStyle: { backgroundColor: colors.surface },
+          }}
+        />
       </Stack.Protected>
     </Stack>
   );

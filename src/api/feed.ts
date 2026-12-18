@@ -32,6 +32,8 @@ export interface FeedPost {
   name: string | null;
   fallbackName: string;
   groupName: string | null;
+  /** Set when you're in the post's group, so its name can open the group's page. */
+  groupId?: string | null;
   /** The group's picture's path in 'group-pictures'. */
   groupAvatar?: string | null;
   /** How many people like this post, and whether you're one of them. */

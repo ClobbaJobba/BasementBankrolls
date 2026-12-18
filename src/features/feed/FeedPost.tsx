@@ -15,13 +15,18 @@ import { useRecapShare } from '../recap/RecapCard';
 import { inOutText } from './inOut';
 import { PhotoCarousel, type CarouselPhoto } from './PhotoCarousel';
 import { photoOptions } from './photoActions';
-import { PlayerBoard, PostActions, PostHeader, postDate, StatRow, type Stat } from './PostParts';
+import { GroupLink, PlayerBoard, PostActions, PostHeader, postDate, StatRow, type Stat } from './PostParts';
 
 interface Props {
   post: Post;
   urls: Record<string, string>;
   myUserId: string | null;
   onChange(): void;
+  /**
+   * Tags a player's post as a "Session" (from a group's game) or a "Personal log", so they
+   * read apart like the feed's session recaps. The Logs tab, which only has your own posts, sets it.
+   */
+  tagKind?: boolean;
 }
 
 /**
@@ -86,7 +91,7 @@ function useShare(post: Post, title: string) {
   return { canShare: !!recap, ...share };
 }
 
-function PlayerPost({ post, urls, myUserId, onChange }: Props) {
+function PlayerPost({ post, urls, myUserId, onChange, tagKind }: Props) {
   const player = post.players[0];
   const sessionName = sessionTitle({ name: post.name }, post.fallbackName);
   const title = player?.title || sessionName;
@@ -110,11 +115,12 @@ function PlayerPost({ post, urls, myUserId, onChange }: Props) {
         ]),
     ...timePlayed(post),
   ].slice(0, 3);
-  const where = post.isPersonal ? 'Personal log' : post.groupName;
   const others = post.others ?? [];
+  const openSession = post.sessionId ? () => router.push(`/session/${post.sessionId}`) : undefined;
+  const badge = post.isPersonal ? 'Personal log' : tagKind ? 'Session' : undefined;
 
   return (
-    <Card onPress={post.sessionId ? () => router.push(`/session/${post.sessionId}`) : undefined} label={post.sessionId ? `Open ${title}` : undefined}>
+    <Card onPress={openSession} label={post.sessionId ? `Open ${title}` : undefined}>
       <PostHeader
         avatarName={player.name}
         avatarPath={player.avatar}
@@ -123,7 +129,15 @@ function PlayerPost({ post, urls, myUserId, onChange }: Props) {
             {player.username ?? player.name}
           </ProfileLink>
         }
-        sub={[postDate(post.startedAt), where].filter(Boolean).join(' · ')}
+        badge={badge}
+        badgeTone={post.isPersonal ? 'muted' : 'accent'}
+        sub={
+          <>
+            {postDate(post.startedAt)}
+            {post.groupName ? ' · ' : null}
+            {post.groupName ? <GroupLink groupId={post.groupId} name={post.groupName} style={styles.groupLink} /> : null}
+          </>
+        }
       />
       <Text style={styles.title}>{title}</Text>
       {player.title && player.title !== sessionName ? <Text style={styles.session}>{sessionName}</Text> : null}
@@ -133,6 +147,7 @@ function PlayerPost({ post, urls, myUserId, onChange }: Props) {
       {share.offscreen}
       <PlayerBoard
         heading={`At the table · ${post.playerCount} players`}
+        onPressRow={openSession}
         rows={others.map((o, n) => {
           const r = pickResult(o.results, 'combined');
           return {
@@ -163,14 +178,15 @@ function RecapPost({ post, urls, myUserId, onChange }: Props) {
     ...timePlayed(post),
   ];
   const groupName = post.groupName ?? post.fallbackName;
+  const openSession = post.sessionId ? () => router.push(`/session/${post.sessionId}`) : undefined;
 
   return (
-    <Card onPress={post.sessionId ? () => router.push(`/session/${post.sessionId}`) : undefined} label={post.sessionId ? `Open ${title}` : undefined}>
+    <Card onPress={openSession} label={post.sessionId ? `Open ${title}` : undefined}>
       <PostHeader
         avatarName={groupName}
         avatarPath={post.groupAvatar}
         bucket="group-pictures"
-        name={groupName}
+        name={<GroupLink groupId={post.groupId} name={groupName} />}
         badge="Session recap"
         sub={formatSessionTimes(post.startedAt, post.endedAt)}
       />
@@ -178,6 +194,7 @@ function RecapPost({ post, urls, myUserId, onChange }: Props) {
       <StatRow stats={stats} />
       <PlayerBoard
         ranked
+        onPressRow={openSession}
         rows={players.map((p) => {
           const result = pickResult(p.results, 'combined');
           return {
@@ -204,5 +221,6 @@ function RecapPost({ post, urls, myUserId, onChange }: Props) {
 const styles = StyleSheet.create({
   title: { color: colors.text, fontSize: 22, fontWeight: '800', marginTop: space.xs },
   session: { color: colors.muted, fontSize: 13, marginTop: -space.xs },
+  groupLink: { color: colors.text, fontWeight: '600' },
   caption: { color: colors.text, fontSize: 16, lineHeight: 22 },
 });
