@@ -20,17 +20,14 @@ import { Body, Title } from '../../ui/Title';
 import { gameTypeOptions } from '../filters/logFilters';
 import { BankrollGraphCard } from './BankrollGraphCard';
 import { buildLines, ME, shortDate } from './bankrollGraph';
-import { bankrollRange, periodLabel, type BankrollPeriod } from './bankrollRange';
+import { bankrollRange, isBankrollPeriod, periodChip, periodLabel, type BankrollPeriod } from './bankrollRange';
 import { recordHeadline, recordText, rivalPerson, rivalryCurrencies, rivalryDomain, rivalryGraphRows, summarizeRivalry } from './rivals';
 
-/** The rivalry screen's time frames: the Stats ones plus All time (the default from a profile). */
-type RivalryPeriod = Exclude<BankrollPeriod, 'custom'> | 'all' | 'custom';
-const BASE_PERIODS: RivalryPeriod[] = ['week', 'month', 'year', 'all'];
-const rivalryPeriodLabel: Record<RivalryPeriod, string> = { ...periodLabel, all: 'All time' };
-
-function isPeriod(p: string | undefined): p is RivalryPeriod {
-  return p === 'week' || p === 'month' || p === 'year' || p === 'all' || p === 'custom';
-}
+/** The rivalry screen's time frames: the Stats ones (All time is the default from a profile).
+ *  Custom only shows when Stats passed its days along. */
+type RivalryPeriod = BankrollPeriod;
+const BASE_PERIODS: RivalryPeriod[] = ['7d', '30d', '90d', 'ytd', 'all'];
+const isPeriod = isBankrollPeriod;
 
 /**
  * You vs one person (route /rival/<id>), counting only the sessions you both played: your
@@ -51,7 +48,7 @@ export function RivalryScreen() {
     period === 'all'
       ? {}
       : period === 'custom'
-        ? { from: params.from, ...(params.to ? { to: params.to } : {}) }
+        ? { ...(params.from ? { from: params.from } : {}), ...(params.to ? { to: params.to } : {}) }
         : bankrollRange(period, new Date());
   const key = period === 'custom' ? `${params.from}|${params.to}` : period;
 
@@ -113,7 +110,8 @@ export function RivalryScreen() {
         options={periods}
         value={period}
         onChange={setPeriod}
-        format={(p) => (p === 'custom' ? 'Custom' : rivalryPeriodLabel[p])}
+        format={(p) => periodChip[p]}
+        describe={(p) => periodLabel[p]}
         fill
       />
       <View style={styles.filters}>

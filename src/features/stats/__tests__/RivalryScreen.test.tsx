@@ -53,7 +53,7 @@ test('shows the record, both nets, best and worst nights, the graph and the shar
 });
 
 test('keeps the time frame and game type it was opened with from Stats', async () => {
-  mockParams = { id: 'bob', period: 'month', kind: 'poker_cash' };
+  mockParams = { id: 'bob', period: '30d', kind: 'poker_cash' };
   await render(<RivalryScreen />);
   await screen.findByText('2–1');
   expect(sessions).toHaveBeenCalledWith('bob', { from: expect.any(String) }, 'poker_cash');

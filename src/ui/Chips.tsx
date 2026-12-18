@@ -8,15 +8,19 @@ interface Props<T extends string> {
   value: T;
   onChange(value: T): void;
   format?: (value: T) => string;
+  /** What a screen reader says for each chip, when the shown text is short (like "30D"). */
+  describe?: (value: T) => string;
+  /** Leave the label off the screen (it's still read out). */
+  hideLabel?: boolean;
   /** Share one row equally instead of wrapping (for short lists that must fit across). */
   fill?: boolean;
 }
 
 /** A row of pill buttons where exactly one is selected (like a segmented control). */
-export function Chips<T extends string>({ label, options, value, onChange, format, fill }: Props<T>) {
+export function Chips<T extends string>({ label, options, value, onChange, format, describe, hideLabel, fill }: Props<T>) {
   return (
     <View style={styles.wrap} accessibilityRole="radiogroup" accessibilityLabel={label}>
-      <Text style={styles.label}>{label}</Text>
+      {hideLabel ? null : <Text style={styles.label}>{label}</Text>}
       <View style={[styles.row, fill && styles.fillRow]}>
         {options.map((o) => {
           const selected = o === value;
@@ -24,7 +28,7 @@ export function Chips<T extends string>({ label, options, value, onChange, forma
             <Pressable
               key={o}
               accessibilityRole="radio"
-              accessibilityLabel={format ? format(o) : o}
+              accessibilityLabel={describe ? describe(o) : format ? format(o) : o}
               accessibilityState={{ selected }}
               onPress={() => onChange(o)}
               style={[styles.chip, fill && styles.fillChip, selected && styles.selected]}

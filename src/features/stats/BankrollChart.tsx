@@ -4,7 +4,7 @@ import Svg, { Circle, G, Line, Polyline, Text as SvgText } from 'react-native-sv
 
 import { formatMoney, moneyTone } from '../../lib/money';
 import { colors, space } from '../../ui/theme';
-import { axisMoney, niceTicks, shortDate, valuesAt, type GraphLine } from './bankrollGraph';
+import { axisMoney, nearestSession, niceTicks, sessionResultsAt, sessionTimes, shortDate, valuesAt, type GraphLine } from './bankrollGraph';
 
 const DEFAULT_HEIGHT = 220;
 const PAD = { left: 52, right: 12, top: 10, bottom: 24 };
@@ -21,7 +21,8 @@ interface Props {
 
 /**
  * Running-bankroll lines on one money axis, with the $0 line marked. Touch and drag across
- * the chart to read everyone's total on that day.
+ * the chart and it locks onto the nearest logged session: its date, each person's total
+ * then, and what that session won or lost for whoever played it.
  */
 export function BankrollChart({ lines, currency, start, end, width: fixedWidth, height = DEFAULT_HEIGHT }: Props) {
   const [measured, setWidth] = useState(0);
@@ -39,9 +40,11 @@ export function BankrollChart({ lines, currency, start, end, width: fixedWidth, 
   const y = (c: number) => PAD.top + (1 - (c - yMin) / (yMax - yMin)) * plotH;
   const withYear = new Date(start).getFullYear() !== new Date(end).getFullYear();
 
+  const times = sessionTimes(lines);
   const onTouch = (e: GestureResponderEvent) => {
     const px = Math.min(Math.max(e.nativeEvent.locationX, PAD.left), PAD.left + plotW);
-    setTouchT(start + ((px - PAD.left) / plotW) * span);
+    const snapped = nearestSession(times, start + ((px - PAD.left) / plotW) * span);
+    if (snapped !== touchT) setTouchT(snapped);
   };
 
   // Each line steps at a session: flat until the session, then up or down to the new total.
@@ -55,6 +58,7 @@ export function BankrollChart({ lines, currency, start, end, width: fixedWidth, 
   };
   const showDots = lines.reduce((n, l) => n + l.sessions, 0) <= 80;
   const readout = touchT === null ? null : valuesAt(lines, touchT);
+  const played = touchT === null ? new Map<string, number>() : sessionResultsAt(lines, touchT);
 
   return (
     <View style={{ height: height }}>
@@ -116,7 +120,15 @@ export function BankrollChart({ lines, currency, start, end, width: fixedWidth, 
               </G>
             ))}
             {touchT !== null ? (
-              <Line x1={x(touchT)} x2={x(touchT)} y1={PAD.top} y2={PAD.top + plotH} stroke={colors.text} strokeWidth={1} opacity={0.6} />
+              <G>
+                <Line x1={x(touchT)} x2={x(touchT)} y1={PAD.top} y2={PAD.top + plotH} stroke={colors.text} strokeWidth={1} opacity={0.6} />
+                {/* A bigger ring on each session the line locked onto. */}
+                {(readout ?? [])
+                  .filter(({ line }) => played.has(line.id))
+                  .map(({ line, cents }) => (
+                    <Circle key={line.id} cx={x(touchT)} cy={y(cents)} r={6} fill={line.color} stroke={colors.surface} strokeWidth={2} />
+                  ))}
+              </G>
             ) : null}
           </Svg>
         ) : null}
@@ -124,19 +136,31 @@ export function BankrollChart({ lines, currency, start, end, width: fixedWidth, 
       {readout ? (
         <View style={styles.readout} pointerEvents="none">
           <Text style={styles.readoutDate}>{shortDate(touchT ?? start, true)}</Text>
-          {readout.map(({ line, cents }) => (
-            <Text key={line.id} style={styles.readoutRow}>
-              <Text style={{ color: line.color }}>● </Text>
-              {line.isMe ? 'You' : line.name}{' '}
-              <Text style={moneyTone(cents) === 'win' ? styles.win : moneyTone(cents) === 'loss' ? styles.loss : undefined}>
-                {formatMoney(cents, currency, { sign: true })}
+          {readout.map(({ line, cents }) => {
+            const session = played.get(line.id);
+            return (
+              <Text key={line.id} style={styles.readoutRow}>
+                <Text style={{ color: line.color }}>● </Text>
+                {line.isMe ? 'You' : line.name}{' '}
+                <Text style={toneStyle(cents)}>{formatMoney(cents, currency, { sign: true })}</Text>
+                {session !== undefined ? (
+                  <Text style={styles.readoutSession}>
+                    {'  this session '}
+                    <Text style={toneStyle(session)}>{formatMoney(session, currency, { sign: true })}</Text>
+                  </Text>
+                ) : null}
               </Text>
-            </Text>
-          ))}
+            );
+          })}
         </View>
       ) : null}
     </View>
   );
+}
+
+function toneStyle(cents: number) {
+  const t = moneyTone(cents);
+  return t === 'win' ? styles.win : t === 'loss' ? styles.loss : undefined;
 }
 
 const styles = StyleSheet.create({
@@ -155,6 +179,7 @@ const styles = StyleSheet.create({
   },
   readoutDate: { color: colors.muted, fontSize: 13, fontWeight: '600' },
   readoutRow: { color: colors.text, fontSize: 13 },
+  readoutSession: { color: colors.muted, fontSize: 12 },
   win: { color: colors.win },
   loss: { color: colors.loss },
 });
