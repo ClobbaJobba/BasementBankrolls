@@ -1,12 +1,26 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { Alert } from 'react-native';
+import { ActionSheetIOS, Alert } from 'react-native';
 
 import { cleanInviteCode } from '../../../api/groups';
-import { HomeScreen, peopleCount } from '../HomeScreen';
+import { addGroup, clockSince, HomeScreen, peopleCount } from '../HomeScreen';
 
-jest.mock('expo-router', () => ({ router: { push: jest.fn() }, useFocusEffect: () => undefined }));
+const mockPush = jest.fn();
+jest.mock('expo-router', () => ({ router: { push: (p: string) => mockPush(p) }, useFocusEffect: () => undefined }));
 jest.mock('../../../lib/supabase', () => ({ supabase: {} }));
-jest.mock('../../../api/sessions', () => ({ getMyLiveSession: () => Promise.resolve(null) }));
+let mockLive: unknown = null;
+jest.mock('../../../api/sessions', () => ({ getMyLiveSession: () => Promise.resolve(mockLive) }));
+jest.mock('../../../api/stats', () => ({
+  getMyResults: () =>
+    Promise.resolve([
+      { group_id: 'g1', is_personal: false, result_cents: 4500 },
+      { group_id: 'g1', is_personal: false, result_cents: -1000 },
+      { group_id: 'p', is_personal: true, result_cents: 9999 },
+    ]),
+}));
+beforeEach(() => {
+  mockLive = null;
+  mockPush.mockClear();
+});
 jest.mock('../../../api/groups', () => ({
   ...jest.requireActual('../../../api/groups'),
   requestToJoin: jest.fn(),
@@ -17,15 +31,29 @@ jest.mock('../../../api/groups', () => ({
     ]),
 }));
 
-test('shows join and create at the top (no title under the top bar), and each group\'s people', async () => {
+test("each group shows your role, its people and your net there (no title under the top bar)", async () => {
   await render(<HomeScreen />);
-  expect(screen.queryByText('Your groups')).toBeNull();
   expect(screen.queryByText(/^Hi,/)).toBeNull();
-  expect(screen.getByRole('button', { name: 'Join a group' })).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Create a group' })).toBeTruthy();
-  expect(await screen.findByText('3 people')).toBeTruthy();
-  expect(screen.getByText('Lucas, Sam, Jo')).toBeTruthy();
-  expect(screen.queryByText('USD')).toBeNull();
+  expect(await screen.findByText('3 people · Lucas, Sam, Jo')).toBeTruthy();
+  expect(screen.getByText('Your groups · 2')).toBeTruthy();
+  expect(screen.getByText('Owner')).toBeTruthy();
+  expect(await screen.findByText('+$35.00')).toBeTruthy();
+  expect(screen.getByText('No finished games yet')).toBeTruthy();
+});
+
+test('a live session gets a hero card with its clock', async () => {
+  mockLive = { sessionId: 's1', groupId: 'g2', groupName: 'Sunday game', startedAt: new Date(Date.now() - 3_725_000).toISOString() };
+  await render(<HomeScreen />);
+  expect(await screen.findByText('1:02:05')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Back to the table' }));
+  expect(mockPush).toHaveBeenCalledWith('/session/s1');
+});
+
+test('the + asks whether to create or join', () => {
+  const sheet = jest.spyOn(ActionSheetIOS, 'showActionSheetWithOptions').mockImplementation((_o, cb) => cb(0));
+  addGroup();
+  expect(mockPush).toHaveBeenCalledWith('/group/new');
+  sheet.mockRestore();
 });
 
 test('a group with a session going shows LIVE', async () => {
@@ -33,6 +61,7 @@ test('a group with a session going shows LIVE', async () => {
   expect(await screen.findByLabelText('Sunday game, live session now')).toBeTruthy();
   expect(screen.getByLabelText('Friday crew')).toBeTruthy();
   expect(screen.getAllByText('LIVE')).toHaveLength(1);
+  expect(clockSince(new Date(0), new Date(59_000))).toBe('0:00:59');
 });
 
 test('people counts read naturally', () => {
@@ -51,8 +80,9 @@ test('joining with a code sends a request', async () => {
   requestToJoin.mockResolvedValue({ groupId: 'g2', groupName: 'Sunday', status: 'requested' });
   const prompt = jest.spyOn(Alert, 'prompt').mockImplementation(() => undefined);
   const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
-  await render(<HomeScreen />);
-  await fireEvent.press(screen.getByRole('button', { name: 'Join a group' }));
+  const sheet = jest.spyOn(ActionSheetIOS, 'showActionSheetWithOptions').mockImplementation((_o, cb) => cb(1));
+  addGroup();
+  sheet.mockRestore();
   const buttons = prompt.mock.calls[0][2] as { text: string; onPress?: (v: string) => void }[];
   buttons.find((b) => b.text === 'Join')?.onPress?.('k7qm3p');
   await waitFor(() => expect(alert).toHaveBeenCalledWith('Request sent', expect.stringContaining('Sunday')));

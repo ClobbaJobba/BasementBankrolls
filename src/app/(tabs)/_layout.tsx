@@ -1,11 +1,13 @@
 import { router, Tabs } from 'expo-router';
 
+import { addGroup } from '../../features/home/HomeScreen';
 import { TopBar, type TopBarAction } from '../../features/menu/TopBar';
 import { colors } from '../../ui/theme';
 
 /** The gold + in the top bar, for the tabs that have a main action. */
 const ACTIONS: Record<string, TopBarAction> = {
   logs: { label: 'New entry', onPress: () => router.push('/log/new') },
+  index: { label: 'Add a group', onPress: addGroup },
 };
 
 export default function TabsLayout() {
