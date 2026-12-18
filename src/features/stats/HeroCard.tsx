@@ -9,6 +9,7 @@ import { Button } from '../../ui/Button';
 import { IconButton } from '../../ui/IconButton';
 import { colors, radius, space } from '../../ui/theme';
 import { Sparkline } from './Sparkline';
+import { useCountUp } from './useCountUp';
 import type { StatsSummary } from './statsSummary';
 
 /** Fewer sessions than this and Overview asks you to log more before showing trends. */
@@ -92,6 +93,8 @@ export function HeroCard({ s, who }: { s: StatsSummary; who: HeroWho }) {
 
 function HeroBody({ s, who, onShare, big }: { s: StatsSummary; who: HeroWho; onShare?: () => void; big?: boolean }) {
   const money = (c: number) => formatMoney(c, s.currency, { sign: true });
+  // The big number counts up on screen; the shared picture shows the real figure straight away.
+  const counted = useCountUp(s.netCents, !big && !!onShare);
   const tone = (c: number | null) => {
     const t = c === null ? undefined : moneyTone(c);
     return t ? { color: colors[t] } : undefined;
@@ -123,7 +126,7 @@ function HeroBody({ s, who, onShare, big }: { s: StatsSummary; who: HeroWho; onS
       </View>
       <Text style={styles.label}>{`Net profit · ${s.currency}`}</Text>
       <Text style={[styles.net, big && styles.netBig, tone(s.netCents)]} accessibilityLabel={`Net profit ${money(s.netCents)}`}>
-        {money(s.netCents)}
+        {money(counted)}
       </Text>
       {s.sessions < TREND_MIN_SESSIONS ? (
         <UnlockBody sessions={s.sessions} showButton={!big} />

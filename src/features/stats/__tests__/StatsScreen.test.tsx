@@ -121,7 +121,7 @@ test('under 3 sessions the card asks you to log more; with none it says so on it
   await fireEvent.press(screen.getByRole('button', { name: 'Game type: All game types' }));
   await fireEvent.press(screen.getByRole('radio', { name: 'Flips' }));
   // One flip: the net still shows, the trends wait.
-  expect(screen.getByText('+$4.00')).toBeTruthy();
+  expect(await screen.findByText('+$4.00')).toBeTruthy();
   expect(screen.getByText('Log a few more to unlock trends')).toBeTruthy();
   expect(screen.getByText('1 of 3 sessions')).toBeTruthy();
   expect(screen.queryByText('Best night')).toBeNull();
@@ -178,7 +178,7 @@ test('the pinned bar filters by logs and game type', async () => {
   await fireEvent.press(screen.getByRole('radio', { name: 'All logs' }));
   await fireEvent.press(screen.getByRole('button', { name: 'Game type: All game types' }));
   await fireEvent.press(screen.getByRole('radio', { name: 'Flips' }));
-  expect(screen.getByText('+$4.00')).toBeTruthy();
+  expect(await screen.findByText('+$4.00')).toBeTruthy();
 });
 
 test('there are four tabs, and Advanced shows every stat with an (i)', async () => {
@@ -230,7 +230,7 @@ test('the pinned game type narrows Overview, Advanced and the graph together', a
   await waitFor(() => expect(series).toHaveBeenLastCalledWith([], expect.anything(), 'flips'));
   expect(screen.getByText(/· Flips$/)).toBeTruthy();
   await fireEvent.press(screen.getByRole('tab', { name: 'Overview' }));
-  expect(screen.getByText('+$4.00')).toBeTruthy();
+  expect(await screen.findByText('+$4.00')).toBeTruthy();
   // There's only one game type menu on the screen.
   expect(screen.getAllByRole('button', { name: /^Game type/ })).toHaveLength(1);
 });
