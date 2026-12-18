@@ -21,8 +21,8 @@ const openProfile = (id: string) => router.push(`/user/${id}`);
 
 /**
  * Edit profile (route /account, opened from Edit profile on your own profile page, or your own
- * row on the Players tab): your picture (tap it to change), your display name, your bio (saves as you type), and Friend requests
- * when any are waiting. Your friends and guests are on the Players tab.
+ * row on the Players tab): your picture (tap it to change), your display name, your bio (saves as you type), and Follow requests
+ * when any are waiting. Friends, following and followers are on the Players tab.
  */
 export function AccountScreen() {
   const { profile, refreshProfile } = useAuth();
@@ -98,11 +98,11 @@ export function AccountScreen() {
       {incoming.length > 0 ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Friend requests, ${incoming.length}`}
+          accessibilityLabel={`Follow requests, ${incoming.length}`}
           onPress={() => router.push('/requests')}
           style={styles.requests}
         >
-          <Text style={styles.requestsText}>{`Friend requests (${incoming.length})`}</Text>
+          <Text style={styles.requestsText}>{`Follow requests (${incoming.length})`}</Text>
           <Text style={styles.requestsText}>›</Text>
         </Pressable>
       ) : null}

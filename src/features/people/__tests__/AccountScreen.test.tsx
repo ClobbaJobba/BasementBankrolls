@@ -19,17 +19,17 @@ jest.mock('../../../api/people', () => ({
   BIO_MAX: 160,
 }));
 
-test('no Totals section, and a Friend requests button when some are waiting', async () => {
+test('no Totals section, and a Follow requests button when some are waiting', async () => {
   const { router } = jest.requireMock('expo-router') as { router: { push: jest.Mock } };
-  (listIncomingRequests as jest.Mock).mockResolvedValue({ friends: [], follows: [{ id: 'u3', username: 'carol', displayName: 'Carol' }] });
+  (listIncomingRequests as jest.Mock).mockResolvedValue({ follows: [{ id: 'u3', username: 'carol', displayName: 'Carol' }] });
   await render(<AccountScreen />);
-  await fireEvent.press(await screen.findByRole('button', { name: 'Friend requests, 1' }));
+  await fireEvent.press(await screen.findByRole('button', { name: 'Follow requests, 1' }));
   expect(router.push).toHaveBeenCalledWith('/requests');
   expect(screen.queryByText('Totals')).toBeNull();
 });
 
 test('changing your display name saves it, keeping your username', async () => {
-  (listIncomingRequests as jest.Mock).mockResolvedValue({ friends: [], follows: [] });
+  (listIncomingRequests as jest.Mock).mockResolvedValue({ follows: [] });
   (claimUsername as jest.Mock).mockResolvedValue({});
   await render(<AccountScreen />);
   expect(screen.queryByRole('button', { name: 'Save name' })).toBeNull();

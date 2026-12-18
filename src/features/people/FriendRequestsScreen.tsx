@@ -3,7 +3,7 @@ import { useCallback } from 'react';
 import { Alert, StyleSheet, View } from 'react-native';
 
 import { approveJoinRequest, declineJoinRequest, listMyJoinRequests, type MyJoinRequest } from '../../api/groups';
-import { listIncomingRequests, respondFollowRequest, respondFriendRequest, type PersonSummary } from '../../api/people';
+import { listIncomingRequests, respondFollowRequest, type PersonSummary } from '../../api/people';
 import { useAsync } from '../../lib/useAsync';
 import { Button } from '../../ui/Button';
 import { Card, SectionTitle } from '../../ui/Card';
@@ -13,15 +13,12 @@ import { ErrorView, Loading } from '../../ui/StateViews';
 import { space } from '../../ui/theme';
 import { Body } from '../../ui/Title';
 
-/** The requests waiting for you, as one list: friend requests, then follow requests. */
-export function incomingList(data: { friends: PersonSummary[]; follows: PersonSummary[] } | null | undefined) {
-  return [
-    ...(data?.friends ?? []).map((p) => ({ kind: 'friend' as const, p, label: 'wants to be friends' })),
-    ...(data?.follows ?? []).map((p) => ({ kind: 'follow' as const, p, label: 'wants to follow you' })),
-  ];
+/** The people waiting for you: follow requests to your private profile. */
+export function incomingList(data: { follows: PersonSummary[] } | null | undefined) {
+  return (data?.follows ?? []).map((p) => ({ kind: 'follow' as const, p, label: 'wants to follow you' }));
 }
 
-/** Everything that needs your answer: people asking to be friends or follow you, and people asking to join groups you run. */
+/** Everything that needs your answer: people asking to follow you, and people asking to join groups you run. */
 export async function loadAllRequests() {
   const [people, joins] = await Promise.all([listIncomingRequests(), listMyJoinRequests()]);
   return { people, joins };
@@ -47,7 +44,7 @@ function Answer({ onAnswer }: { onAnswer(accept: boolean): void }) {
 }
 
 /**
- * Requests (route /requests, opened from the side menu): friend and follow requests, then
+ * Requests (route /requests, opened from the side menu): follow requests, then
  * requests to join any group you own or admin.
  */
 export function FriendRequestsScreen() {
@@ -80,7 +77,7 @@ export function FriendRequestsScreen() {
         <Card key={`${kind}:${p.id}`}>
           <PersonRow name={p.displayName} username={`${p.username} ${label}`} avatarPath={p.avatarPath} onPress={() => router.push(`/user/${p.id}`)} />
           <Answer
-            onAnswer={(accept) => settle(kind === 'friend' ? respondFriendRequest(p.id, accept) : respondFollowRequest(p.id, accept))}
+            onAnswer={(accept) => settle(respondFollowRequest(p.id, accept))}
           />
         </Card>
       ))}

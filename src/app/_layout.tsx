@@ -53,7 +53,7 @@ function RootNavigator() {
         <Stack.Screen name="rival/[id]" options={{ headerShown: true, title: 'Rivalry' }} />
         <Stack.Screen name="settings" options={{ headerShown: true, title: 'Settings' }} />
         <Stack.Screen name="log/[id]" options={{ headerShown: true, title: 'Log' }} />
-        <Stack.Screen name="find-people" options={{ headerShown: true, title: 'Add friends', presentation: 'modal' }} />
+        <Stack.Screen name="find-people" options={{ headerShown: true, title: 'Find people', presentation: 'modal' }} />
         <Stack.Screen name="requests" options={{ headerShown: true, title: 'Requests' }} />
         <Stack.Screen name="presets" options={{ headerShown: true, title: 'Game Presets' }} />
         <Stack.Screen name="chip-tool" options={{ headerShown: true, title: 'Chip Denominations' }} />

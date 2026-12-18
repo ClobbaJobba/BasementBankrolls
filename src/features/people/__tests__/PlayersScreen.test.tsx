@@ -1,69 +1,112 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { Alert } from 'react-native';
 
-import { playerEntries, PlayersScreen } from '../PlayersScreen';
-import { listMyGroups } from '../../../api/groups';
-import { listMyGuests, playerMatches, type Guest } from '../../../api/guests';
-import { listFriends } from '../../../api/people';
+import { playerTabs, PlayersScreen, recordLine, rowButton } from '../PlayersScreen';
+import { playerMatches } from '../../../api/guests';
+import { followUser, listMyPeople, listSuggestedPeople, respondFollowRequest, unfollowUser, type MyPerson } from '../../../api/people';
+import { getRivals } from '../../../api/stats';
 
 jest.mock('expo-router', () => ({ router: { push: jest.fn() }, useFocusEffect: () => undefined }));
 jest.mock('expo-image', () => ({ Image: () => null }));
 jest.mock('expo-symbols', () => ({ SymbolView: ({ fallback }: { fallback: unknown }) => fallback }));
 jest.mock('../../../lib/supabase', () => ({ supabase: {} }));
-jest.mock('../../../lib/auth', () => ({
-  useAuth: () => ({ profile: { id: 'me', username: 'lucas', display_name: 'Lucas', visibility: 'private', avatar_url: null } }),
-}));
 jest.mock('../../../api/avatars', () => ({ avatarUrl: () => null }));
-jest.mock('../../../api/people', () => ({ listFriends: jest.fn() }));
-jest.mock('../../../api/groups', () => ({ listMyGroups: jest.fn() }));
-jest.mock('../../../api/guests', () => ({
-  ...jest.requireActual('../../../api/guests'),
-  listMyGuests: jest.fn(),
+jest.mock('../../../api/people', () => ({
+  listMyPeople: jest.fn(),
+  listSuggestedPeople: jest.fn(),
+  followUser: jest.fn(),
+  unfollowUser: jest.fn(),
+  respondFollowRequest: jest.fn(),
 }));
+jest.mock('../../../api/stats', () => ({ getRivals: jest.fn() }));
 
-const bob: Guest = { id: 'g1', groupId: 'grp', groupName: 'Friday', currency: 'USD', displayName: 'Bob', sessionsPlayed: 2, resultCents: 1500 };
-const friends = [
-  { id: 'u2', username: 'cheese', displayName: 'cheese' },
-  { id: 'u4', username: 'pop', displayName: 'Pop' },
+const p = (id: string, name: string, iFollow: MyPerson['iFollow'], followsMe: MyPerson['followsMe']): MyPerson => ({
+  id,
+  username: name.toLowerCase(),
+  displayName: name,
+  iFollow,
+  followsMe,
+});
+const people = [
+  p('u1', 'Ethan', 'active', 'active'),
+  p('u2', 'Jess', 'active', null),
+  p('u3', 'Tom', 'pending', null),
+  p('u4', 'Chris', null, 'active'),
+  p('u5', 'Kyle', null, 'pending'),
 ];
+const rival = (user_id: string, sessions: number, my_net_cents: number, currency = 'USD') => ({
+  user_id, display_name: '', username: '', avatar_url: null, currency, sessions, wins: 0, losses: 0, ties: 0,
+  my_net_cents, their_net_cents: 0, best_margin_cents: null, worst_margin_cents: null, last_played_at: '',
+});
 
 beforeEach(() => {
-  (listFriends as jest.Mock).mockResolvedValue(friends);
-  (listMyGuests as jest.Mock).mockResolvedValue([bob]);
-  (listMyGroups as jest.Mock).mockResolvedValue([{ id: 'grp', name: 'Friday' }]);
+  jest.clearAllMocks();
+  (listMyPeople as jest.Mock).mockResolvedValue(people);
+  (listSuggestedPeople as jest.Mock).mockResolvedValue([{ id: 'u9', username: 'sam', displayName: 'Sam', groupName: 'Friday', sessionsTogether: 6 }]);
+  (getRivals as jest.Mock).mockResolvedValue([rival('u1', 14, 6400)]);
 });
 
-test('All lists you first, then friends and guests by name, with a count', async () => {
+test('Friends shows people who follow each other, with your record together', async () => {
   await render(<PlayersScreen />);
-  expect(await screen.findByLabelText('4 players')).toBeTruthy();
-  expect(screen.getByText('You')).toBeTruthy();
-  expect(screen.getByText('Guest · Friday')).toBeTruthy();
-  expect(screen.getByText('@cheese')).toBeTruthy();
+  expect(await screen.findByText("14 games together · you're +$64.00")).toBeTruthy();
+  expect(screen.getByRole('tab', { name: 'Friends 1' })).toBeTruthy();
+  expect(screen.getByRole('tab', { name: 'Following 3' })).toBeTruthy();
+  expect(screen.getByRole('tab', { name: 'Followers 2' })).toBeTruthy();
+  expect(screen.queryByText('Jess')).toBeNull();
+  expect(screen.queryByText(/Guest/)).toBeNull();
 });
 
-test('the Guests tab shows only guests, and opens a guest', async () => {
-  const { router } = jest.requireMock('expo-router') as { router: { push: jest.Mock } };
+test('Following lists everyone you follow, then people from your groups to follow', async () => {
   await render(<PlayersScreen />);
-  await fireEvent.press(await screen.findByRole('tab', { name: 'Guests' }));
-  expect(screen.queryByText('@cheese')).toBeNull();
-  await fireEvent.press(screen.getByRole('button', { name: 'Open Bob' }));
-  expect(router.push).toHaveBeenCalledWith('/guest/g1');
+  await fireEvent.press(await screen.findByRole('tab', { name: 'Following 3' }));
+  expect(screen.getByRole('button', { name: 'Following, Jess' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Requested, Tom' })).toBeTruthy();
+  expect(screen.getByText('Friday · 6 games with you')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Follow Sam' }));
+  await waitFor(() => expect(followUser).toHaveBeenCalledWith('u9'));
 });
 
-test('search filters by name or @username, and your row opens your account', async () => {
-  const { router } = jest.requireMock('expo-router') as { router: { push: jest.Mock } };
+test('Followers pins requests at the top and offers Follow back', async () => {
   await render(<PlayersScreen />);
-  await fireEvent.press(await screen.findByRole('button', { name: 'Your account' }));
-  expect(router.push).toHaveBeenCalledWith('/account');
-  await fireEvent.changeText(screen.getByLabelText('Search players'), '@pop');
-  expect(screen.getByText('Pop')).toBeTruthy();
-  expect(screen.queryByText('Bob')).toBeNull();
+  await fireEvent.press(await screen.findByRole('tab', { name: 'Followers 2' }));
+  expect(screen.getByText('Follow requests · 1')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Accept Kyle' }));
+  await waitFor(() => expect(respondFollowRequest).toHaveBeenCalledWith('u5', true));
+  await fireEvent.press(screen.getByRole('button', { name: 'Follow back, Chris' }));
+  await waitFor(() => expect(followUser).toHaveBeenCalledWith('u4'));
 });
 
-test('playerEntries orders and filters', () => {
-  const me = { id: 'me', display_name: 'Lucas', username: 'lucas', avatar_url: null };
-  expect(playerEntries(me, friends, [bob], 'all', '').map((r) => r.displayName)).toEqual(['Lucas', 'Bob', 'cheese', 'Pop']);
-  expect(playerEntries(me, friends, [bob], 'friends', '').map((r) => r.displayName)).toEqual(['cheese', 'Pop']);
-  expect(playerEntries(me, friends, [bob], 'guests', 'b').map((r) => r.displayName)).toEqual(['Bob']);
+test('unfollowing a friend asks first', async () => {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  await render(<PlayersScreen />);
+  await fireEvent.press(await screen.findByRole('button', { name: 'Friends, Ethan' }));
+  const buttons = alert.mock.calls[0][2] as { text: string; onPress?: () => void }[];
+  expect(alert.mock.calls[0][1]).toBe("You won't be friends any more.");
+  buttons.find((b) => b.text === 'Unfollow')?.onPress?.();
+  await waitFor(() => expect(unfollowUser).toHaveBeenCalledWith('u1'));
+  alert.mockRestore();
+});
+
+test('search filters the open tab', async () => {
+  await render(<PlayersScreen />);
+  await fireEvent.press(await screen.findByRole('tab', { name: 'Following 3' }));
+  await fireEvent.changeText(screen.getByLabelText('Search people'), '@jes');
+  expect(screen.getByText('Jess')).toBeTruthy();
+  expect(screen.queryByText('Tom')).toBeNull();
+  expect(screen.queryByText('Sam')).toBeNull();
+});
+
+test('the tabs, record line and row buttons', () => {
+  const t = playerTabs(people, '');
+  expect(t.friends.map((x) => x.displayName)).toEqual(['Ethan']);
+  expect(t.following.map((x) => x.displayName)).toEqual(['Ethan', 'Jess', 'Tom']);
+  expect(t.followers.map((x) => x.displayName)).toEqual(['Ethan', 'Chris']);
+  expect(t.requests.map((x) => x.displayName)).toEqual(['Kyle']);
+  expect(recordLine(undefined)).toBeNull();
+  expect(recordLine([rival('u', 1, -500)])).toBe("1 game together · you're -$5.00");
+  expect(recordLine([rival('u', 2, 100), rival('u', 3, 100, 'EUR')])).toBe('5 games together');
+  expect(rowButton({ iFollow: null, followsMe: null }).title).toBe('Follow');
+  expect(rowButton({ iFollow: null, followsMe: 'active' }).title).toBe('Follow back');
 });
 
 test('player search matches names and usernames', () => {
