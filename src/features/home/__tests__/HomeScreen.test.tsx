@@ -17,9 +17,9 @@ jest.mock('../../../api/groups', () => ({
     ]),
 }));
 
-test('shows "Your groups" with join and create at the top, and each group\'s people', async () => {
+test('shows join and create at the top (no title under the top bar), and each group\'s people', async () => {
   await render(<HomeScreen />);
-  expect(screen.getByText('Your groups')).toBeTruthy();
+  expect(screen.queryByText('Your groups')).toBeNull();
   expect(screen.queryByText(/^Hi,/)).toBeNull();
   expect(screen.getByRole('button', { name: 'Join a group' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Create a group' })).toBeTruthy();
