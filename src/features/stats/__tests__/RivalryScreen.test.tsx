@@ -19,6 +19,7 @@ jest.mock('../../../lib/shareImage', () => ({
   saveToPhotos: jest.fn(),
   sendImage: jest.fn(),
   SHARE_IMAGE: { width: 1080, height: 1920 },
+  SQUARE_IMAGE: { width: 1080, height: 1080 },
 }));
 
 const sessions = getRivalrySessions as jest.Mock;

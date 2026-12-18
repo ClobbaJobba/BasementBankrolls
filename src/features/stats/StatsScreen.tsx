@@ -47,9 +47,9 @@ const tabLabel: Record<StatsTab, string> = { overview: 'Overview', graphs: 'Grap
  * The Stats tab. One compact bar is pinned at the top: game type, which logs (all, personal or
  * one group) and the time frame (7D, 30D, 90D, YTD, All, Custom). Under it, tabs:
  * - Overview: your net big, a sparkline of your running total, and sessions, win rate and hourly.
- * - Graphs: your running bankroll. With a group picked, everyone in it (a Players menu takes
- *   people off); otherwise you, plus up to 10 friends from the Compare menu. Dragging across it
- *   locks onto each logged session.
+ * - Graphs: your running bankroll. The Compare line adds up to 10 friends, or one group (everyone
+ *   in it, with a Players menu to take people off). The Logs pick narrows the lines unless a group
+ *   is being compared. Dragging across it locks onto each logged session. Share sits in its corner.
  * - Advanced: average buy-in, win rate, streaks, comeback rate and more, each with an (i).
  * - Rivals: everyone you've played with, counting only shared sessions (time frame and game type).
  */
@@ -72,13 +72,16 @@ export function StatsScreen() {
   const [source, setSource] = useState<string | null>(null);
   const [hidden, setHidden] = useState<Set<string>>(() => new Set());
   const [compared, setCompared] = useState<ComparedFriend[]>([]);
+  const [graphGroup, setGraphGroup] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [playersOpen, setPlayersOpen] = useState(false);
   const [currencyPick, setCurrencyPick] = useState<string | null>(null);
 
   const results = useAsync(() => getMyResults(range), [key]);
   const friends = useAsync(listFriends, []);
   const groups = useAsync(listMyGroups, []);
-  const groupId = source && source !== PERSONAL ? source : null;
+  // The graph compares you with friends, or with everyone in one group (picked on the Compare line).
+  const groupId = graphGroup;
   const friendIds = groupId ? [] : compared.map((f) => f.id);
   // Pictures and usernames for the group's Players menu.
   const members = useAsync(() => (groupId ? listGroupMembers(groupId) : Promise.resolve([])), [groupId]);
@@ -101,13 +104,18 @@ export function StatsScreen() {
   const sources = source ? [source] : [];
   const summaries = summarize((results.data ?? []).filter((r) => matchesFilters(r, { gameKinds: gameKind ? [gameKind] : [], sources })));
   const sourceText = source === PERSONAL ? 'Personal logs' : (groupList.find((g) => g.id === source)?.name ?? '');
-  const onSource = (next: string | null) => {
-    if (next !== source) setHidden(new Set());
-    setSource(next);
+  const graphGroupName = groupList.find((g) => g.id === graphGroup)?.name ?? '';
+  const onGraphGroup = (next: string | null) => {
+    if (next !== graphGroup) setHidden(new Set());
+    if (next) setCompared([]);
+    setGraphGroup(next);
   };
 
   // The graph: one currency at a time, over the time frame (All time: from your first session).
-  const rows = (series.data ?? []).filter((r) => source !== PERSONAL || r.is_personal);
+  // A group's graph is already just that group. Otherwise the Logs pick narrows everyone's lines.
+  const rows = (series.data ?? []).filter(
+    (r) => groupId || !source || (source === PERSONAL ? r.is_personal : !r.is_personal && r.group_id === source),
+  );
   const currencies = currenciesIn(rows);
   const currency = currencyPick && currencies.includes(currencyPick) ? currencyPick : currencies[0];
   const firstEnded = rows.reduce<string | undefined>((min, r) => (!min || r.ended_at < min ? r.ended_at : min), undefined);
@@ -152,7 +160,7 @@ export function StatsScreen() {
           emptyText="All logs"
           options={sourceOptions(groupList)}
           selected={sources}
-          onChange={(k) => onSource(k[0] ?? null)}
+          onChange={(k) => setSource(k[0] ?? null)}
         />
       </View>
       <Chips<BankrollPeriod>
@@ -164,6 +172,7 @@ export function StatsScreen() {
         format={(p) => periodChip[p]}
         describe={(p) => periodLabel[p]}
         fill
+        byText
       />
       {period === 'custom' ? (
         <View style={styles.dates}>
@@ -233,6 +242,36 @@ export function StatsScreen() {
 
       {tab === 'graphs' ? (
         <>
+          <View style={styles.filters}>
+            <Text style={styles.filterLabel}>Compare:</Text>
+            <PlayerPicker
+              label="Friends"
+              title="Compare with friends"
+              players={friendPlayers}
+              selected={compared.map((f) => f.id)}
+              onToggle={(id) => {
+                const f = friends.data?.find((x) => x.id === id);
+                if (!f) return;
+                // Friends and a group don't mix: picking a friend takes the group off.
+                onGraphGroup(null);
+                setCompared((current) => toggleFriend(current, { id: f.id, name: f.displayName }));
+              }}
+              max={MAX_FRIENDS}
+              emptyText="Add friends on the Account tab to compare bankrolls."
+              open={pickerOpen}
+              onOpenChange={setPickerOpen}
+            />
+            <Dropdown
+              label="Group"
+              title="Compare with a group"
+              single
+              allLabel="No group"
+              emptyText="Pick group"
+              options={groupList.map((g) => ({ key: g.id, label: g.name, hint: 'Everyone in the group' }))}
+              selected={graphGroup ? [graphGroup] : []}
+              onChange={(k) => onGraphGroup(k[0] ?? null)}
+            />
+          </View>
           {groupId ? (
             <View style={styles.filters}>
               <Text style={styles.filterLabel}>Players:</Text>
@@ -251,29 +290,11 @@ export function StatsScreen() {
                 }
                 onSelectAll={() => setHidden(new Set())}
                 emptyText="Nobody else has played in this group in this time frame."
-                open={pickerOpen}
-                onOpenChange={setPickerOpen}
+                open={playersOpen}
+                onOpenChange={setPlayersOpen}
               />
             </View>
-          ) : (
-            <View style={styles.filters}>
-              <Text style={styles.filterLabel}>Compare:</Text>
-              <PlayerPicker
-                label="Friends"
-                title="Compare with friends"
-                players={friendPlayers}
-                selected={compared.map((f) => f.id)}
-                onToggle={(id) => {
-                  const f = friends.data?.find((x) => x.id === id);
-                  if (f) setCompared((current) => toggleFriend(current, { id: f.id, name: f.displayName }));
-                }}
-                max={MAX_FRIENDS}
-                emptyText="Add friends on the Account tab to compare bankrolls."
-                open={pickerOpen}
-                onOpenChange={setPickerOpen}
-              />
-            </View>
-          )}
+          ) : null}
           {!series.data && !series.error ? <SkeletonCard lines={2} block={200} /> : null}
           {series.data && rows.length === 0 ? <Body muted>No finished sessions in this time frame.</Body> : null}
           {series.error ? <Body muted>Couldn’t load the graph. Switch tabs and come back to try again.</Body> : null}
@@ -286,12 +307,12 @@ export function StatsScreen() {
               end={end}
               title={graphTitle(
                 groupId
-                  ? { kind: 'group', groupName: sourceText }
+                  ? { kind: 'group', groupName: graphGroupName }
                   : compared.length > 0
                     ? { kind: 'friends', myName, friends: compared.map((f) => f.name) }
                     : { kind: 'personal', myName },
               )}
-              subtitle={[periodText, kindText, source === PERSONAL ? sourceText : ''].filter(Boolean).join(' · ')}
+              subtitle={[periodText, kindText, !groupId ? sourceText : ''].filter(Boolean).join(' · ')}
             />
           ) : null}
         </>

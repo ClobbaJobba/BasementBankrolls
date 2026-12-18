@@ -14,10 +14,13 @@ interface Props<T extends string> {
   hideLabel?: boolean;
   /** Share one row equally instead of wrapping (for short lists that must fit across). */
   fill?: boolean;
+  /** With fill: chips share the row by how long their text is, so every chip keeps the same text
+   *  size (a longer "Custom" next to "7D") instead of shrinking the longer ones to fit. */
+  byText?: boolean;
 }
 
 /** A row of pill buttons where exactly one is selected (like a segmented control). */
-export function Chips<T extends string>({ label, options, value, onChange, format, describe, hideLabel, fill }: Props<T>) {
+export function Chips<T extends string>({ label, options, value, onChange, format, describe, hideLabel, fill, byText }: Props<T>) {
   return (
     <View style={styles.wrap} accessibilityRole="radiogroup" accessibilityLabel={label}>
       {hideLabel ? null : <Text style={styles.label}>{label}</Text>}
@@ -31,9 +34,9 @@ export function Chips<T extends string>({ label, options, value, onChange, forma
               accessibilityLabel={describe ? describe(o) : format ? format(o) : o}
               accessibilityState={{ selected }}
               onPress={() => onChange(o)}
-              style={[styles.chip, fill && styles.fillChip, selected && styles.selected]}
+              style={[styles.chip, fill && (byText ? styles.textChip : styles.fillChip), selected && styles.selected]}
             >
-              <Text style={[styles.text, selected && styles.selectedText]} numberOfLines={1} adjustsFontSizeToFit={fill}>{format ? format(o) : o}</Text>
+              <Text style={[styles.text, selected && styles.selectedText]} numberOfLines={1} adjustsFontSizeToFit={fill && !byText}>{format ? format(o) : o}</Text>
             </Pressable>
           );
         })}
@@ -56,6 +59,7 @@ const styles = StyleSheet.create({
   },
   fillRow: { flexWrap: 'nowrap' },
   fillChip: { flex: 1, paddingHorizontal: space.xs, alignItems: 'center' },
+  textChip: { flexGrow: 1, flexBasis: 'auto', paddingHorizontal: space.sm, alignItems: 'center' },
   selected: { backgroundColor: colors.accent, borderColor: colors.accent },
   text: { color: colors.text, fontWeight: '600' },
   selectedText: { color: colors.background },

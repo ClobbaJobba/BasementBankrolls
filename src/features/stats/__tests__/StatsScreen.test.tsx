@@ -247,10 +247,10 @@ test('Compare adds friends to the graph', async () => {
   expect(screen.getByText('You vs Bob')).toBeTruthy();
 });
 
-test('picking a group in the bar puts everyone in it on the graph, and you can hide people', async () => {
+test('Compare can pick a group instead: everyone in it goes on the graph, and you can hide people', async () => {
   await openGraphs();
   await waitFor(() => expect(myGroups).toHaveBeenCalled());
-  await fireEvent.press(screen.getByRole('button', { name: 'Logs: All logs' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Group: Pick group' }));
   await fireEvent.press(screen.getByRole('radio', { name: 'Friday' }));
   await waitFor(() => expect(groupSeries).toHaveBeenCalledWith('g1', expect.anything(), null));
   expect(await screen.findByText('-$15.00')).toBeTruthy();
@@ -265,6 +265,35 @@ test('picking a group in the bar puts everyone in it on the graph, and you can h
   await fireEvent.press(screen.getByRole('checkbox', { name: 'Show everyone' }));
   await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
   expect(screen.getByText('-$15.00')).toBeTruthy();
+  // Back to no group: just you again.
+  await fireEvent.press(screen.getByRole('button', { name: 'Group: Friday' }));
+  await fireEvent.press(screen.getByRole('radio', { name: 'No group' }));
+  await waitFor(() => expect(series).toHaveBeenLastCalledWith([], expect.anything(), null));
+  expect(screen.queryByRole('button', { name: /^Players/ })).toBeNull();
+});
+
+test('picking a friend takes the group off the graph', async () => {
+  await openGraphs();
+  await waitFor(() => expect(myGroups).toHaveBeenCalled());
+  await fireEvent.press(screen.getByRole('button', { name: 'Group: Pick group' }));
+  await fireEvent.press(screen.getByRole('radio', { name: 'Friday' }));
+  await screen.findByRole('button', { name: 'Players: Everyone' });
+  await fireEvent.press(screen.getByRole('button', { name: 'Friends: Pick friends' }));
+  await fireEvent.press(await screen.findByRole('checkbox', { name: 'Bob' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
+  await waitFor(() => expect(series).toHaveBeenLastCalledWith(['bob'], expect.anything(), null));
+  expect(screen.getByRole('button', { name: 'Group: Pick group' })).toBeTruthy();
+  expect(screen.getByText('You vs Bob')).toBeTruthy();
+});
+
+test('a group in the Logs menu narrows the lines to that group', async () => {
+  await openGraphs();
+  await waitFor(() => expect(myGroups).toHaveBeenCalled());
+  await fireEvent.press(screen.getByRole('button', { name: 'Logs: All logs' }));
+  await fireEvent.press(screen.getByRole('radio', { name: 'Sunday' }));
+  // Only the +$5 Sunday session is left on your line.
+  expect(await screen.findByText('+$5.00')).toBeTruthy();
+  expect(groupSeries).not.toHaveBeenCalled();
 });
 
 test('Personal logs in the bar shows only your personal logs on the graph', async () => {
@@ -276,15 +305,24 @@ test('Personal logs in the bar shows only your personal logs on the graph', asyn
   expect(screen.getByText('All time · All game types · Personal logs')).toBeTruthy();
 });
 
-test('Send shares a full-size picture and Save puts it in Photos', async () => {
+test('the share icon in the graph corner sends a tall or square picture, or saves one', async () => {
+  const sheet = jest.spyOn(ActionSheetIOS, 'showActionSheetWithOptions').mockImplementation((_o, cb) => cb(0));
   await openGraphs();
-  await fireEvent.press(screen.getByRole('button', { name: 'Send' }));
+  // No big buttons under the graph any more.
+  expect(screen.queryByRole('button', { name: 'Send' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Save to Photos' })).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: 'Share graph' }));
   await waitFor(() => expect(sendImage).toHaveBeenCalledWith('file:///tmp/graph.png'));
-  await fireEvent.press(screen.getByRole('button', { name: 'Save to Photos' }));
+  expect((captureImage as jest.Mock).mock.calls.at(-1)?.[1]).toEqual({ width: 1080, height: 1920 });
+  sheet.mockImplementation((_o, cb) => cb(1));
+  await fireEvent.press(screen.getByRole('button', { name: 'Share graph' }));
+  await waitFor(() => expect(captureImage).toHaveBeenCalledTimes(2));
+  expect((captureImage as jest.Mock).mock.calls.at(-1)?.[1]).toEqual({ width: 1080, height: 1080 });
+  sheet.mockImplementation((_o, cb) => cb(2));
+  await fireEvent.press(screen.getByRole('button', { name: 'Share graph' }));
   await waitFor(() => expect(saveToPhotos).toHaveBeenCalledWith('file:///tmp/graph.png'));
-  expect(captureImage).toHaveBeenCalledTimes(2);
-  // A phone-screen-shaped 1080x1920 picture, not the small on-screen card.
-  expect((captureImage as jest.Mock).mock.calls[0][1]).toEqual({ width: 1080, height: 1920 });
+  expect(sheet.mock.calls[0][0].options).toEqual(['Send (tall, for stories)', 'Send (square, for group chats)', 'Save to Photos', 'Cancel']);
+  sheet.mockRestore();
 });
 
 test('Rivals lists the people you played with, sorts them, and opens a rivalry with the same time frame', async () => {
