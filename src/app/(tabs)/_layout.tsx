@@ -8,6 +8,7 @@ import { colors } from '../../ui/theme';
 const ACTIONS: Record<string, TopBarAction> = {
   logs: { label: 'New entry', onPress: () => router.push('/log/new') },
   index: { label: 'Add a group', onPress: addGroup },
+  players: { label: 'Find people', onPress: () => router.push('/find-people') },
 };
 
 export default function TabsLayout() {

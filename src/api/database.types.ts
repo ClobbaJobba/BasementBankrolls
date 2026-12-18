@@ -942,6 +942,11 @@ isOneToOne: false
 "mark_feed_seen":
 { Args: { "p_keys": string[] }; Returns: undefined
                            },
+"my_people":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "avatar_url": string,"display_name": string,"follows_me": string,"i_follow": string,"user_id": string,"username": string
+            }[]
+                           },
 "my_results":
 { Args: { "p_from"?: string,"p_to"?: string }; Returns: {
               "currency": string,"ended_at": string,"game_kind": string,"group_id": string,"group_name": string,"is_personal": boolean,"rebuys": number,"result_cents": number,"session_id": string,"stake_cents": number,"started_at": string
@@ -1072,6 +1077,11 @@ isOneToOne: false
                            },
 "set_my_post_title":
 { Args: { "p_session": string,"p_title": string }; Returns: undefined
+                           },
+"suggested_people":
+{ Args: { "p_limit"?: number }; Returns: {
+              "avatar_url": string,"display_name": string,"group_name": string,"sessions_together": number,"user_id": string,"username": string
+            }[]
                            },
 "toggle_post_like":
 { Args: { "p_key": string }; Returns: Json

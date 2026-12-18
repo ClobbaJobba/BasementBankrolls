@@ -25,7 +25,7 @@ export interface ProfileView extends PersonSummary {
   isMe: boolean;
   access: ProfileAccess;
   isFriend: boolean;
-  /** A friend request between you: 'sent' by you, 'received' from them, or null. */
+  /** Always null now: friends are people who follow each other (no friend requests). */
   friendRequest: 'sent' | 'received' | null;
   /** Your follow of them: 'active', 'pending' (waiting for approval), or null. */
   following: 'active' | 'pending' | null;
@@ -87,23 +87,6 @@ export async function getProfileResults(userId: string): Promise<ProfileResultRo
   return unwrap(await supabase.rpc('profile_results', { p_user: userId }));
 }
 
-/** Returns 'requested', or 'friends' if they had already asked you. */
-export async function sendFriendRequest(userId: string): Promise<'requested' | 'friends'> {
-  return unwrap(await supabase.rpc('send_friend_request', { p_user: userId })) as 'requested' | 'friends';
-}
-
-export async function respondFriendRequest(fromUserId: string, accept: boolean): Promise<void> {
-  unwrap(await supabase.rpc('respond_friend_request', { p_from: fromUserId, p_accept: accept }));
-}
-
-export async function cancelFriendRequest(toUserId: string): Promise<void> {
-  unwrap(await supabase.rpc('cancel_friend_request', { p_to: toUserId }));
-}
-
-export async function removeFriend(userId: string): Promise<void> {
-  unwrap(await supabase.rpc('remove_friend', { p_user: userId }));
-}
-
 /** Returns 'active' (public profile) or 'pending' (private: they approve first). */
 export async function followUser(userId: string): Promise<'active' | 'pending'> {
   return unwrap(await supabase.rpc('follow_user', { p_user: userId })) as 'active' | 'pending';
@@ -131,30 +114,58 @@ const person = (p: ProfileJoin): PersonSummary[] =>
   p ? [{ id: p.id, username: p.username, displayName: p.display_name, avatarPath: p.avatar_url }] : [];
 
 export interface IncomingRequests {
-  friends: PersonSummary[];
+  /** People asking to follow your private profile. */
   follows: PersonSummary[];
 }
 
-/** People waiting for you: friend requests to you, and follow requests to your private profile. */
+/** People waiting for you: follow requests to your private profile. */
 export async function listIncomingRequests(): Promise<IncomingRequests> {
   const me = await myUserId();
-  const [friends, follows] = await Promise.all([
-    supabase
-      .from('friend_requests')
-      .select('profiles!friend_requests_from_id_fkey(id, username, display_name, avatar_url)')
-      .eq('to_id', me)
-      .order('created_at'),
-    supabase
-      .from('follows')
-      .select('profiles!follows_follower_id_fkey(id, username, display_name, avatar_url)')
-      .eq('followee_id', me)
-      .eq('status', 'pending')
-      .order('created_at'),
-  ]);
-  return {
-    friends: unwrap(friends).flatMap((r) => person(r.profiles)),
-    follows: unwrap(follows).flatMap((r) => person(r.profiles)),
-  };
+  const follows = await supabase
+    .from('follows')
+    .select('profiles!follows_follower_id_fkey(id, username, display_name, avatar_url)')
+    .eq('followee_id', me)
+    .eq('status', 'pending')
+    .order('created_at');
+  return { follows: unwrap(follows).flatMap((r) => person(r.profiles)) };
+}
+
+/** Someone you follow or who follows you; each direction is 'active', 'pending' or null. */
+export interface MyPerson extends PersonSummary {
+  iFollow: 'active' | 'pending' | null;
+  followsMe: 'active' | 'pending' | null;
+}
+
+/** Everyone you follow (or asked to) and everyone who follows you (or asked to), by name. */
+export async function listMyPeople(): Promise<MyPerson[]> {
+  const rows = unwrap(await supabase.rpc('my_people'));
+  return rows.map((r) => ({
+    id: r.user_id,
+    username: r.username,
+    displayName: r.display_name,
+    avatarPath: r.avatar_url,
+    iFollow: (r.i_follow as MyPerson['iFollow']) ?? null,
+    followsMe: (r.follows_me as MyPerson['followsMe']) ?? null,
+  }));
+}
+
+/** Someone in one of your groups you don't follow yet. */
+export interface SuggestedPerson extends PersonSummary {
+  groupName: string;
+  sessionsTogether: number;
+}
+
+/** People in your groups you don't follow yet, most games with you first. */
+export async function listSuggestedPeople(limit = 10): Promise<SuggestedPerson[]> {
+  const rows = unwrap(await supabase.rpc('suggested_people', { p_limit: limit }));
+  return rows.map((r) => ({
+    id: r.user_id,
+    username: r.username,
+    displayName: r.display_name,
+    avatarPath: r.avatar_url,
+    groupName: r.group_name,
+    sessionsTogether: r.sessions_together,
+  }));
 }
 
 /** Your friends, by name. */

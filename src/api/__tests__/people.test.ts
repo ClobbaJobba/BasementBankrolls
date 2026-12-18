@@ -1,4 +1,4 @@
-import { followUser, listFriends, searchUsers, sendFriendRequest } from '../people';
+import { followUser, listFriends, listMyPeople, listSuggestedPeople, searchUsers } from '../people';
 import { supabase } from '../../lib/supabase';
 
 jest.mock('../../lib/supabase', () => ({
@@ -18,9 +18,8 @@ test('search results are mapped to people', async () => {
   expect(await searchUsers('bo')).toEqual([{ id: 'u2', username: 'bob', displayName: 'Bob' }]);
 });
 
-test('friend and follow requests return their status', async () => {
-  rpc.mockResolvedValueOnce({ data: 'requested', error: null }).mockResolvedValueOnce({ data: 'pending', error: null });
-  expect(await sendFriendRequest('u2')).toBe('requested');
+test('follow requests return their status', async () => {
+  rpc.mockResolvedValueOnce({ data: 'pending', error: null });
   expect(await followUser('u2')).toBe('pending');
   expect(rpc).toHaveBeenCalledWith('follow_user', { p_user: 'u2' });
 });
@@ -37,4 +36,22 @@ test('friends are the other person in each friendship, by name', async () => {
       }),
   });
   expect((await listFriends()).map((f) => f.username)).toEqual(['bob', 'zed']);
+});
+
+test('my people carry both directions of following', async () => {
+  rpc.mockResolvedValue({
+    data: [{ user_id: 'u2', username: 'bob', display_name: 'Bob', avatar_url: null, i_follow: 'active', follows_me: null }],
+    error: null,
+  });
+  expect(await listMyPeople()).toEqual([{ id: 'u2', username: 'bob', displayName: 'Bob', avatarPath: null, iFollow: 'active', followsMe: null }]);
+  expect(rpc).toHaveBeenCalledWith('my_people');
+});
+
+test('suggested people come with the group you share and games together', async () => {
+  rpc.mockResolvedValue({
+    data: [{ user_id: 'u3', username: 'sam', display_name: 'Sam', avatar_url: null, group_name: 'Friday', sessions_together: 6 }],
+    error: null,
+  });
+  expect(await listSuggestedPeople(5)).toEqual([{ id: 'u3', username: 'sam', displayName: 'Sam', avatarPath: null, groupName: 'Friday', sessionsTogether: 6 }]);
+  expect(rpc).toHaveBeenCalledWith('suggested_people', { p_limit: 5 });
 });

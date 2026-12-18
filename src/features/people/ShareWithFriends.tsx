@@ -57,7 +57,7 @@ export function ShareWithFriends({
     <Screen scroll>
       <Stack.Screen options={{ title }} />
       <Text style={styles.muted}>{intro}</Text>
-      {friends.data.length === 0 ? <Body muted>Add friends from their profiles to share with them.</Body> : null}
+      {friends.data.length === 0 ? <Body muted>Friends are people you follow who follow you back. Follow people from their profiles.</Body> : null}
       {friends.data.map((f) => (
         <Card key={f.id} onPress={() => toggle(f)} label={`${picked.has(f.id) ? 'Unselect' : 'Select'} ${f.displayName}`}>
           <Row left={f.displayName} sub={`@${f.username}`} right={picked.has(f.id) ? '✓' : ''} />

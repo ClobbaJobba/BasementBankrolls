@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
-import { ProfileScreen } from '../ProfileScreen';
-import { followUser, getProfileResults, getProfileTotals, getProfileView, sendFriendRequest } from '../../../api/people';
+import { followButton, ProfileScreen } from '../ProfileScreen';
+import { followUser, getProfileResults, getProfileTotals, getProfileView, unfollowUser } from '../../../api/people';
 
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), back: jest.fn() },
@@ -19,12 +19,8 @@ jest.mock('../../../api/people', () => ({
   getProfileView: jest.fn(),
   getProfileTotals: jest.fn(),
   getProfileResults: jest.fn(),
-  sendFriendRequest: jest.fn(),
   followUser: jest.fn(),
-  cancelFriendRequest: jest.fn(),
   removeFollower: jest.fn(),
-  removeFriend: jest.fn(),
-  respondFriendRequest: jest.fn(),
   unfollowUser: jest.fn(),
 }));
 
@@ -45,18 +41,32 @@ const result = (session: string, cents: number, stake: number, day: number) => (
   started_at: `2026-12-0${day}T20:00:00Z`, ended_at: `2026-12-0${day}T22:00:00Z`, result_cents: cents, stake_cents: stake, rebuys: 0,
 });
 
-test('a private profile shows counts but no results, and offers friend and follow', async () => {
+test('a private profile shows counts but no results, and one Follow button', async () => {
   (getProfileView as jest.Mock).mockResolvedValue(base);
-  (sendFriendRequest as jest.Mock).mockResolvedValue('requested');
   (followUser as jest.Mock).mockResolvedValue('pending');
   await render(<ProfileScreen />);
   expect(await screen.findByText(/This profile is private/)).toBeTruthy();
   expect(screen.getByText('5')).toBeTruthy();
   expect(getProfileTotals).not.toHaveBeenCalled();
-  await fireEvent.press(screen.getByRole('button', { name: 'Add friend' }));
-  await waitFor(() => expect(sendFriendRequest).toHaveBeenCalledWith('u2'));
+  expect(screen.queryByRole('button', { name: 'Add friend' })).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: 'Follow' }));
   await waitFor(() => expect(followUser).toHaveBeenCalledWith('u2'));
+});
+
+test('the button reads Follow, Follow back, Requested, Following or Friends', () => {
+  const v = { following: null, followsMe: false, isFriend: false } as const;
+  expect(followButton(v).title).toBe('Follow');
+  expect(followButton({ ...v, followsMe: true }).title).toBe('Follow back');
+  expect(followButton({ ...v, following: 'pending' }).title).toBe('Requested');
+  expect(followButton({ ...v, following: 'active' }).title).toBe('Following');
+  expect(followButton({ following: 'active', followsMe: true, isFriend: true }).title).toBe('Friends ✓');
+});
+
+test('a pending request is withdrawn with one tap', async () => {
+  (getProfileView as jest.Mock).mockResolvedValue({ ...base, following: 'pending' });
+  await render(<ProfileScreen />);
+  await fireEvent.press(await screen.findByRole('button', { name: 'Requested' }));
+  await waitFor(() => expect(unfollowUser).toHaveBeenCalledWith('u2'));
 });
 
 test('followers see all-time stats first, and the sessions behind a button', async () => {
@@ -67,12 +77,12 @@ test('followers see all-time stats first, and the sessions behind a button', asy
   expect(await screen.findByText('+$15.00')).toBeTruthy();
   expect(screen.getByText('100%')).toBeTruthy(); // win rate
   expect(screen.getByText('$30.00')).toBeTruthy(); // total logged
-  expect(screen.getByRole('button', { name: 'Following ✓' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Following' })).toBeTruthy();
 
   expect(screen.queryByText('posts:people:u2')).toBeNull();
 
   // Sessions are their posts, as on the feed and Logs.
-  await fireEvent.press(screen.getByRole('radio', { name: 'Sessions' }));
+  await fireEvent.press(screen.getByRole('tab', { name: 'Sessions' }));
   expect(screen.getByText('posts:people:u2')).toBeTruthy();
   expect(screen.queryByText('100%')).toBeNull();
 });
@@ -81,17 +91,17 @@ test('the bio shows under the counts, even on a private profile', async () => {
   (getProfileView as jest.Mock).mockResolvedValue({ ...base, bio: 'Plays every Friday. Never folds.' });
   await render(<ProfileScreen />);
   expect(await screen.findByText('Plays every Friday. Never folds.')).toBeTruthy();
-  expect(screen.queryByRole('radio', { name: 'Sessions' })).toBeNull();
+  expect(screen.queryByRole('tab', { name: 'Sessions' })).toBeNull();
   expect(getProfileResults).not.toHaveBeenCalled();
 });
 
-test('your own profile has Edit profile instead of the friend and follow buttons', async () => {
+test('your own profile has Edit profile instead of the follow button', async () => {
   const { router } = jest.requireMock('expo-router');
   (getProfileView as jest.Mock).mockResolvedValue({ ...base, isMe: true, access: 'full' });
   await render(<ProfileScreen />);
   await fireEvent.press(await screen.findByRole('button', { name: 'Edit profile' }));
   expect(router.push).toHaveBeenCalledWith('/account');
-  expect(screen.queryByRole('button', { name: 'Add friend' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Follow' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Compare with me' })).toBeNull();
 });
 

@@ -257,7 +257,7 @@ export function StatsScreen() {
                 setCompared((current) => toggleFriend(current, { id: f.id, name: f.displayName }));
               }}
               max={MAX_FRIENDS}
-              emptyText="Add friends on the Account tab to compare bankrolls."
+              emptyText="Friends are people you follow who follow you back. Find them on the Players tab."
               open={pickerOpen}
               onOpenChange={setPickerOpen}
             />

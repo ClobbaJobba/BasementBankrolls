@@ -4,15 +4,11 @@ import { Alert, StyleSheet, Text, View } from 'react-native';
 
 import { blockUser, reportUser } from '../../api/account';
 import {
-  cancelFriendRequest,
   followUser,
   getProfileResults,
   getProfileTotals,
   getProfileView,
   removeFollower,
-  removeFriend,
-  respondFriendRequest,
-  sendFriendRequest,
   unfollowUser,
   type ProfileView,
 } from '../../api/people';
@@ -21,18 +17,33 @@ import { formatMoney, moneyTone } from '../../lib/money';
 import { useAsync } from '../../lib/useAsync';
 import { Avatar } from '../../ui/Avatar';
 import { Button } from '../../ui/Button';
-import { Card } from '../../ui/Card';
-import { Chips } from '../../ui/Chips';
+import { IconButton } from '../../ui/IconButton';
 import { Screen } from '../../ui/Screen';
+import { SegmentedTabs } from '../../ui/SegmentedTabs';
 import { ErrorView, Loading } from '../../ui/StateViews';
-import { Body, Title } from '../../ui/Title';
-import { colors, space } from '../../ui/theme';
+import { Body } from '../../ui/Title';
+import { colors, radius, space } from '../../ui/theme';
 import { FeedList } from '../feed/FeedList';
 import { summarize, type StatsSummary } from '../stats/statsSummary';
 import { viewLabel } from '../stats/viewLabel';
 import { profileTotalsByCurrency } from './profileTotals';
 
-/** What the buttons under a profile's header switch between. */
+/**
+ * The one connection button on someone's profile. Friends are people who follow each other,
+ * so it's Follow, Follow back, Requested (waiting on a private profile), Following, or Friends ✓.
+ */
+export function followButton(view: Pick<ProfileView, 'following' | 'followsMe' | 'isFriend'>): {
+  title: string;
+  primary: boolean;
+  action: 'follow' | 'withdraw' | 'unfollow';
+} {
+  if (view.isFriend) return { title: 'Friends ✓', primary: false, action: 'unfollow' };
+  if (view.following === 'active') return { title: 'Following', primary: false, action: 'unfollow' };
+  if (view.following === 'pending') return { title: 'Requested', primary: false, action: 'withdraw' };
+  return { title: view.followsMe ? 'Follow back' : 'Follow', primary: true, action: 'follow' };
+}
+
+/** What the tabs under a profile's hero card switch between. */
 export const PROFILE_TABS = ['stats', 'sessions'] as const;
 export type ProfileTab = (typeof PROFILE_TABS)[number];
 const tabName: Record<ProfileTab, string> = { stats: 'All-time stats', sessions: 'Sessions' };
@@ -105,37 +116,65 @@ export function ProfileScreen() {
     ]);
   }
 
+  const button = followButton(view);
+  function connect() {
+    if (button.action === 'follow') void act(() => followUser(view.id));
+    else if (button.action === 'withdraw') void act(() => unfollowUser(view.id));
+    else
+      Alert.alert(view.isFriend ? `Unfollow ${view.displayName}?` : `Stop following ${view.displayName}?`, view.isFriend ? "You won't be friends any more." : undefined, [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Unfollow', style: 'destructive', onPress: () => void act(() => unfollowUser(view.id)) },
+      ]);
+  }
+
   return (
     <Screen scroll>
-      <Stack.Screen options={{ title: view.isMe ? 'Your profile' : `@${view.username}` }} />
-      <View style={styles.head}>
-        <Avatar name={view.displayName} path={view.avatarUrl} size={64} />
-        <View style={styles.flex}>
-          <Title>{view.displayName}</Title>
-          <Body muted>{`@${view.username} · ${view.visibility === 'public' ? 'Public' : 'Private'} profile`}</Body>
+      <Stack.Screen
+        options={{
+          title: view.isMe ? 'Your profile' : `@${view.username}`,
+          headerRight: view.isMe ? undefined : () => <IconButton symbol="ellipsis" fallback="•••" label="More" onPress={moreActions} size={20} />,
+        }}
+      />
+      <View style={styles.hero}>
+        <View style={styles.head}>
+          <View style={styles.ring}>
+            <Avatar name={view.displayName} path={view.avatarUrl} size={60} />
+          </View>
+          <View style={styles.flex}>
+            <View style={styles.nameLine}>
+              <Text style={styles.name} accessibilityRole="header" numberOfLines={1}>
+                {view.displayName}
+              </Text>
+              <Text style={styles.badge}>{view.visibility === 'public' ? 'Public' : 'Private'}</Text>
+            </View>
+            <Text style={styles.detail}>{`@${view.username}${!view.isMe && view.followsMe && !view.isFriend ? ' · follows you' : ''}`}</Text>
+          </View>
         </View>
+        {view.bio ? <Text style={styles.bio}>{view.bio}</Text> : null}
+        <View style={styles.counts}>
+          <Count n={view.friendsCount} label="Friends" />
+          <Count n={view.followersCount} label="Followers" divider />
+          <Count n={view.followingCount} label="Following" divider />
+        </View>
+        {view.isMe ? (
+          <Button title="Edit profile" variant="secondary" onPress={() => router.push('/account')} />
+        ) : (
+          <View style={styles.buttons}>
+            <View style={styles.flex}>
+              <Button title={button.title} variant={button.primary ? 'primary' : 'secondary'} onPress={connect} busy={busy} />
+            </View>
+            <View style={styles.flex}>
+              <Button title="Compare with me" variant="secondary" onPress={() => router.push({ pathname: '/rival/[id]', params: { id: view.id } })} />
+            </View>
+          </View>
+        )}
       </View>
-      <View style={styles.counts}>
-        <Count n={view.friendsCount} label="Friends" />
-        <Count n={view.followersCount} label="Followers" />
-        <Count n={view.followingCount} label="Following" />
-      </View>
-      {view.bio ? <Text style={styles.bio}>{view.bio}</Text> : null}
-      {view.isMe ? <Button title="Edit profile" variant="secondary" onPress={() => router.push('/account')} /> : null}
-      {view.isMe ? null : <ConnectionButtons view={view} busy={busy} act={act} onMore={moreActions} />}
-      {view.isMe ? null : (
-        <Button
-          title="Compare with me"
-          variant="secondary"
-          onPress={() => router.push({ pathname: '/rival/[id]', params: { id: view.id } })}
-        />
-      )}
 
       {view.access === 'none' ? (
-        <Body muted>This profile is private. Become friends, or follow and get approved, to see their stats and sessions.</Body>
+        <Body muted>This profile is private. Follow them, and once they approve you can see their stats and sessions.</Body>
       ) : (
         <>
-          <Chips<ProfileTab> label="Show" options={PROFILE_TABS} value={tab} onChange={setTab} format={(t) => tabName[t]} fill />
+          <SegmentedTabs<ProfileTab> label="Show" tabs={PROFILE_TABS} value={tab} onChange={setTab} format={(t) => tabName[t]} />
           {tab === 'stats' ? (
             <>
               {stats.length === 0 ? <Body muted>No finished sessions yet.</Body> : null}
@@ -158,52 +197,11 @@ export function ProfileScreen() {
   );
 }
 
-function Count({ n, label }: { n: number; label: string }) {
+function Count({ n, label, divider }: { n: number; label: string; divider?: boolean }) {
   return (
-    <View style={styles.count}>
+    <View style={[styles.count, divider && styles.countDivider]}>
       <Text style={styles.countN}>{String(n)}</Text>
       <Text style={styles.countLabel}>{label}</Text>
-    </View>
-  );
-}
-
-function ConnectionButtons({
-  view,
-  busy,
-  act,
-  onMore,
-}: {
-  view: ProfileView;
-  busy: boolean;
-  act(a: () => Promise<unknown>): Promise<void>;
-  onMore(): void;
-}) {
-  const friend = view.isFriend
-    ? { title: 'Friends ✓', onPress: () => Alert.alert(`Unfriend ${view.displayName}?`, undefined, [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Unfriend', style: 'destructive', onPress: () => void act(() => removeFriend(view.id)) },
-      ]) }
-    : view.friendRequest === 'received'
-      ? { title: 'Accept friend request', onPress: () => void act(() => respondFriendRequest(view.id, true)) }
-      : view.friendRequest === 'sent'
-        ? { title: 'Friend request sent', onPress: () => void act(() => cancelFriendRequest(view.id)) }
-        : { title: 'Add friend', onPress: () => void act(() => sendFriendRequest(view.id)) };
-  const follow =
-    view.following === 'active'
-      ? { title: 'Following ✓', onPress: () => void act(() => unfollowUser(view.id)) }
-      : view.following === 'pending'
-        ? { title: 'Follow requested', onPress: () => void act(() => unfollowUser(view.id)) }
-        : { title: view.followsMe ? 'Follow back' : 'Follow', onPress: () => void act(() => followUser(view.id)) };
-
-  return (
-    <View style={styles.buttons}>
-      <View style={styles.flex}>
-        <Button title={friend.title} onPress={friend.onPress} variant={view.isFriend || view.friendRequest === 'sent' ? 'secondary' : 'primary'} busy={busy} />
-      </View>
-      <View style={styles.flex}>
-        <Button title={follow.title} onPress={follow.onPress} variant="secondary" busy={busy} />
-      </View>
-      <Button title="•••" variant="secondary" onPress={onMore} />
     </View>
   );
 }
@@ -227,36 +225,67 @@ function StatsCard({ s, byGame, showCurrency }: { s: StatsSummary; byGame: Recor
   ];
   const netTone = moneyTone(s.netCents);
   return (
-    <Card>
-      <Text style={styles.statLabel}>{showCurrency ? `Overall up/down · ${s.currency}` : 'Overall up/down'}</Text>
+    <View style={styles.hero}>
+      <Text style={styles.statHead}>{showCurrency ? `Net profit · ${s.currency}` : 'Net profit'}</Text>
       <Text style={[styles.net, netTone && { color: colors[netTone] }]}>{money(s.netCents, true)}</Text>
       {games.length > 1 ? (
         <Text style={styles.statLabel}>{games.map(([k, c]) => `${viewLabel(k)} ${money(c, true)}`).join(' · ')}</Text>
       ) : null}
-      {items.map((i) => {
-        const tone = i.cents === undefined || i.cents === null ? undefined : moneyTone(i.cents);
-        return (
-          <View key={i.label} style={styles.stat}>
-            <Text style={styles.statLabel}>{i.label}</Text>
-            <Text style={[styles.statValue, tone && { color: colors[tone] }]}>{i.value}</Text>
-          </View>
-        );
-      })}
-    </Card>
+      <View style={styles.board}>
+        {items.map((i, n) => {
+          const tone = i.cents === undefined || i.cents === null ? undefined : moneyTone(i.cents);
+          return (
+            <View key={i.label} style={[styles.stat, n > 0 && styles.divider]}>
+              <Text style={styles.statLabel}>{i.label}</Text>
+              <Text style={[styles.statValue, tone && { color: colors[tone] }]}>{i.value}</Text>
+            </View>
+          );
+        })}
+      </View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  hero: {
+    padding: space.md,
+    gap: space.sm,
+    borderRadius: radius.md,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
   head: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  counts: { flexDirection: 'row', justifyContent: 'space-around', paddingVertical: space.md },
-  count: { alignItems: 'center' },
-  countN: { color: colors.text, fontSize: 20, fontWeight: '700' },
+  ring: { borderWidth: 2, borderColor: colors.accent, borderRadius: 999, padding: 1 },
+  nameLine: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  name: { color: colors.text, fontSize: 20, fontWeight: '800', flexShrink: 1 },
+  badge: {
+    color: colors.accent,
+    borderColor: colors.accent,
+    borderWidth: 1,
+    borderRadius: radius.sm,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    fontSize: 11,
+    fontWeight: '800',
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
+    overflow: 'hidden',
+  },
+  detail: { color: colors.muted, fontSize: 14, marginTop: 2 },
+  counts: { flexDirection: 'row', borderRadius: radius.sm, backgroundColor: colors.background, paddingVertical: space.sm + 2 },
+  count: { flex: 1, alignItems: 'center' },
+  countDivider: { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: colors.border },
+  countN: { color: colors.text, fontSize: 19, fontWeight: '800' },
   countLabel: { color: colors.muted, fontSize: 13 },
-  buttons: { flexDirection: 'row', gap: space.sm, alignItems: 'center' },
+  buttons: { flexDirection: 'row', gap: space.sm },
   flex: { flex: 1 },
   bio: { color: colors.text, fontSize: 15, lineHeight: 21 },
-  net: { color: colors.text, fontSize: 28, fontWeight: '800', fontVariant: ['tabular-nums'] },
-  stat: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  statLabel: { color: colors.muted, fontSize: 15 },
+  statHead: { color: colors.muted, fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.6 },
+  net: { color: colors.text, fontSize: 40, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  board: { borderRadius: radius.sm, backgroundColor: colors.background, paddingHorizontal: space.sm + 2, paddingVertical: space.xs, marginTop: space.xs },
+  stat: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: space.sm },
+  divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  statLabel: { color: colors.text, fontSize: 15 },
   statValue: { color: colors.text, fontSize: 15, fontWeight: '700', fontVariant: ['tabular-nums'] },
 });
