@@ -61,13 +61,9 @@ function RootNavigator() {
         <Stack.Screen name="guest/[id]" options={{ headerShown: true, title: 'Guest' }} />
         <Stack.Screen
           name="comments"
-          options={{
-            presentation: 'formSheet',
-            sheetAllowedDetents: [0.65, 1],
-            sheetGrabberVisible: true,
-            sheetCornerRadius: 20,
-            contentStyle: { backgroundColor: colors.surface },
-          }}
+          // The screen draws its own sheet over a dimmed feed: a native form sheet's layout
+          // and keyboard handling put the text box under the keyboard.
+          options={{ presentation: 'transparentModal', animation: 'slide_from_bottom', contentStyle: { backgroundColor: 'transparent' } }}
         />
       </Stack.Protected>
     </Stack>
