@@ -2,7 +2,8 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import { CommentsScreen } from '../CommentsScreen';
 
-jest.mock('expo-router', () => ({ router: { push: jest.fn() }, useLocalSearchParams: () => ({ key: 'group:s1:' }) }));
+const mockBack = jest.fn();
+jest.mock('expo-router', () => ({ router: { push: jest.fn(), back: () => mockBack() }, useLocalSearchParams: () => ({ key: 'group:s1:' }) }));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 jest.mock('expo-image', () => ({ Image: () => null }));
 jest.mock('../../../lib/supabase', () => ({ supabase: {} }));
@@ -37,4 +38,13 @@ test('says so when nobody has commented', async () => {
   mockGet.mockResolvedValue([]);
   await render(<CommentsScreen />);
   expect(await screen.findByText(/No comments yet/)).toBeTruthy();
+});
+
+test('the sheet closes from its X or by tapping above it', async () => {
+  mockGet.mockResolvedValue([]);
+  await render(<CommentsScreen />);
+  await screen.findByText(/No comments yet/);
+  await fireEvent.press(screen.getByLabelText('Close'));
+  await fireEvent.press(screen.getByLabelText('Close comments'));
+  expect(mockBack).toHaveBeenCalledTimes(2);
 });

@@ -1,7 +1,21 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Alert, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import {
+  Alert,
+  Animated,
+  Keyboard,
+  KeyboardAvoidingView,
+  PanResponder,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { addPostComment, deletePostComment, getPostComments, type PostComment } from '../../api/feed';
@@ -25,7 +39,8 @@ export const COMMENT_MAX = 500;
  * dimmed backdrop (tap it to close) above a panel 65% of the window tall. Because the
  * modal fills the window, KeyboardAvoidingView measures the keyboard correctly: when it
  * opens, the backdrop shrinks first, then the comment list, and the text box sits right on
- * top of the keyboard.
+ * top of the keyboard. The backdrop never shrinks past the status bar plus a strip, so
+ * there is always somewhere to tap; the sheet also closes with its X or by dragging its top down.
  */
 export function CommentsScreen() {
   const { key } = useLocalSearchParams<{ key: string }>();
@@ -48,6 +63,30 @@ export function CommentsScreen() {
   const [added, setAdded] = useState<PostComment[]>([]);
   const [removed, setRemoved] = useState<Set<string>>(new Set());
   const list = useRef<ComponentRef<typeof ScrollView>>(null);
+
+  // Dragging the sheet's top (grabber, title) down far enough closes it; a short drag springs back.
+  const [drag] = useState(() => new Animated.Value(0));
+  const pan = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_, g) => g.dy > 6 && Math.abs(g.dy) > Math.abs(g.dx),
+        onPanResponderMove: (_, g) => drag.setValue(Math.max(0, g.dy)),
+        onPanResponderRelease: (_, g) => {
+          if (g.dy > 100 || g.vy > 1) {
+            Keyboard.dismiss();
+            router.back();
+          } else {
+            Animated.spring(drag, { toValue: 0, useNativeDriver: true }).start();
+          }
+        },
+        onPanResponderTerminate: () => Animated.spring(drag, { toValue: 0, useNativeDriver: true }).start(),
+      }),
+    [drag],
+  );
+  const close = () => {
+    Keyboard.dismiss();
+    router.back();
+  };
 
   const loaded = comments.data ?? [];
   const shown = [...loaded, ...added.filter((a) => !loaded.some((c) => c.id === a.id))].filter((c) => !removed.has(c.id));
@@ -91,18 +130,35 @@ export function CommentsScreen() {
 
   return (
     <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <Pressable style={styles.backdrop} onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Close comments" />
-      <View style={[styles.sheet, { height: Math.round(windowHeight * 0.65) }]}>
-        <View style={styles.grabber} />
-        <Text style={styles.heading} accessibilityRole="header">
-          Comments
-        </Text>
+      {/* Never shrinks under the status bar plus a strip to tap, so the sheet can always be closed. */}
+      <Pressable
+        style={[styles.backdrop, { minHeight: insets.top + space.xl }]}
+        onPress={close}
+        accessibilityRole="button"
+        accessibilityLabel="Close comments"
+      />
+      <Animated.View style={[styles.sheet, { height: Math.round(windowHeight * 0.65), transform: [{ translateY: drag }] }]}>
+        <View style={styles.top} {...pan.panHandlers}>
+          <View style={styles.grabber} />
+          <Text style={styles.heading} accessibilityRole="header">
+            Comments
+          </Text>
+          <Pressable onPress={close} style={styles.close} hitSlop={12} accessibilityRole="button" accessibilityLabel="Close">
+            <SymbolView name="xmark" size={16} weight="semibold" tintColor={colors.muted} fallback={<Text style={styles.closeGlyph}>✕</Text>} />
+          </Pressable>
+        </View>
         {comments.loading && !comments.data ? (
           <Loading />
         ) : !comments.data ? (
           <ErrorView onRetry={comments.reload} />
         ) : (
-          <ScrollView ref={list} style={styles.list} contentContainerStyle={styles.listContent} keyboardShouldPersistTaps="handled">
+          <ScrollView
+            ref={list}
+            style={styles.list}
+            contentContainerStyle={styles.listContent}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+          >
             {shown.length === 0 ? <Text style={styles.empty}>No comments yet. Start the conversation.</Text> : null}
             {shown.map((c) => (
               <Pressable
@@ -151,15 +207,18 @@ export function CommentsScreen() {
             </Pressable>
           </View>
         </View>
-      </View>
+      </Animated.View>
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)' },
-  // Grows to fill what the sheet doesn't use, and is the first to give way to the keyboard.
+  // Fills what the sheet doesn't use, and gives way to the keyboard first, down to its minHeight.
   backdrop: { flex: 1 },
+  top: { paddingBottom: space.xs },
+  close: { position: 'absolute', right: space.md, top: space.md, padding: 4 },
+  closeGlyph: { color: colors.muted, fontSize: 16 },
   sheet: {
     flexShrink: 1,
     minHeight: 220,
