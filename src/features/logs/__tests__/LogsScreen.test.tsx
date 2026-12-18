@@ -11,14 +11,18 @@ jest.mock('../../../api/groups', () => ({ listMyGroups: () => Promise.resolve([]
 const mockFeedList = jest.fn((_props: unknown) => null);
 jest.mock('../../feed/FeedList', () => ({ FeedList: (props: unknown) => mockFeedList(props) }));
 
-test('shows your logs, New entry and Search existing', async () => {
+test('your logs by month, with search pinned at the top', async () => {
   await render(<LogsScreen />);
-  expect(screen.getByText('Your logs')).toBeTruthy();
-  expect(mockFeedList).toHaveBeenCalledWith(expect.objectContaining({ view: 'people', userId: 'me', filters: {} }));
-  await fireEvent.press(screen.getByRole('button', { name: 'New entry' }));
+  expect(mockFeedList).toHaveBeenLastCalledWith(expect.objectContaining({ view: 'people', userId: 'me', months: true, filters: {} }));
+  // Nothing narrowed: the empty card offers New entry.
+  const props = mockFeedList.mock.lastCall?.[0] as { empty?: { action?: { onPress(): void } } };
+  props.empty?.action?.onPress();
   expect(mockPush).toHaveBeenCalledWith('/log/new');
-  await fireEvent.press(screen.getByRole('button', { name: 'Search existing' }));
-  expect(screen.getByText('Key words')).toBeTruthy();
+  expect(screen.getByLabelText('Search your logs')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Search between dates' }));
+  expect(screen.getByText('to')).toBeTruthy();
+  // Searching by date narrows the list, so an empty result is the plain "No logs match."
+  expect(mockFeedList).toHaveBeenLastCalledWith(expect.objectContaining({ empty: undefined }));
 });
 
 test('search covers whole days', () => {

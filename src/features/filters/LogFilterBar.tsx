@@ -18,7 +18,7 @@ export function LogFilterBar({
 }) {
   return (
     <View style={styles.row}>
-      <Text style={styles.label}>{label}</Text>
+      {label ? <Text style={styles.label}>{label}</Text> : null}
       <Dropdown
         label="Game types"
         allLabel="All game types"

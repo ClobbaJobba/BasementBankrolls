@@ -1,14 +1,19 @@
-import { Tabs } from 'expo-router';
+import { router, Tabs } from 'expo-router';
 
-import { TopBar } from '../../features/menu/TopBar';
+import { TopBar, type TopBarAction } from '../../features/menu/TopBar';
 import { colors } from '../../ui/theme';
+
+/** The gold + in the top bar, for the tabs that have a main action. */
+const ACTIONS: Record<string, TopBarAction> = {
+  logs: { label: 'New entry', onPress: () => router.push('/log/new') },
+};
 
 export default function TabsLayout() {
   return (
     <Tabs
       screenOptions={{
-        // Every tab shares the top bar: your picture (opens the side menu) and the tab's name.
-        header: ({ options }) => <TopBar title={typeof options.title === 'string' ? options.title : ''} />,
+        // Every tab shares the top bar: your picture (opens the side menu), the tab's name and its +.
+        header: ({ options, route }) => <TopBar title={typeof options.title === 'string' ? options.title : ''} action={ACTIONS[route.name]} />,
         tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.border },
         tabBarActiveTintColor: colors.accent,
         tabBarInactiveTintColor: colors.muted,
