@@ -3,7 +3,12 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 import { ProfileScreen } from '../ProfileScreen';
 import { followUser, getProfileResults, getProfileSessions, getProfileTotals, getProfileView, sendFriendRequest } from '../../../api/people';
 
-jest.mock('expo-router', () => ({ router: { push: jest.fn(), back: jest.fn() }, Stack: { Screen: () => null }, useLocalSearchParams: () => ({ id: 'u2' }) }));
+jest.mock('expo-router', () => ({
+  router: { push: jest.fn(), back: jest.fn() },
+  Stack: { Screen: () => null },
+  useLocalSearchParams: () => ({ id: 'u2' }),
+  useFocusEffect: () => undefined,
+}));
 jest.mock('../../../lib/supabase', () => ({ supabase: {} }));
 jest.mock('../../../api/account', () => ({ blockUser: jest.fn(), reportUser: jest.fn() }));
 jest.mock('../../../api/people', () => ({
@@ -84,6 +89,16 @@ test('the bio shows under the counts, even on a private profile', async () => {
   expect(await screen.findByText('Plays every Friday. Never folds.')).toBeTruthy();
   expect(screen.queryByRole('radio', { name: 'Sessions' })).toBeNull();
   expect(getProfileResults).not.toHaveBeenCalled();
+});
+
+test('your own profile has Edit profile instead of the friend and follow buttons', async () => {
+  const { router } = jest.requireMock('expo-router');
+  (getProfileView as jest.Mock).mockResolvedValue({ ...base, isMe: true, access: 'full' });
+  await render(<ProfileScreen />);
+  await fireEvent.press(await screen.findByRole('button', { name: 'Edit profile' }));
+  expect(router.push).toHaveBeenCalledWith('/account');
+  expect(screen.queryByRole('button', { name: 'Add friend' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Compare with me' })).toBeNull();
 });
 
 test('Compare with me opens the rivalry screen', async () => {

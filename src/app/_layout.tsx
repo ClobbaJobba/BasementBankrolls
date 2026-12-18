@@ -57,7 +57,7 @@ function RootNavigator() {
         <Stack.Screen name="requests" options={{ headerShown: true, title: 'Requests' }} />
         <Stack.Screen name="presets" options={{ headerShown: true, title: 'Presets' }} />
         <Stack.Screen name="chip-tool" options={{ headerShown: true, title: 'Chip tool' }} />
-        <Stack.Screen name="account" options={{ headerShown: true, title: 'Your account' }} />
+        <Stack.Screen name="account" options={{ headerShown: true, title: 'Edit profile' }} />
         <Stack.Screen name="guest/[id]" options={{ headerShown: true, title: 'Guest' }} />
         <Stack.Screen
           name="comments"
