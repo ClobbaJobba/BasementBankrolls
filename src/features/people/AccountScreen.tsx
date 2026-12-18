@@ -6,9 +6,7 @@ import { pickAvatar, removeAvatar, setAvatar } from '../../api/avatars';
 import { claimUsername } from '../../api/profile';
 import { toApiError } from '../../api/rpc';
 import { BIO_MAX, listIncomingRequests, setBio } from '../../api/people';
-import { getMyResults } from '../../api/stats';
 import { useAuth } from '../../lib/auth';
-import { formatMoney, moneyTone } from '../../lib/money';
 import { useAsync } from '../../lib/useAsync';
 import { Avatar } from '../../ui/Avatar';
 import { Button } from '../../ui/Button';
@@ -17,27 +15,23 @@ import { TextField } from '../../ui/TextField';
 import { colors, radius, space } from '../../ui/theme';
 import { apiErrorText } from '../auth/messages';
 import { LogEditor } from '../sessions/LogEditor';
-import { summarize } from '../stats/statsSummary';
 import { incomingList } from './FriendRequestsScreen';
 
 const openProfile = (id: string) => router.push(`/user/${id}`);
 
 /**
  * Edit profile (route /account, opened from Edit profile on your own profile page, or your own
- * row on the Players tab): your picture (tap it to change), your display name, your all-time
- * totals (what you've put in, and your net), your bio (saves as you type), and Friend requests
+ * row on the Players tab): your picture (tap it to change), your display name, your bio (saves as you type), and Friend requests
  * when any are waiting. Your friends and guests are on the Players tab.
  */
 export function AccountScreen() {
   const { profile, refreshProfile } = useAuth();
   const requests = useAsync(listIncomingRequests, []);
-  const results = useAsync(() => getMyResults(), []);
   const [uploading, setUploading] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
       void requests.reload();
-      void results.reload();
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []),
   );
@@ -70,7 +64,6 @@ export function AccountScreen() {
   }
 
   const incoming = incomingList(requests.data);
-  const totals = summarize(results.data ?? []);
 
   return (
     <Screen scroll>
@@ -91,19 +84,6 @@ export function AccountScreen() {
       {profile ? (
         <DisplayNameEditor key={`name:${profile.id}`} username={profile.username} current={profile.display_name} onSaved={refreshProfile} />
       ) : null}
-      <View style={styles.totals} accessibilityLabel="Your totals">
-        <Text style={styles.totalsLabel}>Totals</Text>
-        {totals.length === 0 ? <Text style={styles.sub}>Nothing logged yet.</Text> : null}
-        {totals.map((t) => {
-          const tone = moneyTone(t.netCents);
-          return (
-            <Text key={t.currency} style={styles.totalLine}>
-              {`Total logged ${formatMoney(t.stakeCents, t.currency)} · Net `}
-              <Text style={[styles.net, tone && { color: colors[tone] }]}>{formatMoney(t.netCents, t.currency, { sign: true })}</Text>
-            </Text>
-          );
-        })}
-      </View>
       {profile ? (
         <LogEditor
           key={`bio:${profile.id}`}
@@ -183,17 +163,6 @@ const styles = StyleSheet.create({
   meText: { flex: 1, gap: 2 },
   name: { color: colors.text, fontSize: 22, fontWeight: '800' },
   sub: { color: colors.muted, fontSize: 14 },
-  totals: {
-    gap: 4,
-    padding: space.md,
-    borderRadius: radius.md,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  totalsLabel: { color: colors.muted, fontSize: 13, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.8 },
-  totalLine: { color: colors.text, fontSize: 16 },
-  net: { fontWeight: '700' },
   requests: {
     flexDirection: 'row',
     justifyContent: 'space-between',
