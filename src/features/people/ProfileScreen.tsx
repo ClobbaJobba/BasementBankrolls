@@ -7,7 +7,6 @@ import {
   cancelFriendRequest,
   followUser,
   getProfileResults,
-  getProfileSessions,
   getProfileTotals,
   getProfileView,
   removeFollower,
@@ -15,23 +14,20 @@ import {
   respondFriendRequest,
   sendFriendRequest,
   unfollowUser,
-  type ProfileSession,
   type ProfileView,
 } from '../../api/people';
 import { toApiError } from '../../api/rpc';
 import { formatMoney, moneyTone } from '../../lib/money';
-import { formatSessionTimes } from '../../lib/time';
-import { inOutText } from '../feed/inOut';
-import { pickResult } from '../../lib/results';
 import { useAsync } from '../../lib/useAsync';
 import { Avatar } from '../../ui/Avatar';
 import { Button } from '../../ui/Button';
-import { Card, Row } from '../../ui/Card';
+import { Card } from '../../ui/Card';
 import { Chips } from '../../ui/Chips';
 import { Screen } from '../../ui/Screen';
 import { ErrorView, Loading } from '../../ui/StateViews';
 import { Body, Title } from '../../ui/Title';
 import { colors, space } from '../../ui/theme';
+import { FeedList } from '../feed/FeedList';
 import { summarize, type StatsSummary } from '../stats/statsSummary';
 import { viewLabel } from '../stats/viewLabel';
 import { profileTotalsByCurrency } from './profileTotals';
@@ -52,11 +48,9 @@ export function ProfileScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const state = useAsync(async () => {
     const view = await getProfileView(id);
-    const [totals, sessions, results] =
-      view.access === 'none'
-        ? [[], [], []]
-        : await Promise.all([getProfileTotals(id), getProfileSessions(id), getProfileResults(id)]);
-    return { view, totals: profileTotalsByCurrency(totals), sessions, stats: summarize(results) };
+    const [totals, results] =
+      view.access === 'none' ? [[], []] : await Promise.all([getProfileTotals(id), getProfileResults(id)]);
+    return { view, totals: profileTotalsByCurrency(totals), stats: summarize(results) };
   }, [id]);
   // Coming back from Edit profile (or anywhere else) shows what changed.
   useFocusEffect(
@@ -77,7 +71,7 @@ export function ProfileScreen() {
       />
     );
   }
-  const { view, totals, sessions, stats } = state.data;
+  const { view, totals, stats } = state.data;
 
   async function act(action: () => Promise<unknown>) {
     setBusy(true);
@@ -155,12 +149,8 @@ export function ProfileScreen() {
               ))}
             </>
           ) : (
-            <>
-              {sessions.length === 0 ? <Body muted>No finished sessions yet.</Body> : null}
-              {sessions.map((s, i) => (
-                <SessionCard key={s.sessionId ?? `${s.startedAt}:${i}`} s={s} />
-              ))}
-            </>
+            // The same posts as the feed and Logs: their own post for each session they played.
+            <FeedList view="people" userId={view.id} emptyText="No finished sessions yet." />
           )}
         </>
       )}
@@ -252,34 +242,6 @@ function StatsCard({ s, byGame, showCurrency }: { s: StatsSummary; byGame: Recor
           </View>
         );
       })}
-    </Card>
-  );
-}
-
-/** One played session: the group (or "Personal"), their numbers, and everyone else's. */
-function SessionCard({ s }: { s: ProfileSession }) {
-  const money = (c: number) => formatMoney(c, s.currency, { sign: true });
-  const total = pickResult(s.results, 'combined');
-  const where = s.isPersonal ? 'Personal' : s.groupName;
-  const detail = [
-    s.name && where ? where : null,
-    inOutText(s.details, s.currency),
-    s.isPersonal ? null : `${s.playerCount} players`,
-  ]
-    .filter(Boolean)
-    .join(' · ');
-  return (
-    <Card onPress={s.sessionId ? () => router.push(`/session/${s.sessionId}`) : undefined} label={s.sessionId ? 'Open session' : undefined}>
-      <Row left={s.name ?? where ?? 'Game'} aside={formatSessionTimes(s.startedAt, s.endedAt)} sub={detail} right={money(total)} rightTone={moneyTone(total)} />
-      {s.others.map((o) => (
-        <Row
-          key={o.name}
-          left={`   ${o.name}`}
-          sub={inOutText(o.details, s.currency) ?? undefined}
-          right={money(pickResult(o.results, 'combined'))}
-          rightTone={moneyTone(pickResult(o.results, 'combined'))}
-        />
-      ))}
     </Card>
   );
 }

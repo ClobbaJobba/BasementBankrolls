@@ -1,5 +1,4 @@
 import { supabase } from '../lib/supabase';
-import type { OtherPlayer } from './feed';
 import { addKnownErrors, toApiError, unwrap } from './rpc';
 
 addKnownErrors(['invalid_user', 'no_request', 'invalid_setting', 'invalid_bio']);
@@ -34,27 +33,6 @@ export interface ProfileView extends PersonSummary {
   friendsCount: number;
   followersCount: number;
   followingCount: number;
-}
-
-/** One session on a profile. Fields the viewer isn't allowed to see are null or empty. */
-export interface ProfileSession {
-  /** Only set if you're in that group, or it's your own log (so you can open it). */
-  sessionId: string | null;
-  /** The session's (or personal log's) name. */
-  name: string | null;
-  /** The group it was played in; null for a personal log. */
-  groupName: string | null;
-  isPersonal: boolean;
-  currency: string;
-  startedAt: string;
-  endedAt: string | null;
-  /** Their result per game type, in cents. */
-  results: Record<string, number>;
-  /** Each game's extra details, e.g. poker's { buyInCents, cashOutCents }. */
-  details: Record<string, Record<string, number | null>>;
-  /** Everyone else at the table; named only for group members and friends, else "Unknown Player N". */
-  others: OtherPlayer[];
-  playerCount: number;
 }
 
 export interface ProfileTotalRow {
@@ -107,10 +85,6 @@ export async function getProfileTotals(userId: string): Promise<ProfileTotalRow[
  */
 export async function getProfileResults(userId: string): Promise<ProfileResultRow[]> {
   return unwrap(await supabase.rpc('profile_results', { p_user: userId }));
-}
-
-export async function getProfileSessions(userId: string): Promise<ProfileSession[]> {
-  return unwrap(await supabase.rpc('profile_sessions', { p_user: userId })) as unknown as ProfileSession[];
 }
 
 /** Returns 'requested', or 'friends' if they had already asked you. */

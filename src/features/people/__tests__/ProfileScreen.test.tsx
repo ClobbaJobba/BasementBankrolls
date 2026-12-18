@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import { ProfileScreen } from '../ProfileScreen';
-import { followUser, getProfileResults, getProfileSessions, getProfileTotals, getProfileView, sendFriendRequest } from '../../../api/people';
+import { followUser, getProfileResults, getProfileTotals, getProfileView, sendFriendRequest } from '../../../api/people';
 
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), back: jest.fn() },
@@ -10,11 +10,14 @@ jest.mock('expo-router', () => ({
   useFocusEffect: () => undefined,
 }));
 jest.mock('../../../lib/supabase', () => ({ supabase: {} }));
+jest.mock('../../feed/FeedList', () => {
+  const { Text } = jest.requireActual('react-native');
+  return { FeedList: ({ view, userId }: { view: string; userId: string }) => <Text>{`posts:${view}:${userId}`}</Text> };
+});
 jest.mock('../../../api/account', () => ({ blockUser: jest.fn(), reportUser: jest.fn() }));
 jest.mock('../../../api/people', () => ({
   getProfileView: jest.fn(),
   getProfileTotals: jest.fn(),
-  getProfileSessions: jest.fn(),
   getProfileResults: jest.fn(),
   sendFriendRequest: jest.fn(),
   followUser: jest.fn(),
@@ -34,7 +37,6 @@ const base = {
 beforeEach(() => {
   jest.clearAllMocks();
   (getProfileTotals as jest.Mock).mockResolvedValue([]);
-  (getProfileSessions as jest.Mock).mockResolvedValue([]);
   (getProfileResults as jest.Mock).mockResolvedValue([]);
 });
 
@@ -61,25 +63,17 @@ test('followers see all-time stats first, and the sessions behind a button', asy
   (getProfileView as jest.Mock).mockResolvedValue({ ...base, access: 'follower', following: 'active' });
   (getProfileTotals as jest.Mock).mockResolvedValue([{ currency: 'USD', game_kind: 'poker_cash', result_cents: 1500 }]);
   (getProfileResults as jest.Mock).mockResolvedValue([result('s1', 1000, 2000, 1), result('s2', 500, 1000, 2)]);
-  (getProfileSessions as jest.Mock).mockResolvedValue([
-    {
-      sessionId: null, name: null, groupName: 'Friday', isPersonal: false, currency: 'USD', startedAt: '2026-12-01T20:00:00Z', endedAt: null,
-      results: { poker_cash: 1000 }, details: { poker_cash: { buyInCents: 2000, cashOutCents: 3000 } }, playerCount: 3,
-      others: [{ name: 'Unknown Player 1', results: { poker_cash: -1000 }, details: { poker_cash: { buyInCents: 2000, cashOutCents: 1000 } } }],
-    },
-  ]);
   await render(<ProfileScreen />);
   expect(await screen.findByText('+$15.00')).toBeTruthy();
   expect(screen.getByText('100%')).toBeTruthy(); // win rate
   expect(screen.getByText('$30.00')).toBeTruthy(); // total logged
-  expect(screen.queryByText(/Unknown Player 1/)).toBeNull();
   expect(screen.getByRole('button', { name: 'Following ✓' })).toBeTruthy();
 
+  expect(screen.queryByText('posts:people:u2')).toBeNull();
+
+  // Sessions are their posts, as on the feed and Logs.
   await fireEvent.press(screen.getByRole('radio', { name: 'Sessions' }));
-  expect(screen.getByText(/Friday/)).toBeTruthy();
-  expect(screen.getByText(/In \$20\.00 · out \$30\.00 · 3 players/)).toBeTruthy();
-  expect(screen.getByText(/Unknown Player 1/)).toBeTruthy();
-  expect(screen.getByText('In $20.00 · out $10.00')).toBeTruthy();
+  expect(screen.getByText('posts:people:u2')).toBeTruthy();
   expect(screen.queryByText('100%')).toBeNull();
 });
 
