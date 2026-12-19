@@ -20,6 +20,8 @@ export interface ChipCountRequest {
   currency: string;
   /** True when no chips is a real answer, like a player who busted cashing out $0. */
   allowZero?: boolean;
+  /** Cash-outs: how many of each colour are still in the pot, shown on each row. */
+  available?: ChipCounts;
 }
 
 const clamp = (n: number) => Math.max(0, Math.min(MAX_CHIP_COUNT, Math.floor(n)));
@@ -45,10 +47,12 @@ export function ChipCountSheet({
   confirmLabel,
   currency,
   allowZero,
+  available,
   onFinish,
   onDismiss,
 }: SheetProps) {
-  const [counts, setCounts] = useState<ChipCounts>(() => ({ ...initial }));
+  // Every colour gets a number, so what's sent says exactly how many of each.
+  const [counts, setCounts] = useState<ChipCounts>(() => ({ ...Object.fromEntries(chips.map((c) => [c.color, 0])), ...initial }));
   // Bumped when − or + changes a count, so the text box shows the new number.
   const [version, setVersion] = useState(0);
   const total = chipTotal(chips, counts);
@@ -89,12 +93,18 @@ export function ChipCountSheet({
           {chips.map((chip) => {
             const c = chipColor(chip.color);
             const n = counts[chip.color] ?? 0;
+            const left = available ? (available[chip.color] ?? 0) : null;
             return (
               <View key={chip.color} style={styles.row}>
                 <View style={[styles.swatch, { backgroundColor: c.hex }]} />
                 <View style={styles.rowText}>
                   <Text style={styles.chipName}>{c.label}</Text>
                   <Text style={styles.chipValue}>{`${money(chip.valueCents)} each · ${money(chip.valueCents * n)}`}</Text>
+                  {left !== null ? (
+                    <Text style={[styles.chipValue, n > left && styles.over]}>
+                      {n > left ? `Only ${Math.max(0, left)} in the pot` : `${left} in the pot`}
+                    </Text>
+                  ) : null}
                 </View>
                 <Stepper label={`Fewer ${c.label.toLowerCase()}`} onPress={() => setCount(chip.color, n - 1, true)}>
                   −
@@ -245,5 +255,6 @@ const styles = StyleSheet.create({
   },
   zeroText: { color: colors.accent, fontSize: 15, fontWeight: '700' },
   disabled: { opacity: 0.4 },
+  over: { color: colors.loss, fontWeight: '700' },
   pressed: { opacity: 0.6 },
 });

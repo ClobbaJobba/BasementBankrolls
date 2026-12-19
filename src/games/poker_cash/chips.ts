@@ -110,3 +110,86 @@ export function withChips<S extends { chips?: PokerChip[]; defaultBuyInCents?: n
   const stack = standardStackCents(chips);
   return { ...settings, chips, ...(stack !== undefined ? { defaultBuyInCents: stack } : {}) };
 }
+
+/** A stored chip count (from a buy-in or a cash-out), or null when the amount was typed. */
+export function countsOf(json: unknown): ChipCounts | null {
+  if (!json || typeof json !== 'object' || Array.isArray(json)) return null;
+  const out: ChipCounts = {};
+  for (const [color, n] of Object.entries(json as Record<string, unknown>)) {
+    if (typeof n === 'number' && Number.isSafeInteger(n) && n >= 0) out[color] = n;
+  }
+  return out;
+}
+
+/** Two piles of chips together. */
+export function addCounts(a: ChipCounts, b: ChipCounts): ChipCounts {
+  const out: ChipCounts = { ...a };
+  for (const [color, n] of Object.entries(b)) out[color] = (out[color] ?? 0) + n;
+  return out;
+}
+
+/** One colour's chips across a session: how many were bought in and cashed out. */
+export interface ColourLedger {
+  chip: PokerChip;
+  in: number;
+  out: number;
+  /** Chips of this colour not cashed out yet (negative: more came out than went in). */
+  left: number;
+}
+
+export interface ChipLedger {
+  colours: ColourLedger[];
+  /** Buy-ins typed as an amount, so their colours aren't known. */
+  typedBuyIns: number;
+  /** Cash-outs typed as an amount. */
+  typedCashOuts: number;
+}
+
+/**
+ * Chips by colour for a whole session: every counted buy-in against every counted
+ * cash-out. Typed amounts can't be split by colour, so they're only counted, and the
+ * per-colour numbers then leave them out.
+ */
+export function chipLedger(
+  chips: PokerChip[],
+  buyIns: readonly { chip_counts?: unknown }[],
+  cashOuts: readonly { cash_out_cents: number | null; cash_out_chips?: unknown }[],
+): ChipLedger {
+  let inCounts: ChipCounts = {};
+  let outCounts: ChipCounts = {};
+  let typedBuyIns = 0;
+  let typedCashOuts = 0;
+  for (const b of buyIns) {
+    const c = countsOf(b.chip_counts);
+    if (c) inCounts = addCounts(inCounts, c);
+    else typedBuyIns += 1;
+  }
+  for (const p of cashOuts) {
+    if (p.cash_out_cents === null) continue;
+    const c = countsOf(p.cash_out_chips);
+    if (c) outCounts = addCounts(outCounts, c);
+    else typedCashOuts += 1;
+  }
+  return {
+    colours: chips.map((chip) => {
+      const i = inCounts[chip.color] ?? 0;
+      const o = outCounts[chip.color] ?? 0;
+      return { chip, in: i, out: o, left: i - o };
+    }),
+    typedBuyIns,
+    typedCashOuts,
+  };
+}
+
+/**
+ * Colours that don't add up once everyone has cashed out, e.g. "2 red too many, 4 white
+ * missing". Empty when every colour matches.
+ */
+export function colourMismatches(ledger: ChipLedger): string[] {
+  return ledger.colours
+    .filter((c) => c.left !== 0)
+    .map((c) => {
+      const name = chipColor(c.chip.color).label.toLowerCase();
+      return c.left < 0 ? `${-c.left} ${name} too many cashed out` : `${c.left} ${name} not cashed out`;
+    });
+}
