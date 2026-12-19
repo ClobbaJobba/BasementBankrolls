@@ -225,6 +225,8 @@ export async function updateGroupSettings(
     name: string;
     currency: string;
     sessionStarters: SessionStarters;
+    /** Who can add group presets and chip stacks. Left out, it stays as it is. */
+    presetEditors?: SessionStarters;
   },
 ): Promise<Group> {
   return unwrap(
@@ -233,6 +235,7 @@ export async function updateGroupSettings(
       p_name: settings.name,
       p_currency: settings.currency,
       p_session_starters: settings.sessionStarters,
+      ...(settings.presetEditors ? { p_preset_editors: settings.presetEditors } : {}),
     }),
   );
 }

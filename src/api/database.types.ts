@@ -195,14 +195,14 @@ isOneToOne: false
                   ]
                 },"game_presets": {
                   Row: {
-                    "created_at": string,"created_by": string | null,"game_kind": string,"owner_id": string,"id": string,"money_mode": string,"name": string,"settings": NonNullable<Json>
+                    "created_at": string,"created_by": string | null,"game_kind": string,"group_id": string | null,"owner_id": string | null,"id": string,"money_mode": string,"name": string,"settings": NonNullable<Json>
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"created_by"?: string | null,"game_kind"?: string,"owner_id": string,"id"?: string,"money_mode"?: string,"name": string,"settings"?: NonNullable<Json>
+                    "created_at"?: string,"created_by"?: string | null,"game_kind"?: string,"group_id"?: string | null,"owner_id"?: string | null,"id"?: string,"money_mode"?: string,"name": string,"settings"?: NonNullable<Json>
                   }
                   Update: {
-                    "created_at"?: string,"created_by"?: string | null,"game_kind"?: string,"owner_id"?: string,"id"?: string,"money_mode"?: string,"name"?: string,"settings"?: NonNullable<Json>
+                    "created_at"?: string,"created_by"?: string | null,"game_kind"?: string,"group_id"?: string | null,"owner_id"?: string | null,"id"?: string,"money_mode"?: string,"name"?: string,"settings"?: NonNullable<Json>
                   }
                   Relationships: [
                     {
@@ -259,14 +259,14 @@ isOneToOne: false
                   ]
                 },"chip_stacks": {
                   Row: {
-                    "chips": Json,"created_at": string,"created_by": string | null,"id": string,"name": string,"owner_id": string
+                    "chips": Json,"created_at": string,"created_by": string | null,"id": string,"name": string,"group_id": string | null,"owner_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "chips": Json,"created_at"?: string,"created_by"?: string | null,"id"?: string,"name": string,"owner_id": string
+                    "chips": Json,"created_at"?: string,"created_by"?: string | null,"id"?: string,"name": string,"group_id"?: string | null,"owner_id"?: string | null
                   }
                   Update: {
-                    "chips"?: Json,"created_at"?: string,"created_by"?: string | null,"id"?: string,"name"?: string,"owner_id"?: string
+                    "chips"?: Json,"created_at"?: string,"created_by"?: string | null,"id"?: string,"name"?: string,"group_id"?: string | null,"owner_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -415,14 +415,14 @@ isOneToOne: false
                   ]
                 },"groups": {
                   Row: {
-                    "avatar_url": string | null,"created_at": string,"currency": string,"description": string | null,"id": string,"invite_token": string,"is_personal": boolean,"name": string,"owner_id": string | null,"session_starters": string,"tiers": Json | null,"visibility": string
+                    "avatar_url": string | null,"created_at": string,"currency": string,"description": string | null,"id": string,"invite_token": string,"is_personal": boolean,"name": string,"owner_id": string | null,"preset_editors": string,"session_starters": string,"tiers": Json | null,"visibility": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "avatar_url"?: string | null,"created_at"?: string,"currency"?: string,"description"?: string | null,"id"?: string,"invite_token": string,"is_personal"?: boolean,"name": string,"owner_id"?: string | null,"session_starters"?: string,"tiers"?: Json | null,"visibility"?: string
+                    "avatar_url"?: string | null,"created_at"?: string,"currency"?: string,"description"?: string | null,"id"?: string,"invite_token": string,"is_personal"?: boolean,"name": string,"owner_id"?: string | null,"preset_editors"?: string,"session_starters"?: string,"tiers"?: Json | null,"visibility"?: string
                   }
                   Update: {
-                    "avatar_url"?: string | null,"created_at"?: string,"currency"?: string,"description"?: string | null,"id"?: string,"invite_token"?: string,"is_personal"?: boolean,"name"?: string,"owner_id"?: string | null,"session_starters"?: string,"tiers"?: Json | null,"visibility"?: string
+                    "avatar_url"?: string | null,"created_at"?: string,"currency"?: string,"description"?: string | null,"id"?: string,"invite_token"?: string,"is_personal"?: boolean,"name"?: string,"owner_id"?: string | null,"preset_editors"?: string,"session_starters"?: string,"tiers"?: Json | null,"visibility"?: string
                   }
                   Relationships: [
                     {
@@ -777,6 +777,7 @@ isOneToOne: false
 "is_personal": boolean,
 "name": string,
 "owner_id": string | null,
+"preset_editors": string,
 "session_starters": string,
 "tiers": Json | null,
 "visibility": string
@@ -792,7 +793,8 @@ isOneToOne: false
               "created_at": string,
 "created_by": string | null,
 "game_kind": string,
-"owner_id": string,
+"group_id": string | null,
+"owner_id": string | null,
 "id": string,
 "money_mode": string,
 "name": string,
@@ -817,7 +819,8 @@ isOneToOne: false
 "created_by": string | null,
 "id": string,
 "name": string,
-"owner_id": string
+"group_id": string | null,
+"owner_id": string | null
             }
                           SetofOptions: {
         from: "*"
@@ -838,7 +841,8 @@ isOneToOne: false
 "created_by": string | null,
 "id": string,
 "name": string,
-"owner_id": string
+"group_id": string | null,
+"owner_id": string | null
             }
                           SetofOptions: {
         from: "*"
@@ -849,12 +853,81 @@ isOneToOne: false
 "share_preset":
 { Args: { "p_friends": string[],"p_preset": string }; Returns: number
                            },
+"create_group_preset":
+{ Args: { "p_game_kind": string,"p_group": string,"p_money_mode"?: string,"p_name": string,"p_settings": Json }; Returns: {
+              "created_at": string,
+"created_by": string | null,
+"game_kind": string,
+"group_id": string | null,
+"owner_id": string | null,
+"id": string,
+"money_mode": string,
+"name": string,
+"settings": NonNullable<Json>
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "game_presets"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"copy_preset":
+{ Args: { "p_group"?: string | null,"p_preset": string }; Returns: {
+              "created_at": string,
+"created_by": string | null,
+"game_kind": string,
+"group_id": string | null,
+"owner_id": string | null,
+"id": string,
+"money_mode": string,
+"name": string,
+"settings": NonNullable<Json>
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "game_presets"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"save_group_chip_stack":
+{ Args: { "p_chips": Json,"p_group": string,"p_name": string,"p_stack": string | null }; Returns: {
+              "chips": Json,
+"created_at": string,
+"created_by": string | null,
+"id": string,
+"name": string,
+"group_id": string | null,
+"owner_id": string | null
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "chip_stacks"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"copy_chip_stack":
+{ Args: { "p_group"?: string | null,"p_stack": string }; Returns: {
+              "chips": Json,
+"created_at": string,
+"created_by": string | null,
+"id": string,
+"name": string,
+"group_id": string | null,
+"owner_id": string | null
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "chip_stacks"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
 "create_preset":
 { Args: { "p_game_kind": string,"p_money_mode"?: string,"p_name": string,"p_settings": Json }; Returns: {
               "created_at": string,
 "created_by": string | null,
 "game_kind": string,
-"owner_id": string,
+"group_id": string | null,
+"owner_id": string | null,
 "id": string,
 "money_mode": string,
 "name": string,
@@ -1169,7 +1242,7 @@ isOneToOne: false
 { Args: { "p_user": string }; Returns: undefined
                            },
 "update_group_settings":
-{ Args: { "p_currency": string,"p_group": string,"p_name": string,"p_session_starters": string }; Returns: {
+{ Args: { "p_currency": string,"p_group": string,"p_name": string,"p_preset_editors"?: string | null,"p_session_starters": string }; Returns: {
               "avatar_url": string | null,
 "created_at": string,
 "currency": string,
@@ -1179,6 +1252,7 @@ isOneToOne: false
 "is_personal": boolean,
 "name": string,
 "owner_id": string | null,
+"preset_editors": string,
 "session_starters": string,
 "tiers": Json | null,
 "visibility": string
@@ -1194,7 +1268,8 @@ isOneToOne: false
               "created_at": string,
 "created_by": string | null,
 "game_kind": string,
-"owner_id": string,
+"group_id": string | null,
+"owner_id": string | null,
 "id": string,
 "money_mode": string,
 "name": string,
