@@ -29,7 +29,7 @@ import { SkeletonCard } from '../../ui/Skeleton';
 import { ErrorView } from '../../ui/StateViews';
 import { TextField } from '../../ui/TextField';
 import { colors, radius, space } from '../../ui/theme';
-import { chipRowsFrom, chipsFromRows, type ChipFormRow } from '../presets/presetForm';
+import { chipRowsFrom, chipsFromRows, type ChipFormRow } from './chipForm';
 import { ShareWithFriends } from '../people/ShareWithFriends';
 import { ChipRowsEditor } from './ChipRowsEditor';
 

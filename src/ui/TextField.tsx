@@ -17,6 +17,12 @@ interface Props extends Omit<TextInputProps, 'style'> {
   label: string;
   error?: string | null;
   hint?: string;
+  /**
+   * 'stacked' (default): the label above a full-width box. 'row': the label on the left and
+   * the text on the right, for a row inside a FormGroup. 'box': a small label inside its
+   * own card with big text, for two side by side (like the blinds).
+   */
+  variant?: 'stacked' | 'row' | 'box';
 }
 
 /** iPhone number pads have no return key, so these keyboards get a "Done" bar on top. */
@@ -39,7 +45,7 @@ export function needsDoneBar(props: Pick<TextInputProps, 'keyboardType' | 'multi
  * `value` prop is still the source of truth: when the screen changes it to something you
  * didn't type (clearing it after a send, say), the box is updated to match.
  */
-export function TextField({ label, error, hint, value, onChangeText, ...input }: Props) {
+export function TextField({ label, error, hint, value, onChangeText, variant = 'stacked', ...input }: Props) {
   const accessoryId = `done-${useId()}`;
   // What the box shows: set when the box is created, then kept by the box itself.
   const [typed, setTyped] = useState(value);
@@ -50,22 +56,25 @@ export function TextField({ label, error, hint, value, onChangeText, ...input }:
     setShown({ text: value, version: shown.version + 1 });
   }
   const withDoneBar = Platform.OS === 'ios' && needsDoneBar(input);
+  const v = VARIANTS[variant];
   return (
-    <View style={styles.wrap}>
-      <Text style={styles.label}>{label}</Text>
-      <TextInput
-        key={shown.version}
-        defaultValue={shown.text}
-        onChangeText={(text) => {
-          setTyped(text);
-          onChangeText?.(text);
-        }}
-        accessibilityLabel={label}
-        placeholderTextColor={colors.muted}
-        style={[styles.input, input.multiline ? styles.multiline : null, error ? styles.inputError : null]}
-        inputAccessoryViewID={withDoneBar ? accessoryId : undefined}
-        {...input}
-      />
+    <View style={[styles.wrap, v.wrap, variant === 'box' && error ? styles.inputError : null]}>
+      <View style={v.line}>
+        <Text style={v.label}>{label}</Text>
+        <TextInput
+          key={shown.version}
+          defaultValue={shown.text}
+          onChangeText={(text) => {
+            setTyped(text);
+            onChangeText?.(text);
+          }}
+          accessibilityLabel={label}
+          placeholderTextColor={colors.muted}
+          style={[v.input, input.multiline ? styles.multiline : null, variant === 'stacked' && error ? styles.inputError : null]}
+          inputAccessoryViewID={withDoneBar ? accessoryId : undefined}
+          {...input}
+        />
+      </View>
       {withDoneBar ? (
         <InputAccessoryView nativeID={accessoryId}>
           <View style={styles.doneBar}>
@@ -98,6 +107,42 @@ const styles = StyleSheet.create({
     color: colors.text,
     fontSize: 17,
   },
+  stackedLine: { gap: space.xs },
+  rowWrap: { paddingVertical: space.sm + 4 },
+  rowLine: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  rowLabel: { color: colors.text, fontSize: 16 },
+  rowInput: {
+    flex: 1,
+    color: colors.text,
+    fontSize: 16,
+    fontWeight: '600',
+    textAlign: 'right',
+    padding: 0,
+  },
+  boxWrap: {
+    flex: 1,
+    backgroundColor: colors.surface,
+    borderColor: colors.border,
+    borderWidth: 1,
+    borderRadius: radius.md,
+    paddingHorizontal: space.sm + 4,
+    paddingVertical: space.sm,
+  },
+  boxLine: { gap: 2 },
+  boxLabel: {
+    color: colors.muted,
+    fontSize: 11.5,
+    fontWeight: '700',
+    letterSpacing: 0.5,
+    textTransform: 'uppercase',
+  },
+  boxInput: {
+    color: colors.text,
+    fontSize: 19,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+    padding: 0,
+  },
   multiline: { minHeight: 96, textAlignVertical: 'top' },
   inputError: { borderColor: colors.danger },
   error: { color: colors.danger, fontSize: 14 },
@@ -113,3 +158,24 @@ const styles = StyleSheet.create({
   },
   done: { color: colors.accent, fontSize: 17, fontWeight: '700' },
 });
+
+const VARIANTS = {
+  stacked: {
+    wrap: null,
+    line: styles.stackedLine,
+    label: styles.label,
+    input: styles.input,
+  },
+  row: {
+    wrap: styles.rowWrap,
+    line: styles.rowLine,
+    label: styles.rowLabel,
+    input: styles.rowInput,
+  },
+  box: {
+    wrap: styles.boxWrap,
+    line: styles.boxLine,
+    label: styles.boxLabel,
+    input: styles.boxInput,
+  },
+};
