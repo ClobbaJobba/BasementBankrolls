@@ -65,19 +65,20 @@ select is(public.feed() -> 0 -> 'players' -> 1 ->> 'log', 'Card dead', 'and each
 select is(jsonb_array_length(public.feed() -> 0 -> 'players' -> 0 -> 'photos'), 2, 'and their photos');
 select is((select count(*)::int from storage.objects where bucket_id = 'session-photos'), 2, 'members can see the photos');
 
--- The people view: Bob sees his own post (not Alice's: they're not friends).
-select is(jsonb_array_length(public.feed(null, 20, 'people')), 1, 'the people view shows your own post');
-select is(public.feed(null, 20, 'people') -> 0 -> 'players' -> 0 ->> 'name', 'Bob', 'about you');
-select isnt(public.feed(null, 20, 'people') -> 0 ->> 'sessionId', null, 'members can open the session from a person post');
+-- The people view: Bob's session shows once, as the group's post (one post per session).
+select is(jsonb_array_length(public.feed(null, 20, 'people')), 1, 'the people view shows your session once');
+select is(public.feed(null, 20, 'people') -> 0 ->> 'kind', 'group', 'as the group''s post');
+select isnt(public.feed(null, 20, 'people') -> 0 ->> 'sessionId', null, 'members can open the session from it');
 select throws_ok($$ select public.feed(null, 20, 'nope') $$, 'P0001', 'invalid_view', 'unknown views are refused');
 
--- Dave (Alice's friend, not a member): no session summary, but a person post about Alice only.
+-- Dave (Alice's friend, not a member): not in Sessions, but the group's post in Friends,
+-- with Alice by name and Bob (not his friend) unknown.
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000d');
 select is(jsonb_array_length(public.feed()), 0, 'non-members get no session summary');
-select is(public.feed(null, 20, 'people') -> 0 ->> 'kind', 'person', 'friends get a person post');
-select is(jsonb_array_length(public.feed(null, 20, 'people') -> 0 -> 'players'), 1, 'about just that person');
+select is(public.feed(null, 20, 'people') -> 0 ->> 'kind', 'group', 'friends get the group''s post');
+select is(jsonb_array_length(public.feed(null, 20, 'people') -> 0 -> 'players'), 2, 'with everyone at the table');
 select is(public.feed(null, 20, 'people') -> 0 ->> 'groupName', 'Friday', 'with the group''s name, since every session is public');
-select ok(jsonb_array_length(public.feed(null, 20, 'people') -> 0 -> 'others') > 0, 'and everyone else''s numbers');
+select is(public.feed(null, 20, 'people') -> 0 -> 'players' -> 1 ->> 'name', 'Unknown Player 1', 'and people you can''t name kept unknown');
 select is(public.feed(null, 20, 'people') -> 0 -> 'players' -> 0 -> 'details' -> 'poker_cash' ->> 'cashOutCents', '3000', 'with her cash-out');
 select is(jsonb_array_length(public.feed(null, 20, 'people', '00000000-0000-0000-0000-00000000000b')), 0, 'filtering to someone you cannot see returns nothing');
 

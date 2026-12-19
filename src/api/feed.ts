@@ -18,8 +18,10 @@ export interface FeedPlayer {
 }
 
 /**
- * A post: either a whole session from one of your groups ('group'), or one player's own
- * game ('person'): yours, a friend's, or someone you follow.
+ * A post: a whole group session ('group'), the one post it gets, with everyone at the table;
+ * or a personal log ('person'): one player's own game outside groups. A group post shows in
+ * your groups, when your friends or people you follow played in it, and on every player's
+ * profile. If you're not in the group, players you can't name are "Unknown Player N".
  */
 export interface FeedPost {
   /** Identifies the post for "seen": '<kind>:<session id>:<user id or empty>'. */
@@ -50,7 +52,7 @@ export interface FeedPost {
   players: FeedPlayer[];
   /** A personal log (a game outside the app's groups). */
   isPersonal: boolean;
-  /** On a person post: everyone else at the table, named only for group members and friends. */
+  /** On a personal log's post: everyone else at the table, named only for friends. */
   others: OtherPlayer[];
 }
 
@@ -66,8 +68,8 @@ export interface OtherPlayer {
 }
 
 /**
- * Which posts: 'sessions' are whole-session summaries from your groups; 'people' are each
- * player's own post (you, friends and people you follow).
+ * Which posts: 'sessions' are sessions from your groups; 'people' are sessions you, friends
+ * and people you follow played in (one post each) and their personal logs; 'all' is both.
  */
 export type FeedView = 'sessions' | 'people' | 'all';
 

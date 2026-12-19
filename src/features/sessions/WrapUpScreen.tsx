@@ -11,7 +11,7 @@ import { SessionPhotos } from './SessionPhotos';
 import { useLiveSession } from './useLiveSession';
 
 /**
- * Opens right after you cash out: your post's title, a caption for the night and
+ * Opens right after you cash out: your headline, a caption for the night and
  * your photos, all optional. Each saves itself; Done just closes the screen.
  */
 export function WrapUpScreen() {
@@ -25,12 +25,12 @@ export function WrapUpScreen() {
 
   return (
     <Screen scroll>
-      <Body muted>{"Name your post, add a caption and photos. All optional: without a title your post goes by the session's name."}</Body>
+      <Body muted>{"Add a headline, a caption and photos, all optional. The session gets one post on the feed, and these show next to your name on it."}</Body>
       {me ? (
         <>
           <LogEditor
             key={`title:${session.id}`}
-            label="Post title"
+            label="Your headline"
             placeholder={`e.g. "Rivered twice and still up"`}
             initial={me.post_title}
             onSave={(t) => setMyPostTitle(session.id, t)}
@@ -40,7 +40,7 @@ export function WrapUpScreen() {
           <LogEditor
             key={`me:${session.id}`}
             label="Caption"
-            placeholder="Your notes from the night. They go on the feed with your result."
+            placeholder="Your notes from the night. They go on the session's post next to your result."
             initial={me.log}
             onSave={(t) => setMyLog(session.id, t)}
           />

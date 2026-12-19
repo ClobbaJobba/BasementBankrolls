@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import { getProfileView } from '../../../api/people';
-import { getRivalrySessions } from '../../../api/stats';
+import { getGuestRivalrySessions, getRivalrySessions } from '../../../api/stats';
 import { RivalryScreen } from '../RivalryScreen';
 
 let mockParams: Record<string, string> = { id: 'bob' };
@@ -13,7 +13,12 @@ jest.mock('expo-router', () => ({
 jest.mock('../../../lib/supabase', () => ({ supabase: {} }));
 jest.mock('../../../lib/auth', () => ({ useAuth: () => ({ profile: { display_name: 'Lucas', avatar_url: null } }) }));
 jest.mock('../../../api/people', () => ({ getProfileView: jest.fn() }));
-jest.mock('../../../api/stats', () => ({ ...jest.requireActual('../../../api/stats'), getRivalrySessions: jest.fn() }));
+jest.mock('../../../api/stats', () => ({
+  ...jest.requireActual('../../../api/stats'),
+  getRivalrySessions: jest.fn(),
+  getGuestRivalrySessions: jest.fn(),
+}));
+jest.mock('../../../api/guests', () => ({ listMyGuests: jest.fn() }));
 jest.mock('../../../lib/shareImage', () => ({
   captureImage: jest.fn(),
   saveToPhotos: jest.fn(),
@@ -23,6 +28,7 @@ jest.mock('../../../lib/shareImage', () => ({
 }));
 
 const sessions = getRivalrySessions as jest.Mock;
+const guestSessions = getGuestRivalrySessions as jest.Mock;
 const day = (n: number) => new Date(Date.now() - n * 24 * 3600 * 1000).toISOString();
 const shared = (p: Record<string, unknown>) => ({
   session_id: 's1', title: 'Friday night', started_at: day(10), ended_at: day(10), group_id: 'g1', group_name: 'Friday',
@@ -42,11 +48,11 @@ beforeEach(() => {
 test('shows the record, both nets, best and worst nights, the graph and the shared sessions', async () => {
   await render(<RivalryScreen />);
   expect(await screen.findByText('2–1')).toBeTruthy();
-  expect(screen.getByText("You're 2–1 vs Bob")).toBeTruthy();
+  expect(screen.getByText("You're 2–1 vs Bob · 3 sessions together")).toBeTruthy();
   expect(screen.getAllByText('+$35.00').length).toBeGreaterThan(0);
   expect(screen.getAllByText('-$5.00').length).toBeGreaterThan(0);
-  expect(screen.getByText('Ahead by $50.00')).toBeTruthy();
-  expect(screen.getByText('Behind by $15.00')).toBeTruthy();
+  expect(screen.getByText(/^Ahead by \$50\.00 · /)).toBeTruthy();
+  expect(screen.getByText(/^Behind by \$15\.00 · /)).toBeTruthy();
   expect(screen.getByText('You vs Bob · 2–1')).toBeTruthy();
   expect(screen.getByText('Sunday', { exact: false })).toBeTruthy();
   // From a profile there's no time frame, so it starts at All time.
@@ -62,10 +68,29 @@ test('keeps the time frame and game type it was opened with from Stats', async (
   await waitFor(() => expect(sessions).toHaveBeenLastCalledWith('bob', {}, 'poker_cash'));
 });
 
-test('says so when you have no shared sessions', async () => {
+test('says so when you have no shared sessions, with a way to widen the time frame', async () => {
   sessions.mockResolvedValue([]);
+  mockParams = { id: 'bob', period: '30d' };
   await render(<RivalryScreen />);
-  expect(await screen.findByText(/You and Bob haven’t finished a session together/)).toBeTruthy();
+  expect(await screen.findByText('No sessions together')).toBeTruthy();
+  expect(screen.getByText('Nothing in last 30 days.')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'See all time' }));
+  await waitFor(() => expect(sessions).toHaveBeenLastCalledWith('bob', {}, null));
+});
+
+test('works with a guest you have played with', async () => {
+  const { listMyGuests } = jest.requireMock('../../../api/guests') as { listMyGuests: jest.Mock };
+  listMyGuests.mockResolvedValue([{ id: 'gd', groupId: 'g1', groupName: 'Friday', currency: 'USD', displayName: 'Dave', sessionsPlayed: 3, resultCents: 0 }]);
+  guestSessions.mockResolvedValue([shared({ my_result_cents: 1000, their_result_cents: -1000 })]);
+  mockParams = { id: 'gd', guest: '1' };
+  await render(<RivalryScreen />);
+  expect(await screen.findByText("You're 1–0 vs Dave · 1 session together")).toBeTruthy();
+  expect(guestSessions).toHaveBeenCalledWith('gd', {}, null);
+  expect(sessions).not.toHaveBeenCalled();
+  expect(getProfileView).not.toHaveBeenCalled();
+  await fireEvent.press(screen.getByRole('button', { name: "Open Dave's page" }));
+  const { router } = jest.requireMock('expo-router') as { router: { push: jest.Mock } };
+  expect(router.push).toHaveBeenCalledWith('/guest/gd');
 });
 
 test('a blocked or deleted person is not available', async () => {

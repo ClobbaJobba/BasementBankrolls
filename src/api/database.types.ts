@@ -1101,6 +1101,21 @@ isOneToOne: false
 "respond_friend_request":
 { Args: { "p_accept": boolean,"p_from": string }; Returns: undefined
                            },
+"guest_rivals":
+{ Args: { "p_from"?: string,"p_game_kind"?: string,"p_to"?: string }; Returns: {
+              "best_margin_cents": number | null,"currency": string,"display_name": string,"guest_id": string,"last_played_at": string,"losses": number,"my_net_cents": number,"sessions": number,"their_net_cents": number,"ties": number,"wins": number,"worst_margin_cents": number | null
+            }[]
+                           },
+"guest_rivalry_sessions":
+{ Args: { "p_from"?: string,"p_game_kind"?: string,"p_guest": string,"p_to"?: string }; Returns: {
+              "currency": string,"ended_at": string,"group_id": string,"group_name": string,"my_result_cents": number,"session_id": string,"started_at": string,"their_result_cents": number,"title": string
+            }[]
+                           },
+"guest_sessions":
+{ Args: { "p_guest": string }; Returns: {
+              "ended_at": string,"result_cents": number,"session_id": string,"title": string
+            }[]
+                           },
 "rivalry_sessions":
 { Args: { "p_from"?: string,"p_game_kind"?: string,"p_other": string,"p_to"?: string }; Returns: {
               "currency": string,"ended_at": string,"group_id": string,"group_name": string,"my_result_cents": number,"session_id": string,"started_at": string,"their_result_cents": number,"title": string

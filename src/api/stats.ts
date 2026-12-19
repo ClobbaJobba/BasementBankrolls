@@ -149,6 +149,8 @@ export interface RivalRow {
   /** How far behind on your worst night (negative); null if they never beat you. */
   worst_margin_cents: number | null;
   last_played_at: string;
+  /** A guest (no account): user_id is then the guest's id, and there's no username or picture. */
+  guest?: boolean;
 }
 
 /**
@@ -163,6 +165,18 @@ export async function getRivals(range: { from?: string; to?: string } = {}, game
       ...(range.to ? { p_to: range.to } : {}),
     }),
   );
+}
+
+/** Every guest (no account) you've played with in [from, to), shaped like a rival with `guest` set. */
+export async function getGuestRivals(range: { from?: string; to?: string } = {}, gameKind?: string | null): Promise<RivalRow[]> {
+  const rows = unwrap(
+    await supabase.rpc('guest_rivals', {
+      ...(gameKind ? { p_game_kind: gameKind } : {}),
+      ...(range.from ? { p_from: range.from } : {}),
+      ...(range.to ? { p_to: range.to } : {}),
+    }),
+  );
+  return rows.map(({ guest_id, ...r }) => ({ ...r, user_id: guest_id, username: '', avatar_url: null, guest: true }));
 }
 
 /** One session you and a rival both played, with both results. */
@@ -188,6 +202,22 @@ export async function getRivalrySessions(
   return unwrap(
     await supabase.rpc('rivalry_sessions', {
       p_other: otherId,
+      ...(gameKind ? { p_game_kind: gameKind } : {}),
+      ...(range.from ? { p_from: range.from } : {}),
+      ...(range.to ? { p_to: range.to } : {}),
+    }),
+  );
+}
+
+/** Every session you and one guest both played in [from, to), oldest first. */
+export async function getGuestRivalrySessions(
+  guestId: string,
+  range: { from?: string; to?: string } = {},
+  gameKind?: string | null,
+): Promise<RivalrySessionRow[]> {
+  return unwrap(
+    await supabase.rpc('guest_rivalry_sessions', {
+      p_guest: guestId,
       ...(gameKind ? { p_game_kind: gameKind } : {}),
       ...(range.from ? { p_from: range.from } : {}),
       ...(range.to ? { p_to: range.to } : {}),

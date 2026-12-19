@@ -43,11 +43,11 @@ select pg_temp.act_as('00000000-0000-0000-0000-00000000000b');
 select is((select f ->> 'groupId' from jsonb_array_elements(public.feed()) f), '10000000-0000-0000-0000-000000000001', 'members get the group''s id on its posts');
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000a');
 select is((select f ->> 'groupId' from jsonb_array_elements(public.feed(p_view => 'people')) f
-            where f ->> 'key' = 'person:20000000-0000-0000-0000-000000000001:00000000-0000-0000-0000-00000000000a'),
-          '10000000-0000-0000-0000-000000000001', 'and on person posts from that group');
+            where f ->> 'key' = 'group:20000000-0000-0000-0000-000000000001:'),
+          '10000000-0000-0000-0000-000000000001', 'and on that session''s post in the people view');
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000d');
 select is((select f ->> 'groupId' from jsonb_array_elements(public.feed(p_view => 'people')) f
-            where f ->> 'key' = 'person:20000000-0000-0000-0000-000000000001:00000000-0000-0000-0000-00000000000a'),
+            where f ->> 'key' = 'group:20000000-0000-0000-0000-000000000001:'),
           null, 'people outside the group do not');
 
 select * from finish();
