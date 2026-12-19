@@ -1,3 +1,4 @@
+import { Stack } from 'expo-router';
 import { useState } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
 
@@ -12,14 +13,22 @@ import {
   type ChipStack,
   type ChipStackShare,
 } from '../../api/chipStacks';
-import { chipColor, standardStackCents, type PokerChip } from '../../games/poker_cash/chips';
+import { standardStackCents, type PokerChip } from '../../games/poker_cash/chips';
+import { ChipStackView } from '../../games/poker_cash/ChipStackView';
 import { useAsync } from '../../lib/useAsync';
+import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
-import { Card, Row, SectionTitle } from '../../ui/Card';
+import { Card, SectionTitle } from '../../ui/Card';
 import { CreatedByTag } from '../../ui/CreatedByTag';
+import { EmptyState } from '../../ui/EmptyState';
+import { HeaderAddButton } from '../../ui/HeaderAddButton';
+import { IconButton } from '../../ui/IconButton';
 import { Screen } from '../../ui/Screen';
+import { ShareInbox } from '../../ui/ShareInbox';
+import { SkeletonCard } from '../../ui/Skeleton';
+import { ErrorView } from '../../ui/StateViews';
 import { TextField } from '../../ui/TextField';
-import { colors, space } from '../../ui/theme';
+import { colors, radius, space } from '../../ui/theme';
 import { chipRowsFrom, chipsFromRows, type ChipFormRow } from '../presets/presetForm';
 import { ShareWithFriends } from '../people/ShareWithFriends';
 import { ChipRowsEditor } from './ChipRowsEditor';
@@ -29,17 +38,45 @@ export function formatAmount(cents: number): string {
   return new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(cents / 100);
 }
 
-/** A saved stack in one line, e.g. "White 0.10 · Black 0.20", and what its standard stack is worth. */
-export function describeStack(chips: PokerChip[]): string {
-  const values = chips.map((c) => `${chipColor(c.color).label} ${formatAmount(c.valueCents)}`).join(' · ');
+/** A stack's badge: what its standard buy-in is worth, or that it only sets chip values. */
+export function stackBadge(chips: PokerChip[]): string {
   const stack = standardStackCents(chips);
-  return stack === undefined ? values : `${values}\nStandard stack ${formatAmount(stack)}`;
+  return stack === undefined ? 'Values only' : `Standard ${formatAmount(stack)}`;
+}
+
+const colourCount = (chips: PokerChip[]) => `${chips.length} ${chips.length === 1 ? 'colour' : 'colours'}`;
+
+/** One saved stack: name with its standard-stack badge, a share icon, and its chips on a dark strip. */
+function StackCard({ stack, onEdit, onShare }: { stack: ChipStack; onEdit(): void; onShare(): void }) {
+  return (
+    <Card onPress={onEdit} label={`Edit ${stack.name}`}>
+      <View style={styles.head}>
+        <View style={styles.flex}>
+          <View style={styles.nameLine}>
+            <Text style={styles.name} numberOfLines={1}>
+              {stack.name}
+            </Text>
+            <Badge title={stackBadge(stack.chips)} tone={standardStackCents(stack.chips) === undefined ? 'muted' : 'gold'} />
+          </View>
+          <Text style={styles.detail}>
+            {stack.createdByName ? `${colourCount(stack.chips)} · created by ${stack.createdByName}` : colourCount(stack.chips)}
+          </Text>
+        </View>
+        <IconButton symbol="square.and.arrow.up" fallback="⇪" label={`Share ${stack.name}`} onPress={onShare} size={20} tint={colors.muted} />
+      </View>
+      <View style={styles.strip}>
+        <ChipStackView chips={stack.chips} spread />
+      </View>
+    </Card>
+  );
 }
 
 /**
  * Chip Denominations (route /chip-tool, from the side menu): your saved chip stacks, which
  * you can pick when starting a session or on a preset (everyone starts with a $20 buy-in
- * stack), and stacks friends shared with you. Counting chips happens when cashing out.
+ * stack), and stacks friends shared with you. The gold + saves a new stack; each card shows
+ * its chips as real chips with the standard count, and the corner icon shares it. Counting
+ * chips happens when cashing out.
  */
 export function ChipToolScreen() {
   const stacks = useAsync(async () => {
@@ -54,13 +91,16 @@ export function ChipToolScreen() {
 
   if (sharing) {
     return (
-      <ShareWithFriends
-        title={`Share ${sharing.name}`}
-        intro="Friends you pick can add this chip stack to their own stacks. It shows who created it."
-        sentText={`${sharing.name} is waiting in their Chip Denominations for them to add.`}
-        onSend={(ids) => shareChipStack(sharing.id, ids)}
-        onDone={() => setSharing(null)}
-      />
+      <>
+        <Stack.Screen options={{ headerRight: () => null }} />
+        <ShareWithFriends
+          title={`Share ${sharing.name}`}
+          intro="Friends you pick can add this chip stack to their own stacks. It shows who created it."
+          sentText={`${sharing.name} is waiting in their Chip Denominations for them to add.`}
+          onSend={(ids) => shareChipStack(sharing.id, ids)}
+          onDone={() => setSharing(null)}
+        />
+      </>
     );
   }
 
@@ -88,33 +128,59 @@ export function ChipToolScreen() {
     }
   }
 
+  const header = (
+    <Stack.Screen
+      options={{ title: 'Chip Denominations', headerRight: () => <HeaderAddButton label="Save a new stack" onPress={() => setEditing('new')} /> }}
+    />
+  );
+
+  if (stacks.loading && !stacks.data) {
+    return (
+      <Screen scroll>
+        {header}
+        <SkeletonCard lines={0} block={70} />
+        <SkeletonCard lines={0} block={70} />
+      </Screen>
+    );
+  }
+  if (!stacks.data) return <ErrorView onRetry={stacks.reload} />;
+
   return (
     <Screen scroll>
-      {shares.length > 0 ? <SectionTitle>Shared with you</SectionTitle> : null}
-      {shares.map((share) => (
-        <Card key={share.id}>
-          <Row left={share.stack.name} sub={describeStack(share.stack.chips)} />
-          <CreatedByTag name={share.stack.createdByName} />
-          <Text style={styles.muted}>{`Sent by ${share.fromName}`}</Text>
-          <View style={styles.fields}>
-            <View style={styles.field}>
-              <Button title="Add" onPress={() => void answerShare(share, true)} />
-            </View>
-            <View style={styles.field}>
-              <Button title="Dismiss" variant="secondary" onPress={() => void answerShare(share, false)} />
-            </View>
+      {header}
+      {shares.length > 0 ? (
+        <ShareInbox
+          items={shares.map((sh) => ({
+            id: sh.id,
+            name: sh.stack.name,
+            fromName: sh.fromName,
+            createdByName: sh.stack.createdByName,
+            detail: stackBadge(sh.stack.chips),
+            extra: <ChipStackView chips={sh.stack.chips} />,
+            onAdd: () => void answerShare(sh, true),
+            onDismiss: () => void answerShare(sh, false),
+          }))}
+        />
+      ) : null}
+      {saved.length > 0 ? (
+        <>
+          <View style={styles.sectionLine}>
+            <SectionTitle>{`Saved stacks · ${saved.length}`}</SectionTitle>
+            <Text style={styles.detail}>Tap to edit</Text>
           </View>
-        </Card>
-      ))}
-      <SectionTitle>Saved stacks</SectionTitle>
-      <Text style={styles.muted}>Pick one of these when you start a session, and everyone buys in with that stack.</Text>
+          <Text style={styles.muted}>Pick one when you start a session, and everyone buys in with it.</Text>
+        </>
+      ) : (
+        <EmptyState
+          emoji="🪙"
+          title="No chip stacks yet"
+          text="Save what each colour is worth and how many make a buy-in. Pick the stack when you start a session, and everyone buys in with it."
+          action={{ title: 'Save a new stack', onPress: () => setEditing('new') }}
+        />
+      )}
       {saved.map((st) => (
-        <Card key={st.id} onPress={() => setEditing(st)} label={`Edit ${st.name}`}>
-          <Row left={st.name} sub={describeStack(st.chips)} right="›" />
-          <CreatedByTag name={st.createdByName} />
-        </Card>
+        <StackCard key={st.id} stack={st} onEdit={() => setEditing(st)} onShare={() => setSharing(st)} />
       ))}
-      <Button title="Save a new stack" variant="secondary" onPress={() => setEditing('new')} />
     </Screen>
   );
 }
@@ -179,6 +245,7 @@ function ChipStackForm({ stack, onShare, onDone }: { stack: ChipStack | null; on
 
   return (
     <Screen scroll>
+      <Stack.Screen options={{ title: stack ? 'Edit stack' : 'New stack', headerRight: () => null }} />
       {stack ? <CreatedByTag name={stack.createdByName} /> : null}
       <TextField label="Stack name" value={name} onChangeText={setName} placeholder="$20 buy-in" error={problem?.field === 'name' ? problem.text : null} />
       <Text style={styles.muted}>
@@ -199,6 +266,11 @@ function ChipStackForm({ stack, onShare, onDone }: { stack: ChipStack | null; on
 const styles = StyleSheet.create({
   error: { color: colors.danger, fontSize: 14 },
   muted: { color: colors.muted },
-  fields: { flexDirection: 'row', gap: space.sm },
-  field: { flex: 1 },
+  flex: { flex: 1, minWidth: 0 },
+  head: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  nameLine: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  name: { color: colors.text, fontSize: 17, fontWeight: '700', flexShrink: 1 },
+  detail: { color: colors.muted, fontSize: 14 },
+  sectionLine: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginTop: space.xs },
+  strip: { borderRadius: radius.sm, backgroundColor: colors.background, paddingVertical: space.sm + 4, paddingHorizontal: space.sm },
 });

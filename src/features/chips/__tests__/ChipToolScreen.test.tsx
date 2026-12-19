@@ -1,9 +1,13 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
-import { addSharedChipStack, listChipStacks, listChipStackShares, saveChipStack } from '../../../api/chipStacks';
-import { ChipToolScreen, describeStack, formatAmount } from '../ChipToolScreen';
+import { addSharedChipStack, dismissChipStackShare, listChipStacks, listChipStackShares, saveChipStack } from '../../../api/chipStacks';
+import { ChipToolScreen, formatAmount, stackBadge } from '../ChipToolScreen';
 import { ActionSheetIOS } from 'react-native';
 
+// The header's gold + renders in place, so tests can press it.
+jest.mock('expo-router', () => ({
+  Stack: { Screen: ({ options }: { options?: { headerRight?: () => React.ReactNode } }) => options?.headerRight?.() ?? null },
+}));
 jest.mock('../../../api/people', () => ({ listFriends: jest.fn().mockResolvedValue([]) }));
 jest.mock('../../../api/chipStacks', () => ({
   listChipStacks: jest.fn(),
@@ -30,7 +34,7 @@ beforeEach(() => {
 });
 
 test('the starter stack adds up to $20', () => {
-  expect(describeStack(STARTER)).toBe('White 0.10 · Black 0.20 · Red 0.50 · Blue 1.00 · Green 5.00\nStandard stack 20.00');
+  expect(stackBadge(STARTER)).toBe('Standard 20.00');
 });
 
 test('saved stacks are listed, and a new one can be saved', async () => {
@@ -61,10 +65,28 @@ test('stacks friends share wait at the top, showing who created them', async () 
   ]);
   await render(<ChipToolScreen />);
   expect(await screen.findByText('Deep stack')).toBeTruthy();
-  expect(screen.getByText('Created by Alice')).toBeTruthy();
-  expect(screen.getByText('Sent by Bob')).toBeTruthy();
-  await fireEvent.press(screen.getByRole('button', { name: 'Add' }));
+  expect(screen.getByText('Shared with you · 1')).toBeTruthy();
+  expect(screen.getByText('From Bob · created by Alice')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Add Deep stack' }));
   await waitFor(() => expect(addSharedChipStack).toHaveBeenCalledWith('sh1'));
+  await fireEvent.press(screen.getByRole('button', { name: 'Dismiss Deep stack' }));
+  await waitFor(() => expect(dismissChipStackShare).toHaveBeenCalledWith('sh1'));
+});
+
+test('each stack shows its standard buy-in on a badge, its chips, and a share icon', async () => {
+  await render(<ChipToolScreen />);
+  expect(await screen.findByText('Standard 20.00')).toBeTruthy();
+  expect(screen.getByText('5 colours')).toBeTruthy();
+  expect(screen.getAllByText('×10')).toHaveLength(2);
+  expect(screen.getByRole('button', { name: 'Share $20 buy-in' })).toBeTruthy();
+  expect(stackBadge([{ color: 'red', valueCents: 25 }])).toBe('Values only');
+});
+
+test('with no stacks, the empty card offers to save one', async () => {
+  (listChipStacks as jest.Mock).mockResolvedValue([]);
+  await render(<ChipToolScreen />);
+  expect(await screen.findByText('No chip stacks yet')).toBeTruthy();
+  expect(screen.getAllByRole('button', { name: 'Save a new stack' })).toHaveLength(2);
 });
 
 /** Answers the next action sheet by choosing the option with this label. */
