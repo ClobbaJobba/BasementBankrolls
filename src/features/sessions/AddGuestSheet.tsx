@@ -41,7 +41,6 @@ export function AddGuestSheet({
     const guests = (await listMyGuests()).filter((g) => g.groupId === groupId && !seatedGuestIds.includes(g.id));
     return { guests, busy: await listBusyGuestIds(guests.map((g) => g.id)) };
     // Loaded once each time the sheet opens (it's only mounted while open).
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const guests = lists.data?.guests ?? null;
   const busy = lists.data?.busy ?? [];

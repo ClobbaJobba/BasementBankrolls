@@ -5,7 +5,7 @@ import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
 import { TextField } from '../../ui/TextField';
 import { colors, radius, space } from '../../ui/theme';
-import { freeChipColors, sortChipRows, type ChipFormRow } from '../presets/presetForm';
+import { freeChipColors, sortChipRows, type ChipFormRow } from './chipForm';
 
 /**
  * The chip colours of a preset or a saved chip stack: each colour's value and how many a
