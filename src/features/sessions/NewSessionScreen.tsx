@@ -13,6 +13,7 @@ import { chipsOf, describeChips, withChips, type PokerChip } from '../../games/p
 import { describePokerSettings, type PokerSettings } from '../../games/poker_cash/settings';
 import { liveGames } from '../../games/registry';
 import type { GameKind } from '../../games/types';
+import { formatMoney } from '../../lib/money';
 import { useAsync } from '../../lib/useAsync';
 import { Button } from '../../ui/Button';
 import { Chips } from '../../ui/Chips';
@@ -177,6 +178,7 @@ export function NewSessionScreen() {
                 rows={customRows}
                 onChange={setCustomRows}
                 errorFor={(i) => (chipProblem?.index === i ? chipProblem.text : null)}
+                formatTotal={(c) => formatMoney(c, group.currency)}
               />
               <TextField
                 label="Save as (optional)"

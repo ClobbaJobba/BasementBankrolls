@@ -20,9 +20,10 @@ interface Props extends Omit<TextInputProps, 'style'> {
   /**
    * 'stacked' (default): the label above a full-width box. 'row': the label on the left and
    * the text on the right, for a row inside a FormGroup. 'box': a small label inside its
-   * own card with big text, for two side by side (like the blinds).
+   * own card with big text, for two side by side (like the blinds). 'inline': just a small
+   * box, for a field inside a row; the label is only read out by screen readers.
    */
-  variant?: 'stacked' | 'row' | 'box';
+  variant?: 'stacked' | 'row' | 'box' | 'inline';
 }
 
 /** iPhone number pads have no return key, so these keyboards get a "Done" bar on top. */
@@ -60,7 +61,7 @@ export function TextField({ label, error, hint, value, onChangeText, variant = '
   return (
     <View style={[styles.wrap, v.wrap, variant === 'box' && error ? styles.inputError : null]}>
       <View style={v.line}>
-        <Text style={v.label}>{label}</Text>
+        {variant === 'inline' ? null : <Text style={v.label}>{label}</Text>}
         <TextInput
           key={shown.version}
           defaultValue={shown.text}
@@ -70,7 +71,7 @@ export function TextField({ label, error, hint, value, onChangeText, variant = '
           }}
           accessibilityLabel={label}
           placeholderTextColor={colors.muted}
-          style={[v.input, input.multiline ? styles.multiline : null, variant === 'stacked' && error ? styles.inputError : null]}
+          style={[v.input, input.multiline ? styles.multiline : null, (variant === 'stacked' || variant === 'inline') && error ? styles.inputError : null]}
           inputAccessoryViewID={withDoneBar ? accessoryId : undefined}
           {...input}
         />
@@ -129,6 +130,19 @@ const styles = StyleSheet.create({
     paddingVertical: space.sm,
   },
   boxLine: { gap: 2 },
+  inlineWrap: { flex: 1 },
+  inlineInput: {
+    backgroundColor: colors.background,
+    borderColor: colors.border,
+    borderWidth: 1,
+    borderRadius: radius.sm,
+    paddingHorizontal: space.sm + 2,
+    paddingVertical: 7,
+    color: colors.text,
+    fontSize: 16,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+  },
   boxLabel: {
     color: colors.muted,
     fontSize: 11.5,
@@ -160,22 +174,8 @@ const styles = StyleSheet.create({
 });
 
 const VARIANTS = {
-  stacked: {
-    wrap: null,
-    line: styles.stackedLine,
-    label: styles.label,
-    input: styles.input,
-  },
-  row: {
-    wrap: styles.rowWrap,
-    line: styles.rowLine,
-    label: styles.rowLabel,
-    input: styles.rowInput,
-  },
-  box: {
-    wrap: styles.boxWrap,
-    line: styles.boxLine,
-    label: styles.boxLabel,
-    input: styles.boxInput,
-  },
+  stacked: { wrap: null, line: styles.stackedLine, label: styles.label, input: styles.input },
+  row: { wrap: styles.rowWrap, line: styles.rowLine, label: styles.rowLabel, input: styles.rowInput },
+  box: { wrap: styles.boxWrap, line: styles.boxLine, label: styles.boxLabel, input: styles.boxInput },
+  inline: { wrap: styles.inlineWrap, line: null, label: null, input: styles.inlineInput },
 };
