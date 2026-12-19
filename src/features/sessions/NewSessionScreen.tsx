@@ -98,13 +98,14 @@ export function startErrorText(code: string): string {
 
 /** Pick the game (only games played live; flips are logged from the group page), then a preset or none, then start. */
 export function NewSessionScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  // `game` comes from the Start a game page.
+  const { id, game: gameParam } = useLocalSearchParams<{ id: string; game?: string }>();
   const state = useAsync(async () => {
     const [group, presets, stacks] = await Promise.all([getGroup(id), listMyPresets(), listChipStacks()]);
     return { group, presets, stacks };
   }, [id]);
   const games = liveGames();
-  const [game, setGame] = useState<GameKind>(games[0].key);
+  const [game, setGame] = useState<GameKind>(games.find((g) => g.key === gameParam)?.key ?? games[0].key);
   const [presetId, setPresetId] = useState<string>(NO_PRESET);
   // Bank unless a preset says otherwise; picking a preset sets it, and it can still be changed.
   const [moneyMode, setMoneyMode] = useState<MoneyMode>('bank');
