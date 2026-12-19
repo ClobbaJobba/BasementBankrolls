@@ -1,5 +1,4 @@
 import { router } from "expo-router";
-import { useState } from "react";
 import { ActionSheetIOS, Alert, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { toApiError } from "../../api/rpc";
@@ -19,7 +18,8 @@ import {
   setCashOut,
 } from "./api";
 import { ActivityLog } from "./ActivityLog";
-import { chipsOf, chipTotal, standardCounts, type ChipCounts } from "./chips";
+import { addCounts, chipLedger, chipsOf, countsOf, describeCounts, standardCounts, type ChipCounts } from "./chips";
+import { ChipLedgerCard } from "./ChipLedgerCard";
 import { useChipCount } from "./ChipCountSheet";
 import { ChipLegend } from "./ChipLegend";
 import { describePokerSettings, type PokerSettings } from "./settings";
@@ -48,18 +48,18 @@ export function PokerPanel(view: SessionView) {
   const money = (c: number, sign = false) => formatMoney(c, currency, { sign });
   const chips = chipsOf(settings);
   const chipCount = useChipCount();
-  // The chips each player last counted out with on this phone, so "Change cash-out"
-  // starts from that pile instead of from nothing.
-  const [cashOutCounts, setCashOutCounts] = useState<Record<string, ChipCounts>>({});
+  // Chips by colour: what went in with counted buy-ins against what came out.
+  const ledger = chips.length > 0 ? chipLedger(chips, buyIns, players) : null;
 
   /**
    * Asks for an amount: a count of each chip colour when the game has chips (starting
-   * from `initial`), otherwise the typed-amount prompt. Null if cancelled.
+   * from `initial`), otherwise the typed-amount prompt. Gives the cents and, when chips
+   * were counted, the counts; null if cancelled.
    */
   async function askAmount(
     title: string,
-    opts: { message?: string; typed?: number; initial?: ChipCounts; confirm: string; allowZero?: boolean; onCounts?(c: ChipCounts): void },
-  ) {
+    opts: { message?: string; typed?: number; initial?: ChipCounts; confirm: string; allowZero?: boolean; available?: ChipCounts },
+  ): Promise<{ cents: number; counts: ChipCounts | null } | null> {
     if (chips.length > 0) {
       const r = await chipCount.count({
         title,
@@ -69,14 +69,13 @@ export function PokerPanel(view: SessionView) {
         confirmLabel: (total) => `${opts.confirm} ${total}`,
         currency,
         allowZero: opts.allowZero,
+        available: opts.available,
       });
       if (r === null) return null;
-      if (r.kind === "cents") {
-        opts.onCounts?.(r.counts);
-        return r.cents;
-      }
+      if (r.kind === "cents") return { cents: r.cents, counts: r.counts };
     }
-    return promptMoney(title, opts.message, opts.typed);
+    const cents = await promptMoney(title, opts.message, opts.typed);
+    return cents === null ? null : { cents, counts: null };
   }
 
   /** Runs an action and reloads; returns false (after saying why) if it failed. */
@@ -113,42 +112,35 @@ export function PokerPanel(view: SessionView) {
         const cashOutTitle = line.cashOut === null ? "Cash out" : "Change cash-out";
 
         const buyInAction = async () => {
-          const cents = await askAmount(`Buy-in for ${line.player.display_name}`, {
+          const r = await askAmount(`Buy-in for ${line.player.display_name}`, {
             typed: settings.defaultBuyInCents,
             initial: standardCounts(chips),
             confirm: "Buy in",
           });
-          if (cents !== null) await act(() => addBuyIn(line.player.id, cents));
+          if (r !== null) await act(() => addBuyIn(line.player.id, r.cents, r.counts));
         };
         const cashOutAction = async () => {
-          const playerId = line.player.id;
-          let counted: ChipCounts | undefined;
-          const cents = await askAmount(`Cash out ${line.player.display_name}`, {
+          const mine = countsOf(line.player.cash_out_chips);
+          // The chips still in the pot, counting this player's earlier cash-out as back in it.
+          const available = ledger
+            ? Object.fromEntries(ledger.colours.map((c) => [c.chip.color, c.left + (mine?.[c.chip.color] ?? 0)]))
+            : undefined;
+          const r = await askAmount(`Cash out ${line.player.display_name}`, {
             message: chips.length > 0
-              ? `Count each colour they're leaving with. ${potMessage(unaccountedFor(summary), money)}`
+              ? "Count each colour they're leaving with."
               : potMessage(unaccountedFor(summary), money),
             typed: line.cashOut ?? undefined,
-            // Changing a cash-out starts from the chips counted last time, if they still add up.
-            initial: line.cashOut !== null && chipTotal(chips, cashOutCounts[playerId] ?? {}) === line.cashOut
-              ? cashOutCounts[playerId]
-              : undefined,
+            // Changing a cash-out starts from the chips counted last time.
+            initial: mine ?? undefined,
             confirm: "Cash out",
             // A player who busted cashes out with no chips.
             allowZero: true,
-            onCounts: (c) => {
-              counted = c;
-            },
+            available: ledger && ledger.typedBuyIns === 0 ? available : undefined,
           });
-          if (cents === null) return;
-          const remember = () =>
-            setCashOutCounts((all) => {
-              const next = { ...all };
-              if (counted) next[playerId] = counted;
-              else delete next[playerId];
-              return next;
-            });
+          if (r === null) return;
+          const { cents, counts } = r;
           if (!isMe) {
-            if (await act(() => setCashOut(line.player.id, cents))) remember();
+            await act(() => setCashOut(line.player.id, cents, counts));
             return;
           }
           // Your own cash-out: confirm it, then open your note and photos.
@@ -157,10 +149,7 @@ export function PokerPanel(view: SessionView) {
             {
               text: "Cash out",
               onPress: async () => {
-                if (await act(() => setCashOut(line.player.id, cents))) {
-                  remember();
-                  router.push(`/session/${session.id}/wrap-up`);
-                }
+                if (await act(() => setCashOut(line.player.id, cents, counts))) router.push(`/session/${session.id}/wrap-up`);
               },
             },
           ]);
@@ -234,6 +223,11 @@ export function PokerPanel(view: SessionView) {
               {line.buyIns.length > 1 ? ` (${line.buyIns.length} buy-ins)` : ""}
               {line.cashOut !== null ? ` · cashed out ${money(line.cashOut)}` : live ? " · playing" : " · not cashed out"}
             </Text>
+            {chipLines(line).map((text) => (
+              <Text key={text} style={styles.chipLine}>
+                {text}
+              </Text>
+            ))}
             {waiting.length > 0 ? (
               <Text style={styles.pending}>
                 {isOwner && !isMe
@@ -261,6 +255,7 @@ export function PokerPanel(view: SessionView) {
           </Card>
         );
       })}
+      {ledger ? <ChipLedgerCard ledger={ledger} allCashedOut={summary.allCashedOut} /> : null}
       {summary.difference !== null && summary.difference !== 0 ? (
         <Card>
           <Text style={styles.warning} accessibilityRole="alert">
@@ -271,6 +266,19 @@ export function PokerPanel(view: SessionView) {
       <ActivityLog players={players} buyIns={buyIns} currency={currency} startedAt={session.started_at} myPlayerId={me?.id} />
     </View>
   );
+
+  /** A player's chips by colour, in and out, when they were counted. */
+  function chipLines(line: (typeof summary.lines)[number]): string[] {
+    if (chips.length === 0) return [];
+    const counted = line.buyIns.map((b) => countsOf(b.chip_counts)).filter((c): c is ChipCounts => c !== null);
+    const out: string[] = [];
+    if (counted.length > 0) {
+      out.push(`Chips in: ${describeCounts(chips, counted.reduce(addCounts, {}))}`);
+    }
+    const cashed = line.cashOut !== null ? countsOf(line.player.cash_out_chips) : null;
+    if (cashed) out.push(`Chips out: ${describeCounts(chips, cashed)}`);
+    return out;
+  }
 }
 
 function messageFor(code: string): string {
@@ -281,6 +289,8 @@ function messageFor(code: string): string {
       return "This session has ended. Only its owner can fix numbers now.";
     case "invalid_amount":
       return "That amount is not allowed.";
+    case "invalid_chips":
+      return "Those chips don't match this game's chip set.";
     case "no_cash_out":
       return "There is no cash-out to approve yet.";
     case "already_approved":
@@ -306,6 +316,7 @@ const styles = StyleSheet.create({
   action: { flexGrow: 1 },
   warning: { color: colors.accent, fontSize: 15, fontWeight: "600" },
   pending: { color: colors.accent, fontSize: 14 },
+  chipLine: { color: colors.muted, fontSize: 13 },
   rowEnd: { flexDirection: "row", alignItems: "center", gap: space.sm },
   more: {
     paddingHorizontal: space.sm,

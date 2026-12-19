@@ -129,7 +129,7 @@ test('your own cash-out asks you to confirm, then opens your note and photos', a
   expect(title).toBe('Cash out $25.00?');
   expect(setCashOut).not.toHaveBeenCalled();
   await buttons.find((b) => b.text === 'Cash out')?.onPress?.();
-  expect(setCashOut).toHaveBeenCalledWith('p1', 2500);
+  expect(setCashOut).toHaveBeenCalledWith('p1', 2500, null);
   expect(mockPush).toHaveBeenCalledWith('/session/s1/wrap-up');
   alert.mockRestore();
 });
@@ -154,7 +154,7 @@ describe('with chips', () => {
     expect(await screen.findByText('Total $6.00')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'More red' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Buy in $7.00' }));
-    await waitFor(() => expect(add).toHaveBeenCalledWith('p1', 700));
+    await waitFor(() => expect(add).toHaveBeenCalledWith('p1', 700, { white: 8, red: 5 }));
     expect(promptMoney).not.toHaveBeenCalled();
   });
 
@@ -186,7 +186,7 @@ describe('with chips', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'More red' }));
     await fireEvent.press(screen.getByRole('button', { name: 'More red' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Buy in $2.00' }));
-    await waitFor(() => expect(add).toHaveBeenCalledWith('p1', 200));
+    await waitFor(() => expect(add).toHaveBeenCalledWith('p1', 200, { white: 0, red: 2 }));
   });
 
   test('a player who busted cashes out with no chips, without typing an amount', async () => {
@@ -201,24 +201,57 @@ describe('with chips', () => {
     alert.mockRestore();
   });
 
-  test('changing a cash-out starts from the chips counted last time', async () => {
-    (setCashOut as jest.Mock).mockClear();
-    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  test('changing a cash-out starts from the chips saved with it', async () => {
     const v = chipView('p2');
-    await render(<PokerPanel {...v} />);
-    void fireEvent.press(screen.getByRole('button', { name: 'Change cash-out' }));
-    await fireEvent.changeText(await screen.findByLabelText('Red chips'), '30');
-    await fireEvent.press(screen.getByRole('button', { name: 'Cash out $30.00' }));
-    await waitFor(() => expect(alert).toHaveBeenCalled());
-    const buttons = alert.mock.calls[0][2] as { text: string; onPress?: () => void }[];
-    buttons.find((b) => b.text === 'Cash out')?.onPress?.();
-    await waitFor(() => expect(setCashOut).toHaveBeenCalledWith('p2', 3000));
-    await waitFor(() => expect(v.refresh).toHaveBeenCalled());
-    await act(async () => {});
+    const players = v.players.map((p) => (p.id === 'p2' ? { ...p, cash_out_chips: { white: 0, red: 30 } } : p));
+    await render(<PokerPanel {...v} players={players} />);
     void fireEvent.press(screen.getByRole('button', { name: 'Change cash-out' }));
     expect((await screen.findByLabelText('Red chips')).props.defaultValue).toBe('30');
     expect(screen.getByText('Total $30.00')).toBeTruthy();
+  });
+
+  test('a cash-out saves the chips by colour and shows how many of each are in the pot', async () => {
+    (setCashOut as jest.Mock).mockClear();
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    const v = chipView('p1');
+    const buyIns = [
+      { ...buyIn('b1', 'p1', 600, true), chip_counts: { white: 8, red: 4 } },
+      { ...buyIn('b2', 'p2', 600, true), chip_counts: { white: 8, red: 4 } },
+    ];
+    // Carol cashed out typed before, so she's left out; set her as not cashed out.
+    const players = v.players.map((p) => (p.id === 'p2' ? { ...p, cash_out_cents: null, is_live: true } : p));
+    await render(<PokerPanel {...v} players={players} gameData={{ poker_cash: buyIns }} />);
+    expect(screen.getByText('Chips in the pot')).toBeTruthy();
+    expect(screen.getAllByText('Chips in: 8 white, 4 red')).toHaveLength(2);
+    void fireEvent.press(screen.getByRole('button', { name: 'Cash out' }));
+    expect(await screen.findByText('16 in the pot')).toBeTruthy();
+    expect(screen.getByText('8 in the pot')).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText('Red chips'), '9');
+    expect(screen.getByText('Only 8 in the pot')).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText('Red chips'), '6');
+    await fireEvent.changeText(screen.getByLabelText('White chips'), '4');
+    await fireEvent.press(screen.getByRole('button', { name: 'Cash out $7.00' }));
+    await waitFor(() => expect(alert).toHaveBeenCalled());
+    const buttons = alert.mock.calls[0][2] as { text: string; onPress?: () => void }[];
+    await buttons.find((b) => b.text === 'Cash out')?.onPress?.();
+    expect(setCashOut).toHaveBeenCalledWith('p1', 700, { white: 4, red: 6 });
     alert.mockRestore();
+  });
+
+  test('once everyone has cashed out, a colour that does not match is called out', async () => {
+    const v = chipView('p1');
+    const buyIns = [
+      { ...buyIn('b1', 'p1', 600, true), chip_counts: { white: 8, red: 4 } },
+      { ...buyIn('b2', 'p2', 600, true), chip_counts: { white: 8, red: 4 } },
+    ];
+    // Same money, wrong colours: 4 white too few and 1 red too many.
+    const players = [
+      { ...v.players[0], cash_out_cents: 500, cash_out_chips: { white: 4, red: 4 }, is_live: false },
+      { ...v.players[1], cash_out_cents: 700, cash_out_chips: { white: 8, red: 5 } },
+    ];
+    await render(<PokerPanel {...v} players={players} gameData={{ poker_cash: buyIns }} />);
+    expect(screen.getByText("Chips don't match by colour: 4 white not cashed out, 1 red too many cashed out. Recount those colours.")).toBeTruthy();
+    expect(screen.getByLabelText('Red: 8 in, 9 out, -1 left')).toBeTruthy();
   });
 
   test('a typed amount is still possible', async () => {
