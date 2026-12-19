@@ -211,7 +211,7 @@ async function openGraphs() {
   await render(<StatsScreen />);
   await screen.findByText('+$19.00');
   await fireEvent.press(screen.getByRole('tab', { name: 'Graphs' }));
-  expect(await screen.findByText('You')).toBeTruthy();
+  expect(await screen.findByLabelText(/^Bankroll graph/)).toBeTruthy();
 }
 
 test('the graph starts with just you over the time frame', async () => {
@@ -291,8 +291,8 @@ test('a group in the Logs menu narrows the lines to that group', async () => {
   await waitFor(() => expect(myGroups).toHaveBeenCalled());
   await fireEvent.press(screen.getByRole('button', { name: 'Logs: All logs' }));
   await fireEvent.press(screen.getByRole('radio', { name: 'Sunday' }));
-  // Only the +$5 Sunday session is left on your line.
-  expect(await screen.findByText('+$5.00')).toBeTruthy();
+  // Only the +$5 Sunday session is left on your line: your net, and your best night.
+  expect(await screen.findAllByText('+$5.00')).toHaveLength(2);
   expect(groupSeries).not.toHaveBeenCalled();
 });
 
@@ -300,8 +300,8 @@ test('Personal logs in the bar shows only your personal logs on the graph', asyn
   await openGraphs();
   await fireEvent.press(screen.getByRole('button', { name: 'Logs: All logs' }));
   await fireEvent.press(screen.getByRole('radio', { name: 'Personal logs' }));
-  // Only the -$10 personal log is left on your line.
-  expect(await screen.findByText('-$10.00')).toBeTruthy();
+  // Only the -$10 personal log is left on your line: your net, and your worst night.
+  expect(await screen.findAllByText('-$10.00')).toHaveLength(2);
   expect(screen.getByText('All time · All game types · Personal logs')).toBeTruthy();
 });
 
