@@ -1,22 +1,23 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { getProfileView } from '../../api/people';
-import { toApiError } from '../../api/rpc';
-import { getRivalrySessions } from '../../api/stats';
+import { listMyGuests } from '../../api/guests';
+import { ApiError, toApiError } from '../../api/rpc';
+import { getGuestRivalrySessions, getRivalrySessions } from '../../api/stats';
 import { useAuth } from '../../lib/auth';
 import { formatMoney, moneyTone } from '../../lib/money';
 import { useAsync } from '../../lib/useAsync';
 import { Avatar } from '../../ui/Avatar';
-import { Button } from '../../ui/Button';
-import { Card, Row, SectionTitle } from '../../ui/Card';
+import { Card, SectionTitle } from '../../ui/Card';
 import { Chips } from '../../ui/Chips';
 import { Dropdown } from '../../ui/Dropdown';
+import { EmptyState } from '../../ui/EmptyState';
+import { ScoreBoard } from '../../ui/ScoreBoard';
 import { Screen } from '../../ui/Screen';
 import { ErrorView, Loading } from '../../ui/StateViews';
 import { colors, radius, space } from '../../ui/theme';
-import { Body, Title } from '../../ui/Title';
 import { gameTypeOptions } from '../filters/logFilters';
 import { BankrollGraphCard } from './BankrollGraphCard';
 import { buildLines, ME, shortDate } from './bankrollGraph';
@@ -30,14 +31,18 @@ const BASE_PERIODS: RivalryPeriod[] = ['7d', '30d', '90d', 'ytd', 'all'];
 const isPeriod = isBankrollPeriod;
 
 /**
- * You vs one person (route /rival/<id>), counting only the sessions you both played: your
- * head-to-head record big at the top, both nets, your best and worst nights against them,
- * a two-line graph of just those sessions (shareable like any graph), and the sessions themselves.
- * Opened from Stats > Rivals (keeping its time frame and game type), a profile, or a group's members.
+ * You vs one person or guest (route /rival/<id>, with ?guest=1 for a guest), counting only the
+ * sessions you both played. The game type and time frame are pinned at the top like Stats; the
+ * hero card has both faces (tap theirs for their profile or guest page), the record big, and a
+ * scoreboard of both nets and your best and worst nights. Then a two-line graph of just those
+ * sessions (shareable like any graph) and the sessions themselves. Opened from Stats > Rivals
+ * (keeping its time frame and game type), a profile, or a guest's page.
  */
 export function RivalryScreen() {
-  const params = useLocalSearchParams<{ id: string; period?: string; from?: string; to?: string; kind?: string }>();
+  const params = useLocalSearchParams<{ id: string; guest?: string; period?: string; from?: string; to?: string; kind?: string }>();
   const id = params.id;
+  // A guest (no account) from Stats > Rivals or a guest's page: `id` is then the guest's id.
+  const isGuest = params.guest === '1';
   const { profile } = useAuth();
   const hasCustom = params.period === 'custom' && !!params.from;
   const [period, setPeriod] = useState<RivalryPeriod>(isPeriod(params.period) && (params.period !== 'custom' || hasCustom) ? params.period : 'all');
@@ -52,8 +57,19 @@ export function RivalryScreen() {
         : bankrollRange(period, new Date());
   const key = period === 'custom' ? `${params.from}|${params.to}` : period;
 
-  const person = useAsync(() => getProfileView(id), [id]);
-  const sessions = useAsync(() => getRivalrySessions(id, range, kind), [id, key, kind]);
+  const person = useAsync(async (): Promise<RivalPerson> => {
+    if (!isGuest) {
+      const p = await getProfileView(id);
+      return { id: p.id, displayName: p.displayName, avatarUrl: p.avatarUrl, guest: false };
+    }
+    const g = (await listMyGuests()).find((x) => x.id === id);
+    if (!g) throw new ApiError('invalid_user');
+    return { id: g.id, displayName: g.displayName, avatarUrl: null, guest: true };
+  }, [id, isGuest]);
+  const sessions = useAsync(
+    () => (isGuest ? getGuestRivalrySessions(id, range, kind) : getRivalrySessions(id, range, kind)),
+    [id, isGuest, key, kind],
+  );
 
   if ((person.loading && !person.data) || (sessions.loading && !sessions.data && !sessions.error)) return <Loading />;
   if (!person.data || sessions.error) {
@@ -84,6 +100,7 @@ export function RivalryScreen() {
     const t = moneyTone(c);
     return t ? { color: colors[t] } : undefined;
   };
+  const toneOf = (c: number) => (c > 0 ? ('win' as const) : c < 0 ? ('loss' as const) : undefined);
 
   // The graph runs over the time frame; for All time, from the first shared session.
   const { start, end } = rivalryDomain(range, inCurrency[0]?.ended_at);
@@ -95,28 +112,10 @@ export function RivalryScreen() {
   const periodText = period === 'custom' ? customText : period === 'all' ? 'All time' : `${periodLabel[period]} (since ${shortDate(start, true)})`;
   const kindText = kind ? (gameTypeOptions().find((o) => o.key === kind)?.label ?? '') : 'All game types';
 
-  return (
-    <Screen scroll>
-      <Stack.Screen options={{ title: 'Rivalry' }} />
-      <View style={styles.faces}>
-        <Avatar name={profile?.display_name ?? 'You'} path={profile?.avatar_url} size={56} />
-        <Text style={styles.vs}>vs</Text>
-        <Avatar name={them.displayName} path={them.avatarUrl} size={56} />
-      </View>
-      <Title>{`You vs ${them.displayName}`}</Title>
-
-      <Chips<RivalryPeriod>
-        label="Time frame"
-        options={periods}
-        value={period}
-        onChange={setPeriod}
-        format={(p) => periodChip[p]}
-        describe={(p) => periodLabel[p]}
-        fill
-        byText
-      />
+  const openThem = () => router.push(them.guest ? `/guest/${them.id}` : `/user/${them.id}`);
+  const header = (
+    <>
       <View style={styles.filters}>
-        <Text style={styles.filterLabel}>Game type:</Text>
         <Dropdown
           label="Game type"
           single
@@ -127,41 +126,74 @@ export function RivalryScreen() {
           onChange={(k) => setKind(k[0] ?? null)}
         />
       </View>
-      {currencies.length > 1 ? <Chips<string> label="Currency" options={currencies} value={currency ?? ''} onChange={setCurrencyPick} /> : null}
+      <Chips<RivalryPeriod>
+        label="Time frame"
+        hideLabel
+        options={periods}
+        value={period}
+        onChange={setPeriod}
+        format={(p) => periodChip[p]}
+        describe={(p) => periodLabel[p]}
+        fill
+        byText
+      />
+      {currencies.length > 1 ? <Chips<string> label="Currency" hideLabel options={currencies} value={currency ?? ''} onChange={setCurrencyPick} /> : null}
+    </>
+  );
+  const faces = (
+    <View style={styles.faces}>
+      <Avatar name={profile?.display_name ?? 'You'} path={profile?.avatar_url} size={52} />
+      <Text style={styles.vs}>vs</Text>
+      <Pressable accessibilityRole="button" accessibilityLabel={them.guest ? `Open ${them.displayName}'s page` : `View ${them.displayName}'s profile`} onPress={openThem}>
+        <Avatar name={them.displayName} path={them.avatarUrl} size={52} />
+      </Pressable>
+    </View>
+  );
 
+  return (
+    <Screen scroll header={header}>
+      <Stack.Screen options={{ title: 'Rivalry' }} />
       {!s ? (
-        <Body muted>{`You and ${them.displayName} haven’t finished a session together in this time frame.`}</Body>
+        <>
+          <Card>
+            {faces}
+            <Text style={styles.vsName}>{`You vs ${them.displayName}`}</Text>
+          </Card>
+          <EmptyState
+            emoji="🃏"
+            title="No sessions together"
+            text={period === 'all' ? `Play a session with ${them.displayName} and it shows here.` : `Nothing in ${period === 'custom' ? 'these dates' : periodLabel[period].toLowerCase()}.`}
+            action={period === 'all' ? undefined : { title: 'See all time', onPress: () => setPeriod('all') }}
+          />
+        </>
       ) : (
         <>
-          <View style={styles.box}>
-            <Text style={styles.record} accessibilityLabel={`Record ${s.wins} wins, ${s.losses} losses${s.ties ? `, ${s.ties} ties` : ''}`}>
-              {recordText(s)}
-            </Text>
-            <Body muted>{recordHeadline(s, them.displayName)}</Body>
-            <Body muted>
-              {`${s.sessions} ${s.sessions === 1 ? 'session' : 'sessions'} together${s.ties ? ` · ${s.ties} ${s.ties === 1 ? 'tie' : 'ties'}` : ''}`}
-            </Body>
-          </View>
-
-          <View style={styles.nets}>
-            <View style={[styles.box, styles.netBox]}>
-              <Text style={styles.netLabel}>You</Text>
-              <Text style={[styles.net, tone(s.myNetCents)]}>{money(s.myNetCents)}</Text>
-            </View>
-            <View style={[styles.box, styles.netBox]}>
-              <Text style={styles.netLabel} numberOfLines={1}>
-                {them.displayName}
+          <Card>
+            {faces}
+            <View style={styles.center}>
+              <Text style={styles.record} accessibilityLabel={`Record ${s.wins} wins, ${s.losses} losses${s.ties ? `, ${s.ties} ties` : ''}`}>
+                {recordText(s)}
               </Text>
-              <Text style={[styles.net, tone(s.theirNetCents)]}>{money(s.theirNetCents)}</Text>
+              <Text style={styles.headline}>
+                {`${recordHeadline(s, them.displayName)} · ${s.sessions} ${s.sessions === 1 ? 'session' : 'sessions'} together`}
+              </Text>
             </View>
-          </View>
-
-          <View style={styles.box}>
-            <Stat label="Best night" value={s.best ? `Ahead by ${formatMoney(s.best.marginCents, s.currency)}` : '–'} sub={s.best ? shortDate(Date.parse(s.best.session.ended_at), true) : undefined} />
-            <Stat label="Worst night" value={s.worst ? `Behind by ${formatMoney(-s.worst.marginCents, s.currency)}` : '–'} sub={s.worst ? shortDate(Date.parse(s.worst.session.ended_at), true) : undefined} />
-            <Stat label="Last played" value={s.lastPlayedAt ? shortDate(Date.parse(s.lastPlayedAt), true) : '–'} />
-          </View>
-          <Body muted>Poker money doesn’t go player to player, so this is who does better when you’re both at the table.</Body>
+            <ScoreBoard
+              rows={[
+                { label: 'You', value: money(s.myNetCents), tone: toneOf(s.myNetCents) },
+                { label: them.displayName, value: money(s.theirNetCents), tone: toneOf(s.theirNetCents) },
+                {
+                  label: 'Best night',
+                  value: s.best ? `Ahead by ${formatMoney(s.best.marginCents, s.currency)} · ${shortDate(Date.parse(s.best.session.ended_at), true)}` : '–',
+                },
+                {
+                  label: 'Worst night',
+                  value: s.worst ? `Behind by ${formatMoney(-s.worst.marginCents, s.currency)} · ${shortDate(Date.parse(s.worst.session.ended_at), true)}` : '–',
+                },
+                { label: 'Last played', value: s.lastPlayedAt ? shortDate(Date.parse(s.lastPlayedAt), true) : '–' },
+              ]}
+            />
+          </Card>
 
           <BankrollGraphCard
             lines={lines}
@@ -172,58 +204,65 @@ export function RivalryScreen() {
             subtitle={[periodText, kindText || 'All game types', 'Shared sessions only'].join(' · ')}
           />
 
-          <SectionTitle>Sessions together</SectionTitle>
-          {[...inCurrency].reverse().map((r) => (
-            <Card key={r.session_id} onPress={() => router.push(`/session/${r.session_id}`)} label="Open session">
-              <Row
-                left={r.title}
-                aside={shortDate(Date.parse(r.ended_at), true)}
-                sub={`${r.group_name} · ${them.displayName} ${money(r.their_result_cents)}`}
-                right={money(r.my_result_cents)}
-                rightTone={moneyTone(r.my_result_cents)}
-              />
-            </Card>
-          ))}
+          <View style={styles.sectionLine}>
+            <SectionTitle>Sessions together</SectionTitle>
+            <Text style={styles.count}>{String(inCurrency.length)}</Text>
+          </View>
+          <View style={styles.list}>
+            {[...inCurrency].reverse().map((r, i) => (
+              <Pressable
+                key={r.session_id}
+                accessibilityRole="button"
+                accessibilityLabel={`Open ${r.title}`}
+                onPress={() => router.push(`/session/${r.session_id}`)}
+                style={({ pressed }) => [styles.session, i > 0 && styles.divider, pressed && styles.pressed]}
+              >
+                <View style={styles.flex}>
+                  <Text style={styles.sessionTitle}>{r.title}</Text>
+                  <Text style={styles.sub}>{`${shortDate(Date.parse(r.ended_at), true)} · ${them.displayName} ${money(r.their_result_cents)}`}</Text>
+                </View>
+                <Text style={[styles.result, tone(r.my_result_cents)]}>{money(r.my_result_cents)}</Text>
+                <Text style={styles.chev}>›</Text>
+              </Pressable>
+            ))}
+          </View>
         </>
       )}
-      <Button title={`View ${them.displayName}’s profile`} variant="secondary" onPress={() => router.push(`/user/${them.id}`)} />
     </Screen>
   );
 }
 
-function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
-  return (
-    <View style={styles.stat}>
-      <Text style={styles.statLabel}>{label}</Text>
-      <View style={styles.statRight}>
-        <Text style={styles.statValue}>{value}</Text>
-        {sub ? <Text style={styles.statSub}>{sub}</Text> : null}
-      </View>
-    </View>
-  );
+/** Who the rivalry is with: a person, or a guest without an account. */
+interface RivalPerson {
+  id: string;
+  displayName: string;
+  avatarUrl: string | null;
+  guest: boolean;
 }
 
 const styles = StyleSheet.create({
-  faces: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  vs: { color: colors.muted, fontSize: 16, fontWeight: '700' },
+  faces: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.md },
+  vs: { color: colors.muted, fontSize: 16, fontWeight: '800' },
+  vsName: { color: colors.text, fontSize: 17, fontWeight: '700', textAlign: 'center', marginTop: space.sm },
   filters: { flexDirection: 'row', alignItems: 'center', gap: space.sm, flexWrap: 'wrap' },
-  filterLabel: { color: colors.muted, fontSize: 14, fontWeight: '600' },
-  box: {
-    padding: space.md,
-    gap: space.sm,
+  center: { alignItems: 'center', gap: 2, marginVertical: space.sm },
+  record: { color: colors.accent, fontSize: 44, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  headline: { color: colors.muted, fontSize: 14, textAlign: 'center' },
+  sectionLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  count: { color: colors.muted, fontSize: 13 },
+  list: {
+    paddingHorizontal: space.md,
     borderRadius: radius.md,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
   },
-  record: { color: colors.accent, fontSize: 44, fontWeight: '800', fontVariant: ['tabular-nums'] },
-  nets: { flexDirection: 'row', gap: space.sm },
-  netBox: { flex: 1, gap: space.xs },
-  netLabel: { color: colors.muted, fontSize: 14, fontWeight: '600' },
-  net: { color: colors.text, fontSize: 22, fontWeight: '800', fontVariant: ['tabular-nums'] },
-  stat: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
-  statLabel: { color: colors.muted, fontSize: 16 },
-  statRight: { alignItems: 'flex-end' },
-  statValue: { color: colors.text, fontSize: 16, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  statSub: { color: colors.muted, fontSize: 13 },
+  session: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: space.sm + 4 },
+  divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  flex: { flex: 1, gap: 2 },
+  sessionTitle: { color: colors.text, fontSize: 16, fontWeight: '600' },
+  sub: { color: colors.muted, fontSize: 13 },
+  result: { color: colors.text, fontSize: 15, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  chev: { color: colors.muted, fontSize: 20 },
+  pressed: { opacity: 0.6 },
 });

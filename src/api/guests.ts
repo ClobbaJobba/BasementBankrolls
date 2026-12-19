@@ -37,6 +37,22 @@ export async function listMyGuests(): Promise<Guest[]> {
   }));
 }
 
+/** One finished session a guest played, newest first: the guest page's list. */
+export interface GuestSession {
+  sessionId: string;
+  /** The session's name, else its preset's, else the group's. */
+  title: string;
+  endedAt: string;
+  /** Their result, every game in the session added together. */
+  resultCents: number;
+}
+
+/** A guest's finished sessions, newest first. */
+export async function listGuestSessions(guestId: string): Promise<GuestSession[]> {
+  const rows = unwrap(await supabase.rpc('guest_sessions', { p_guest: guestId }));
+  return rows.map((r) => ({ sessionId: r.session_id, title: r.title, endedAt: r.ended_at, resultCents: r.result_cents }));
+}
+
 /** Adds a guest to a group (or returns the guest already there with that name). Returns their id. */
 export async function addGuest(groupId: string, name: string): Promise<string> {
   return unwrap(await supabase.rpc('add_guest', { p_group: groupId, p_name: name })).id;

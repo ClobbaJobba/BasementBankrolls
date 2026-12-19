@@ -2,10 +2,11 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { getRivals, type RivalRow } from '../../api/stats';
+import { getGuestRivals, getRivals, type RivalRow } from '../../api/stats';
 import { formatMoney, moneyTone } from '../../lib/money';
 import { useAsync } from '../../lib/useAsync';
 import { Avatar } from '../../ui/Avatar';
+import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
 import { Chips } from '../../ui/Chips';
 import { colors, radius, space } from '../../ui/theme';
@@ -36,7 +37,11 @@ export function RivalsSection({
 }) {
   const [sort, setSort] = useState<RivalSort>('played');
   const [shown, setShown] = useState(FIRST);
-  const state = useAsync(() => getRivals(range, gameKind), [rangeKey, gameKind]);
+  // People and guests together. Guests are best-effort, so people still show if that call fails.
+  const state = useAsync(async () => {
+    const [people, guests] = await Promise.all([getRivals(range, gameKind), getGuestRivals(range, gameKind).catch(() => [])]);
+    return [...people, ...guests];
+  }, [rangeKey, gameKind]);
 
   const rows = rivalsFor(state.data ?? [], sort);
   const multiCurrency = new Set((state.data ?? []).map((r) => r.currency)).size > 1;
@@ -46,6 +51,7 @@ export function RivalsSection({
       pathname: '/rival/[id]',
       params: {
         id: r.user_id,
+        ...(r.guest ? { guest: '1' } : {}),
         period,
         ...(period === 'custom' && range.from ? { from: range.from, ...(range.to ? { to: range.to } : {}) } : {}),
         ...(gameKind ? { kind: gameKind } : {}),
@@ -72,7 +78,7 @@ export function RivalsSection({
         <Body muted>{sort === 'beat' ? 'You haven’t got the better of anyone yet in this time frame.' : 'Nobody has the better of you in this time frame.'}</Body>
       ) : null}
       {rows.slice(0, shown).map((r) => (
-        <RivalItem key={`${r.user_id}:${r.currency}`} r={r} showCurrency={multiCurrency} onPress={() => open(r)} />
+        <RivalItem key={`${r.guest ? 'guest' : 'user'}:${r.user_id}:${r.currency}`} r={r} showCurrency={multiCurrency} onPress={() => open(r)} />
       ))}
       {rows.length > shown ? <Button title="View more" variant="secondary" onPress={() => setShown((n) => n + MORE)} /> : null}
     </View>
@@ -94,9 +100,12 @@ function RivalItem({ r, showCurrency, onPress }: { r: RivalRow; showCurrency: bo
     >
       <Avatar name={r.display_name} path={r.avatar_url} size={40} />
       <View style={styles.names}>
-        <Text style={styles.name} numberOfLines={1}>
-          {r.display_name}
-        </Text>
+        <View style={styles.nameLine}>
+          <Text style={styles.name} numberOfLines={1}>
+            {r.display_name}
+          </Text>
+          {r.guest ? <Badge title="Guest" tone="muted" /> : null}
+        </View>
         <Text style={styles.sub}>
           {`${recordText(r)} · ${r.sessions} ${r.sessions === 1 ? 'session' : 'sessions'}${showCurrency ? ` · ${r.currency}` : ''}`}
         </Text>
@@ -123,7 +132,8 @@ const styles = StyleSheet.create({
   },
   pressed: { opacity: 0.8 },
   names: { flex: 1, gap: 2 },
-  name: { color: colors.text, fontSize: 17, fontWeight: '600' },
+  nameLine: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  name: { color: colors.text, fontSize: 17, fontWeight: '600', flexShrink: 1 },
   sub: { color: colors.muted, fontSize: 14, fontVariant: ['tabular-nums'] },
   nets: { alignItems: 'flex-end', gap: 2 },
   net: { color: colors.text, fontSize: 15, fontWeight: '700', fontVariant: ['tabular-nums'] },
