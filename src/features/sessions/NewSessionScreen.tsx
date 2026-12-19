@@ -1,6 +1,6 @@
-import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
-import { Alert, StyleSheet, Text } from 'react-native';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useRef, useState } from 'react';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { getGroup } from '../../api/groups';
 import { listChipStacks, saveChipStack } from '../../api/chipStacks';
@@ -8,22 +8,27 @@ import type { Json } from '../../api/database.types';
 import { listMyPresets } from '../../api/presets';
 import { toApiError } from '../../api/rpc';
 import { startSession } from '../../api/sessions';
-import { MONEY_MODES, moneyModeLabel, type GamePreset, type MoneyMode } from '../../api/types';
-import { chipsOf, describeChips, withChips, type PokerChip } from '../../games/poker_cash/chips';
+import { MONEY_MODES, type GamePreset, type MoneyMode } from '../../api/types';
+import { chipsOf, standardStackCents, withChips, type PokerChip } from '../../games/poker_cash/chips';
+import { ChipStackView } from '../../games/poker_cash/ChipStackView';
 import { describePokerSettings, type PokerSettings } from '../../games/poker_cash/settings';
 import { liveGames } from '../../games/registry';
 import type { GameKind } from '../../games/types';
 import { formatMoney } from '../../lib/money';
 import { useAsync } from '../../lib/useAsync';
+import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
-import { Chips } from '../../ui/Chips';
+import { Card, SectionTitle } from '../../ui/Card';
+import { FormGroup } from '../../ui/FormGroup';
+import { PickList, PickListAdd } from '../../ui/PickList';
+import { ScoreBoard, type ScoreBoardRow } from '../../ui/ScoreBoard';
 import { Screen } from '../../ui/Screen';
+import { SegmentedTabs } from '../../ui/SegmentedTabs';
 import { TextField } from '../../ui/TextField';
 import { ErrorView, Loading } from '../../ui/StateViews';
-import { colors } from '../../ui/theme';
-import { Body } from '../../ui/Title';
+import { colors, space } from '../../ui/theme';
 import { ChipRowsEditor } from '../chips/ChipRowsEditor';
-import { chipsFromRows, type ChipFormRow } from '../chips/chipForm';
+import { chipsFromRows, standardStackFromRows, type ChipFormRow } from '../chips/chipForm';
 
 /** The "no preset" choice in the preset picker. */
 export const NO_PRESET = 'none';
@@ -33,6 +38,51 @@ export const NO_PRESET = 'none';
  */
 export const CUSTOM_CHIPS = 'custom';
 export const NO_CHIPS = 'none';
+
+/** What the session will be played with, for the preview card. */
+type PreviewChips =
+  | { kind: 'stack'; name: string; colours: number; standardCents: number | undefined }
+  | { kind: 'custom'; colours: number; standardCents: number | undefined }
+  | { kind: 'none' };
+
+/**
+ * The card at the top of Start a session: the preset's name (or the game's), one line under
+ * it, and scoreboard rows for the stakes and chips that fill in as you pick.
+ */
+export function startPreview(p: {
+  gameLabel: string;
+  poker: boolean;
+  preset: Pick<GamePreset, 'name' | 'settings'> | null;
+  moneyMode: MoneyMode;
+  chips: PreviewChips;
+  currency: string;
+}): { title: string; line: string; rows: ScoreBoardRow[] } {
+  const money = (c: number) => formatMoney(c, p.currency);
+  const title = p.preset?.name ?? p.gameLabel;
+  const line = `${p.preset ? p.gameLabel : 'No preset'} · you'll host`;
+  if (!p.poker) return { title, line, rows: [] };
+  const s = (p.preset?.settings ?? {}) as PokerSettings;
+  const rows: ScoreBoardRow[] = [];
+  if (s.smallBlindCents !== undefined && s.bigBlindCents !== undefined) {
+    rows.push({ label: 'Blinds', value: `${money(s.smallBlindCents)} / ${money(s.bigBlindCents)}` });
+  }
+  const colours = (n: number) => `${n} colour${n === 1 ? '' : 's'}`;
+  const chips = p.chips;
+  // A stack's standard pile becomes the usual buy-in (withChips), so show that.
+  const buyIn = chips.kind !== 'none' && chips.standardCents ? chips.standardCents : s.defaultBuyInCents;
+  if (buyIn !== undefined) rows.push({ label: 'Usual buy-in', value: money(buyIn), tone: 'gold' });
+  rows.push({
+    label: 'Chips',
+    value: chips.kind === 'stack' ? `${chips.name} · ${colours(chips.colours)}` : chips.kind === 'custom' ? `Custom · ${colours(chips.colours)}` : 'Not tracked',
+  });
+  return { title, line, rows };
+}
+
+/** "Standard $20.00", or nothing for a stack with no standard pile. */
+function standardLine(chips: PokerChip[], currency: string): string | null {
+  const cents = standardStackCents(chips);
+  return cents ? `Standard ${formatMoney(cents, currency)}` : null;
+}
 
 /** Starting-session error codes, in words. */
 export function startErrorText(code: string): string {
@@ -65,6 +115,15 @@ export function NewSessionScreen() {
   const [customName, setCustomName] = useState('');
   const [chipProblem, setChipProblem] = useState<{ index: number | null; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  // Coming back from Game Presets or Chip Denominations picks up what you made there.
+  const focused = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      if (focused.current) void state.reload();
+      focused.current = true;
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []),
+  );
 
   if (state.loading && !state.data) return <Loading />;
   if (!state.data) return <ErrorView onRetry={state.reload} />;
@@ -137,73 +196,137 @@ export function NewSessionScreen() {
     }
   }
 
+  const poker = game === 'poker_cash';
+  const gameLabel = games.find((g) => g.key === game)?.label ?? game;
+  const customCents = chipValue === CUSTOM_CHIPS ? standardStackFromRows(customRows) : undefined;
+  const preview = startPreview({
+    gameLabel,
+    poker,
+    preset: chosen ?? null,
+    moneyMode,
+    chips:
+      chipValue === CUSTOM_CHIPS
+        ? { kind: 'custom', colours: customRows.length, standardCents: customCents }
+        : stack
+          ? { kind: 'stack', name: stack.name, colours: stack.chips.length, standardCents: standardStackCents(stack.chips) }
+          : { kind: 'none' },
+    currency: group.currency,
+  });
+  const badge = (m: string) => <Badge title={m === 'bank' ? 'Bank' : 'Settle up'} tone={m === 'bank' ? 'gold' : 'muted'} />;
+
   return (
-    <Screen scroll>
-      <Chips
-        label="Game"
-        options={games.map((g) => g.key)}
-        value={game}
-        onChange={(g) => {
-          setGame(g);
-          setPresetId(NO_PRESET);
-        }}
-        format={(k) => games.find((g) => g.key === k)?.label ?? k}
-      />
-      {gamePresets.length > 0 ? (
-        <Chips
-          label="Preset"
-          options={[...gamePresets.map((p) => p.id), NO_PRESET]}
-          value={chosen ? chosen.id : NO_PRESET}
-          onChange={(pid) => {
-            setPresetId(pid);
-            const preset = gamePresets.find((p) => p.id === pid);
-            setMoneyMode(preset ? (preset.money_mode as MoneyMode) : 'bank');
-          }}
-          format={(pid) => (pid === NO_PRESET ? 'No preset' : (gamePresets.find((p) => p.id === pid)?.name ?? ''))}
-        />
-      ) : game === 'poker_cash' ? (
-        <Body muted>No presets yet. Save your usual stakes under Game Presets in the menu.</Body>
-      ) : null}
-      {chosen && game === 'poker_cash' ? (
-        <Text style={styles.detail}>{describePokerSettings(chosen.settings as PokerSettings, group.currency)}</Text>
-      ) : null}
-      {game === 'poker_cash' ? (
+    <Screen scroll footer={<Button title="Start session" onPress={start} busy={busy} />}>
+      <Card>
+        <View style={styles.titleLine}>
+          <Text style={styles.title}>{preview.title}</Text>
+          {badge(moneyMode)}
+        </View>
+        <Text style={styles.detail}>{preview.line}</Text>
+        {preview.rows.length > 0 ? <ScoreBoard rows={preview.rows} /> : null}
+      </Card>
+      {games.length > 1 ? (
         <>
-          <Chips label="Chips" options={chipOptions} value={chipValue} onChange={setChipChoice} format={chipName} />
-          {stack ? <Text style={styles.detail}>{describeChips(stack.chips, group.currency)}</Text> : null}
+          <SectionTitle>Game</SectionTitle>
+          <SegmentedTabs
+            label="Game"
+            tabs={games.map((g) => g.key)}
+            value={game}
+            onChange={(g) => {
+              setGame(g);
+              setPresetId(NO_PRESET);
+            }}
+            format={(k) => games.find((g) => g.key === k)?.label ?? k}
+          />
+        </>
+      ) : null}
+      {poker || gamePresets.length > 0 ? (
+        <>
+          <View style={styles.sectionLine}>
+            <SectionTitle>Preset</SectionTitle>
+            {gamePresets.length > 0 ? (
+              <Pressable accessibilityRole="button" onPress={() => router.push('/presets')} hitSlop={8}>
+                <Text style={styles.link}>Edit presets</Text>
+              </Pressable>
+            ) : null}
+          </View>
+          {gamePresets.length > 0 ? (
+            <PickList
+              label="Preset"
+              options={[
+                ...gamePresets.map((p) => ({
+                  value: p.id,
+                  title: p.name,
+                  detail: poker ? describePokerSettings(p.settings as PokerSettings, group.currency) : null,
+                  right: badge(p.money_mode),
+                })),
+                { value: NO_PRESET, title: 'No preset' },
+              ]}
+              value={chosen ? chosen.id : NO_PRESET}
+              onChange={(pid) => {
+                setPresetId(pid);
+                const preset = gamePresets.find((p) => p.id === pid);
+                setMoneyMode(preset ? (preset.money_mode as MoneyMode) : 'bank');
+              }}
+            />
+          ) : (
+            <PickListAdd title="Make a preset" onPress={() => router.push('/presets')} />
+          )}
+        </>
+      ) : null}
+      {poker ? (
+        <>
+          <SectionTitle>Chips</SectionTitle>
+          <PickList
+            label="Chips"
+            options={[
+              ...stacks.map((st) => ({
+                value: st.id,
+                title: st.name,
+                detail: standardLine(st.chips, group.currency),
+                extra: <ChipStackView chips={st.chips} small />,
+              })),
+              { value: CUSTOM_CHIPS, title: 'Build a custom stack' },
+              { value: NO_CHIPS, title: "Don't track chips" },
+            ]}
+            value={chipValue}
+            onChange={setChipChoice}
+          />
+          {stacks.length === 0 && chipValue !== CUSTOM_CHIPS ? (
+            <PickListAdd title="Save a chip stack" onPress={() => router.push('/chip-tool')} />
+          ) : null}
           {chipValue === CUSTOM_CHIPS ? (
             <>
-              <Text style={styles.detail}>Set what each colour is worth, and how many of each a standard buy-in gets.</Text>
               <ChipRowsEditor
                 rows={customRows}
                 onChange={setCustomRows}
                 errorFor={(i) => (chipProblem?.index === i ? chipProblem.text : null)}
                 formatTotal={(c) => formatMoney(c, group.currency)}
               />
-              <TextField
-                label="Save as (optional)"
-                value={customName}
-                onChangeText={setCustomName}
-                placeholder="Name it to keep it in your chip stacks"
-              />
+              <FormGroup>
+                <TextField
+                  variant="row"
+                  label="Save as (optional)"
+                  value={customName}
+                  onChangeText={setCustomName}
+                  placeholder="Optional name"
+                />
+              </FormGroup>
               {chipProblem && chipProblem.index === null ? <Text style={styles.error}>{chipProblem.text}</Text> : null}
             </>
           ) : null}
-          {chipValue === NO_CHIPS ? <Text style={styles.detail}>Buy-ins and cash-outs are typed in as amounts.</Text> : null}
         </>
       ) : null}
-      <Chips label="Money" options={MONEY_MODES} value={moneyMode} onChange={setMoneyMode} format={moneyModeLabel} fill />
-      <Text style={styles.detail}>
-        {moneyMode === 'bank'
-          ? 'Everyone pays the bank up front and the bank pays out the cash-outs.'
-          : 'No bank: when the session ends, the app shows who pays who, in the fewest payments.'}
-      </Text>
-      <Button title="Start session" onPress={start} busy={busy} />
+      <SectionTitle>Money</SectionTitle>
+      <SegmentedTabs<MoneyMode> label="Money" tabs={MONEY_MODES as readonly MoneyMode[]} value={moneyMode} onChange={setMoneyMode} format={(m) => (m === 'bank' ? 'Bank' : 'Settle up')} />
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  detail: { color: colors.muted, fontSize: 15 },
+  titleLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm },
+  title: { color: colors.text, fontSize: 18, fontWeight: '700', flexShrink: 1 },
+  detail: { color: colors.muted, fontSize: 14 },
+  sectionLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  link: { color: colors.accent, fontSize: 14, fontWeight: '700' },
   error: { color: colors.danger, fontSize: 14 },
 });
