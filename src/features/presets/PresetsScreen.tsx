@@ -24,7 +24,6 @@ import { ChipStackView } from '../../games/poker_cash/ChipStackView';
 import { describePokerSettings, pokerSettingsErrorText, type PokerSettings } from '../../games/poker_cash/settings';
 import { formatMoney, formatStakes } from '../../lib/money';
 import { useAsync } from '../../lib/useAsync';
-import { Avatar } from '../../ui/Avatar';
 import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
 import { Card, SectionTitle } from '../../ui/Card';
@@ -33,9 +32,9 @@ import { CreatedByTag } from '../../ui/CreatedByTag';
 import { EmptyState } from '../../ui/EmptyState';
 import { HeaderAddButton } from '../../ui/HeaderAddButton';
 import { IconButton } from '../../ui/IconButton';
-import { Pill } from '../../ui/Pill';
 import { Screen } from '../../ui/Screen';
 import { ScoreBoard, type ScoreBoardRow } from '../../ui/ScoreBoard';
+import { ShareInbox } from '../../ui/ShareInbox';
 import { SkeletonCard } from '../../ui/Skeleton';
 import { ErrorView } from '../../ui/StateViews';
 import { TextField } from '../../ui/TextField';
@@ -115,29 +114,6 @@ function PresetCard({ preset, currency, onEdit, onShare }: { preset: MyPreset; c
       <ScoreBoard rows={presetRows(preset, currency)} />
       {chips.length > 0 ? <ChipStackView chips={chips} /> : null}
     </Card>
-  );
-}
-
-function SharedPresets({ shares, currency, onAnswer }: { shares: PresetShare[]; currency: string; onAnswer(share: PresetShare, add: boolean): void }) {
-  return (
-    <View style={styles.waiting}>
-      <Text style={styles.waitingTitle}>{`Shared with you · ${shares.length}`}</Text>
-      {shares.map((share, i) => {
-        const from = share.createdByName && share.createdByName !== share.fromName ? `From ${share.fromName} · created by ${share.createdByName}` : `From ${share.fromName}`;
-        return (
-          <View key={share.id} style={[styles.shareRow, i > 0 && styles.divider]}>
-            <Avatar name={share.fromName} size={38} />
-            <View style={styles.flex}>
-              <Text style={styles.shareName}>{share.preset.name}</Text>
-              <Text style={styles.detail}>{from}</Text>
-              <Text style={styles.detail}>{describePokerSettings(share.preset.settings as PokerSettings, currency)}</Text>
-            </View>
-            <Pill title="Add" primary onPress={() => onAnswer(share, true)} label={`Add ${share.preset.name}`} />
-            <Pill title="✕" onPress={() => onAnswer(share, false)} label={`Dismiss ${share.preset.name}`} />
-          </View>
-        );
-      })}
-    </View>
   );
 }
 
@@ -224,7 +200,19 @@ export function PresetsScreen() {
   return (
     <Screen scroll>
       {header}
-      {shares.length > 0 ? <SharedPresets shares={shares} currency={currency} onAnswer={(sh, add) => void answerShare(sh, add)} /> : null}
+      {shares.length > 0 ? (
+        <ShareInbox
+          items={shares.map((sh) => ({
+            id: sh.id,
+            name: sh.preset.name,
+            fromName: sh.fromName,
+            createdByName: sh.createdByName,
+            detail: describePokerSettings(sh.preset.settings as PokerSettings, currency),
+            onAdd: () => void answerShare(sh, true),
+            onDismiss: () => void answerShare(sh, false),
+          }))}
+        />
+      ) : null}
       {presets.length > 0 ? (
         <View style={styles.sectionLine}>
           <SectionTitle>{`Your presets · ${presets.length}`}</SectionTitle>
@@ -359,16 +347,4 @@ const styles = StyleSheet.create({
   name: { color: colors.text, fontSize: 17, fontWeight: '700', flexShrink: 1 },
   detail: { color: colors.muted, fontSize: 14 },
   sectionLine: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginTop: space.xs },
-  waiting: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: '#5A4A1E',
-    paddingHorizontal: space.md,
-    paddingVertical: space.sm + 4,
-  },
-  waitingTitle: { color: colors.accent, fontSize: 12, fontWeight: '800', letterSpacing: 0.6, textTransform: 'uppercase' },
-  shareRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm + 4, paddingVertical: space.sm + 2 },
-  shareName: { color: colors.text, fontSize: 16, fontWeight: '600' },
-  divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
 });
