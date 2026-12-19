@@ -10,7 +10,8 @@ const mockReplace = jest.fn();
 const mockBack = jest.fn();
 jest.mock('expo-router', () => ({
   router: { replace: (p: string) => mockReplace(p), back: () => mockBack() },
-  Stack: { Screen: () => null },
+  // Renders the header's Post or Save button, so tests can press it.
+  Stack: { Screen: ({ options }: { options?: { headerRight?: () => unknown } }) => (options?.headerRight ? options.headerRight() : null) },
   useLocalSearchParams: () => ({ id: mockId }),
 }));
 jest.mock('@react-native-community/datetimepicker', () => () => null);
@@ -40,8 +41,11 @@ beforeEach(() => {
 test('a new log needs a name, a buy-in and a cash-out', async () => {
   mockId = 'new';
   await render(<PersonalLogScreen />);
+  expect(screen.getByRole('button', { name: 'Post' }).props.accessibilityState).toMatchObject({ disabled: true });
   await fireEvent.press(screen.getByRole('button', { name: 'Post' }));
-  expect(screen.getByText('Give the log a name, like "Bellagio 1/2".')).toBeTruthy();
+  await fireEvent.changeText(screen.getByLabelText('Name'), 'Bellagio 1/2');
+  await fireEvent.changeText(screen.getByLabelText('Total buy-in'), '200');
+  await fireEvent.press(screen.getByRole('button', { name: 'Post' }));
   expect(save).not.toHaveBeenCalled();
 });
 
@@ -51,7 +55,8 @@ test('posting a new log shows the result, saves it and goes back to the Logs tab
   await fireEvent.changeText(screen.getByLabelText('Name'), 'Bellagio 1/2');
   await fireEvent.changeText(screen.getByLabelText('Total buy-in'), '200');
   await fireEvent.changeText(screen.getByLabelText('Cash-out'), '350');
-  expect(screen.getByText('Result +$150.00')).toBeTruthy();
+  expect(screen.getByText('+$150.00')).toBeTruthy();
+  expect(screen.getByText('$350.00')).toBeTruthy();
   await fireEvent.press(screen.getByRole('button', { name: 'Post' }));
   await waitFor(() => expect(save).toHaveBeenCalled());
   const [id, log] = save.mock.calls[0];
@@ -71,7 +76,7 @@ test('a $10 buy-in and $20 cash-out is +$10 and saves as $10', async () => {
   await fireEvent.changeText(screen.getByLabelText('Total buy-in'), '10');
   await fireEvent.changeText(screen.getByLabelText('Cash-out'), '2');
   await fireEvent.changeText(screen.getByLabelText('Cash-out'), '20');
-  expect(screen.getByText('Result +$10.00')).toBeTruthy();
+  expect(screen.getByText('+$10.00')).toBeTruthy();
   await fireEvent.press(screen.getByRole('button', { name: 'Post' }));
   await waitFor(() => expect(save).toHaveBeenCalled());
   expect(save.mock.calls[0][1]).toMatchObject({ buyInCents: 1000, cashOutCents: 2000 });
@@ -123,10 +128,11 @@ test('an existing log opens filled in, and saves changes to the same log', async
   await render(<PersonalLogScreen />);
   expect(await screen.findByDisplayValue('Casino')).toBeTruthy();
   expect(screen.getByDisplayValue('100.00')).toBeTruthy();
-  expect(screen.getByText('Result -$50.00')).toBeTruthy();
+  expect(screen.getByText('-$50.00')).toBeTruthy();
+  expect(screen.getAllByText('Flips').length).toBeGreaterThan(1); // the badge and the menu
   expect(screen.getByRole('button', { name: 'Game type: Flips' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Delete log' })).toBeTruthy();
-  await fireEvent.press(screen.getByRole('button', { name: 'Save changes' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
   await waitFor(() => expect(save).toHaveBeenCalled());
   expect(save.mock.calls[0][0]).toBe('log1');
   expect(save.mock.calls[0][1]).toMatchObject({ note: 'Rough', gameKind: 'flips', buyInCents: 10000, cashOutCents: 5000 });

@@ -4,7 +4,12 @@ import { saveFlip } from '../flips/api';
 import { FlipForm, flipErrorText } from '../flips/FlipForm';
 
 const mockReplace = jest.fn();
-jest.mock('expo-router', () => ({ router: { replace: (p: string) => mockReplace(p), back: jest.fn() } }));
+jest.mock('expo-router', () => ({
+  router: { replace: (p: string) => mockReplace(p), back: jest.fn() },
+  // Renders the header's Log button, so tests can press it.
+  Stack: { Screen: ({ options }: { options?: { headerRight?: () => unknown } }) => (options?.headerRight ? options.headerRight() : null) },
+}));
+jest.mock('../../ui/Avatar', () => ({ Avatar: () => null }));
 jest.mock('@react-native-community/datetimepicker', () => () => null);
 jest.mock('../../lib/supabase', () => ({ supabase: {} }));
 jest.mock('../../lib/auth', () => ({ useAuth: () => ({ profile: { id: 'u1' } }) }));
@@ -32,8 +37,11 @@ test('logging a flip: price, players and winner, with the money worked out', asy
   await fireEvent.press(screen.getByRole('checkbox', { name: 'Carol' }));
   await fireEvent.press(screen.getByRole('checkbox', { name: 'Dan' }));
   await fireEvent.press(screen.getByRole('radio', { name: 'Carol' }));
-  expect(screen.getByText('Pot $60.00. Carol is up $40.00; everyone else is down $20.00.')).toBeTruthy();
-  await fireEvent.press(screen.getByRole('button', { name: 'Log flip' }));
+  expect(screen.getByText('$60.00')).toBeTruthy();
+  expect(screen.getByText('3 players · $20.00 each')).toBeTruthy();
+  expect(screen.getByText('+$40.00')).toBeTruthy();
+  expect(screen.getByText('-$20.00')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Log' }));
   await waitFor(() =>
     expect(save).toHaveBeenCalledWith(null, expect.objectContaining({
       groupId: 'g1',
@@ -47,10 +55,11 @@ test('logging a flip: price, players and winner, with the money worked out', asy
 
 test('it needs a price, two players and a winner', async () => {
   await render(<FlipForm groupId="g1" sessionId={null} />);
-  await fireEvent.press(await screen.findByRole('button', { name: 'Log flip' }));
-  expect(screen.getByText('Enter what each player put in.')).toBeTruthy();
-  expect(screen.getByText('Pick at least two players.')).toBeTruthy();
-  expect(screen.getByText('Pick who won.')).toBeTruthy();
+  await fireEvent.press(await screen.findByRole('button', { name: 'Log' }));
+  await fireEvent.changeText(screen.getByLabelText('Price to join'), '20');
+  await fireEvent.press(screen.getByRole('checkbox', { name: 'Carol' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Log' })); // no winner yet
+  expect(screen.getByRole('button', { name: 'Log' }).props.accessibilityState).toMatchObject({ disabled: true });
   expect(save).not.toHaveBeenCalled();
 });
 
