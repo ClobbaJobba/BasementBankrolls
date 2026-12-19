@@ -8,7 +8,8 @@ import { ApiError } from '../../../api/rpc';
 const mockBack = jest.fn();
 jest.mock('expo-router', () => ({
   router: { back: () => mockBack() },
-  Stack: { Screen: () => null },
+  // Draws the header buttons, so the share icon and the "..." menu can be pressed.
+  Stack: { Screen: ({ options }: { options: { headerRight?: () => unknown } }) => options.headerRight?.() ?? null },
   useLocalSearchParams: () => ({ id: 's1' }),
 }));
 jest.mock('../../../api/photos', () => ({ removePhotoFiles: jest.fn().mockResolvedValue(undefined) }));
@@ -73,6 +74,29 @@ afterEach(() => promptSpy.mockRestore());
 function answerPrompt(text: string, value: string) {
   const buttons = promptSpy.mock.calls[promptSpy.mock.calls.length - 1][2] as { text: string; onPress?: (v: string) => void }[];
   buttons.find((b) => b.text === text)?.onPress?.(value);
+}
+
+/** The labels in the header's "..." menu, or [] when there's no menu. */
+async function menuOptions(): Promise<string[]> {
+  const button = screen.queryByRole('button', { name: 'Session options' });
+  if (!button) return [];
+  const spy = jest.spyOn(ActionSheetIOS, 'showActionSheetWithOptions').mockImplementation(() => undefined);
+  await fireEvent.press(button);
+  const [opts] = spy.mock.calls[spy.mock.calls.length - 1];
+  spy.mockRestore();
+  return opts.options.slice(0, -1);
+}
+
+/** Picks this item from the header's "..." menu. */
+async function pickFromMenu(label: string) {
+  const spy = jest.spyOn(ActionSheetIOS, 'showActionSheetWithOptions');
+  const before = spy.mock.calls.length;
+  spy.mockImplementation(() => undefined);
+  await fireEvent.press(await screen.findByRole('button', { name: 'Session options' }));
+  const [opts, choose] = spy.mock.calls[before] as [{ options: string[] }, (i: number) => void];
+  const index = opts.options.indexOf(label);
+  if (index < 0) throw new Error(`No "${label}" in the menu: ${opts.options.join(', ')}`);
+  choose(index);
 }
 
 /** Presses the button with this text on the most recent Alert. */
@@ -149,12 +173,12 @@ describe('settle up after (no bank)', () => {
     shareSpy.mockRestore();
   });
 
-  test('a live settle-up session says there is no bank', async () => {
+  test('a live settle-up session says so under the stakes', async () => {
     const d = sessionData('live');
     (d.session as Record<string, unknown>).money_mode = 'settle';
     mockData = d;
     await render(<SessionScreen />);
-    expect(screen.getByText(/No bank tonight/)).toBeTruthy();
+    expect(screen.getByText(/Settle up/)).toBeTruthy();
     expect(screen.queryByText('Who pays who')).toBeNull();
   });
 
@@ -188,8 +212,10 @@ describe('handing over a session', () => {
     mockData = liveData('u1');
     await render(<SessionScreen />);
     expect(screen.getByText(/You've cashed out/)).toBeTruthy();
-    await fireEvent.press(screen.getByRole('button', { name: 'Hand over session' }));
-    const [opts, choose] = sheetSpy.mock.calls[0] as [{ options: string[] }, (i: number) => void];
+    await fireEvent.press(screen.getByRole('button', { name: 'Session options' }));
+    const [menu, pick] = sheetSpy.mock.calls[0] as [{ options: string[] }, (i: number) => void];
+    pick(menu.options.indexOf('Hand over session'));
+    const [opts, choose] = sheetSpy.mock.calls[1] as [{ options: string[] }, (i: number) => void];
     expect(opts.options).toEqual(['Carol', 'Cancel']);
     choose(0);
     await waitFor(() => expect(transferSessionOwner).toHaveBeenCalledWith('s1', 'u3'));
@@ -199,16 +225,16 @@ describe('handing over a session', () => {
     mockData = liveData('u3');
     mockRole = 'admin';
     await render(<SessionScreen />);
-    expect(await screen.findByRole('button', { name: 'Hand over session' })).toBeTruthy();
-    expect(screen.getByText('Run by Carol')).toBeTruthy();
+    await waitFor(async () => expect(await menuOptions()).toContain('Hand over session'));
+    expect(screen.getByText(/run by Carol/)).toBeTruthy();
   });
 
   test('a plain member who is not running it sees no handover button', async () => {
     mockData = liveData('u3');
     mockRole = 'member';
     await render(<SessionScreen />);
-    await waitFor(() => expect(screen.getByText('Run by Carol')).toBeTruthy());
-    expect(screen.queryByRole('button', { name: 'Hand over session' })).toBeNull();
+    await waitFor(() => expect(screen.getByText(/run by Carol/)).toBeTruthy());
+    expect(await menuOptions()).not.toContain('Hand over session');
   });
 });
 
@@ -245,7 +271,7 @@ describe('deleting a session', () => {
     mockData = d;
     mockRole = 'member';
     await render(<SessionScreen />);
-    await fireEvent.press(screen.getByRole('button', { name: 'Delete session' }));
+    await pickFromMenu('Delete session');
     pressAlertButton('Delete session');
     await waitFor(() => expect(deleteSession).toHaveBeenCalledWith('s1'));
     await waitFor(() => expect(mockBack).toHaveBeenCalled());
@@ -257,7 +283,7 @@ describe('deleting a session', () => {
     mockData = d;
     mockRole = 'member';
     await render(<SessionScreen />);
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Delete session' })).toBeNull());
+    await waitFor(async () => expect(await menuOptions()).not.toContain('Delete session'));
   });
 
   test('nobody can delete a session while it is live', async () => {
@@ -266,7 +292,7 @@ describe('deleting a session', () => {
     mockData = d;
     mockRole = 'owner';
     await render(<SessionScreen />);
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Delete session' })).toBeNull());
+    await waitFor(async () => expect(await menuOptions()).not.toContain('Delete session'));
   });
 
   test('the group owner can delete anyone\'s session', async () => {
@@ -275,7 +301,7 @@ describe('deleting a session', () => {
     mockData = d;
     mockRole = 'owner';
     await render(<SessionScreen />);
-    expect(await screen.findByRole('button', { name: 'Delete session' })).toBeTruthy();
+    await waitFor(async () => expect(await menuOptions()).toContain('Delete session'));
   });
 
   /** A flip: an ended flips session. Old flips sessions from before flips were logs have no flip log. */
@@ -292,7 +318,8 @@ describe('deleting a session', () => {
     mockData = flipData({ session_id: 's1', price_cents: 500, winner_id: 'p1' });
     mockRole = 'admin';
     await render(<SessionScreen />);
-    await fireEvent.press(await screen.findByRole('button', { name: 'Delete flip' }));
+    await waitFor(async () => expect(await menuOptions()).toContain('Delete flip'));
+    await pickFromMenu('Delete flip');
     pressAlertButton('Delete flip');
     await waitFor(() => expect(deleteSession).toHaveBeenCalledWith('s1'));
   });
@@ -301,7 +328,7 @@ describe('deleting a session', () => {
     mockData = flipData(null);
     mockRole = 'owner';
     await render(<SessionScreen />);
-    expect(await screen.findByRole('button', { name: 'Delete flip' })).toBeTruthy();
+    await waitFor(async () => expect(await menuOptions()).toContain('Delete flip'));
   });
 
   test('a group admin still cannot delete someone else\'s poker session', async () => {
@@ -310,6 +337,6 @@ describe('deleting a session', () => {
     mockData = d;
     mockRole = 'admin';
     await render(<SessionScreen />);
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Delete session' })).toBeNull());
+    await waitFor(async () => expect(await menuOptions()).not.toContain('Delete session'));
   });
 });

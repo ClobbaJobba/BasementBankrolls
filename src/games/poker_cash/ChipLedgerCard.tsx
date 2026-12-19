@@ -24,13 +24,13 @@ export function ChipLedgerCard({ ledger, allCashedOut }: { ledger: ChipLedger; a
         <Text style={styles.head}>Out</Text>
         <Text style={styles.head}>Left</Text>
       </View>
-      {ledger.colours.map((c) => {
+      {ledger.colours.map((c, i) => {
         const { label, hex } = chipColor(c.chip.color);
         const off = allCashedOut && c.left !== 0;
         return (
           <View
             key={c.chip.color}
-            style={styles.row}
+            style={[styles.row, i > 0 && styles.divider]}
             accessible
             accessibilityLabel={`${label}: ${c.in} in, ${c.out} out, ${c.left} left`}
           >
@@ -59,16 +59,17 @@ export function ChipLedgerCard({ ledger, allCashedOut }: { ledger: ChipLedger; a
 }
 
 const styles = StyleSheet.create({
-  title: { color: colors.text, fontSize: 16, fontWeight: '700', marginBottom: space.xs },
+  title: { color: colors.text, fontSize: 17, fontWeight: '700', marginBottom: space.sm },
   headRow: { flexDirection: 'row', alignItems: 'center', paddingBottom: space.xs },
   head: { flex: 1, color: colors.muted, fontSize: 12, fontWeight: '700', textAlign: 'right', textTransform: 'uppercase' },
-  row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 4 },
+  row: { flexDirection: 'row', alignItems: 'center', paddingVertical: space.sm },
+  divider: { borderTopWidth: 1, borderTopColor: colors.border },
   colour: { flex: 2, textAlign: 'left' },
   name: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  dot: { width: 14, height: 14, borderRadius: 7, borderWidth: 1, borderColor: colors.border },
+  dot: { width: 18, height: 18, borderRadius: 9, borderWidth: 1, borderColor: colors.border },
   text: { color: colors.text, fontSize: 15 },
   num: { flex: 1, color: colors.text, fontSize: 15, textAlign: 'right', fontVariant: ['tabular-nums'] },
-  left: { fontWeight: '700' },
+  left: { fontWeight: '700', color: colors.accent },
   bad: { color: colors.loss },
   warning: { color: colors.loss, fontSize: 14, fontWeight: '600', marginTop: space.sm },
   note: { color: colors.muted, fontSize: 13, marginTop: space.sm },

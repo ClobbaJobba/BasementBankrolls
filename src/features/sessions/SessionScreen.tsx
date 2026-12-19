@@ -21,10 +21,11 @@ import { useAuth } from '../../lib/auth';
 import { sessionTitle } from '../../lib/sessionTitle';
 import { formatSessionTimes } from '../../lib/time';
 import { useAsync } from '../../lib/useAsync';
+import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
 import { Screen } from '../../ui/Screen';
 import { ErrorView, Loading } from '../../ui/StateViews';
-import { colors, space } from '../../ui/theme';
+import { colors, radius, space } from '../../ui/theme';
 import { recapFromSession, recapSubtitle } from '../recap/recap';
 import { useRecapShare } from '../recap/RecapCard';
 import { IconButton } from '../../ui/IconButton';
@@ -94,6 +95,25 @@ export function SessionScreen() {
   };
   // A game that's only logged after the fact (flips) has no timer, just its date.
   const logged = !!loggedGame;
+  // The top of the hero card: live or ended, who runs it, and the clock. The game's panel
+  // puts it at the top of its own hero card, under which go the pot and your numbers.
+  const runBy = isLive && ownerName ? ` · run by ${isOwner ? 'you' : ownerName}` : '';
+  const heroTop = (
+    <View style={styles.heroTop}>
+      <View style={styles.badgeLine}>
+        <Badge title={isLive ? '● Live' : 'Ended'} tone={isLive ? 'live' : 'muted'} />
+        <Text style={styles.heroLine}>{`${formatSessionTimes(session.started_at, session.ended_at)}${runBy}`}</Text>
+      </View>
+      <Text style={styles.timer} accessibilityLabel={`Session time ${live.elapsed}`}>
+        {live.elapsed}
+      </Text>
+    </View>
+  );
+  if (!logged) {
+    view.hero = heroTop;
+    if (isLive && isOwner) view.onAddGuest = () => setGuestSheet(true);
+  }
+  const hasPanel = gamesForSession(session).some((g) => !!g.Panel);
   // No bank: losers pay winners directly, so the ended session lists who pays who.
   const settle = session.money_mode === 'settle' && !logged;
 
@@ -230,51 +250,59 @@ export function SessionScreen() {
     );
   }
 
+  // The session's less common actions live in a "..." menu in the header.
+  const menu: { label: string; run(): void; destructive?: boolean }[] = [];
+  if (isOwner && !logged) menu.push({ label: 'Rename session', run: rename });
+  if (canHandOver) menu.push({ label: 'Hand over session', run: handOver });
+  if (canDelete) menu.push({ label: `Delete ${thing}`, run: confirmDelete, destructive: true });
+  function showMenu() {
+    const destructive = menu.findIndex((m) => m.destructive);
+    ActionSheetIOS.showActionSheetWithOptions(
+      {
+        options: [...menu.map((m) => m.label), 'Cancel'],
+        cancelButtonIndex: menu.length,
+        destructiveButtonIndex: destructive >= 0 ? destructive : undefined,
+      },
+      (index) => menu[index]?.run(),
+    );
+  }
+  const headerRight =
+    recap || menu.length > 0
+      ? () => (
+          <View style={styles.headerButtons}>
+            {recap ? <IconButton symbol="square.and.arrow.up" fallback="⇪" label="Share recap" onPress={recapShare.open} size={20} /> : null}
+            {menu.length > 0 ? <IconButton symbol="ellipsis" fallback="•••" label="Session options" onPress={showMenu} size={20} /> : null}
+          </View>
+        )
+      : undefined;
+  const footer =
+    isLive && isOwner ? <Button title="End session" variant="danger" onPress={() => confirmEnd()} busy={ending} /> : undefined;
+
   return (
-    <Screen scroll>
-      <Stack.Screen
-        options={{
-          title,
-          headerShown: true,
-          headerRight: recap ? () => <IconButton symbol="square.and.arrow.up" fallback="⇪" label="Share recap" onPress={recapShare.open} size={20} /> : undefined,
-        }}
-      />
+    <Screen scroll footer={footer}>
+      <Stack.Screen options={{ title, headerShown: true, headerRight }} />
       {logged ? (
         <Text style={styles.ownerLine}>{formatSessionTimes(session.started_at, session.ended_at)}</Text>
-      ) : (
-        <View style={styles.timerBox} accessibilityLabel={`Session time ${live.elapsed}`}>
-          <Text style={styles.timer}>{live.elapsed}</Text>
-          <Text style={styles.timerLabel}>{isLive ? 'playing' : 'ended'}</Text>
-          <Text style={styles.timerLabel}>{formatSessionTimes(session.started_at, session.ended_at)}</Text>
-        </View>
+      ) : hasPanel ? null : (
+        <View style={styles.hero}>{heroTop}</View>
       )}
-      {isLive && ownerName ? <Text style={styles.ownerLine}>{`Run by ${isOwner ? 'you' : ownerName}`}</Text> : null}
       {isLive && isOwner && me && !me.is_live ? (
         <Text style={styles.hint}>{"You've cashed out. Hand the session to someone still playing so they can end it."}</Text>
-      ) : null}
-      {settle && isLive ? (
-        <Text style={styles.ownerLine}>{'No bank tonight. Who pays who shows here when the session ends.'}</Text>
       ) : null}
       {isLive && !me ? <Button title="Join this session" onPress={join} busy={joining} /> : null}
       {gamesForSession(session).map((game) =>
         game.Panel ? <game.Panel key={game.key} {...view} /> : null,
       )}
-      {isLive && isOwner && !logged ? (
-        <>
-          <Button title="Add a guest" variant="secondary" onPress={() => setGuestSheet(true)} />
-          {guestSheet ? (
-            <AddGuestSheet
-              groupId={session.group_id}
-              groupName={live.data.groupName ?? 'this group'}
-              seatedGuestIds={players.flatMap((p) => (p.guest_id ? [p.guest_id] : []))}
-              onSeat={seatGuest}
-              onClose={() => setGuestSheet(false)}
-            />
-          ) : null}
-        </>
+      {guestSheet && isLive && isOwner && !logged ? (
+        <AddGuestSheet
+          groupId={session.group_id}
+          groupName={live.data.groupName ?? 'this group'}
+          seatedGuestIds={players.flatMap((p) => (p.guest_id ? [p.guest_id] : []))}
+          onSeat={seatGuest}
+          onClose={() => setGuestSheet(false)}
+        />
       ) : null}
       {settle && !isLive ? <SettleUpCard title={title} players={players} results={results} currency={currency} /> : null}
-      {isOwner && !logged ? <Button title="Rename session" variant="secondary" onPress={rename} /> : null}
       {canPost && me ? (
         <>
           <LogEditor
@@ -303,18 +331,23 @@ export function SessionScreen() {
         canAdd={canPost}
       />
       {recapShare.offscreen}
-      {canHandOver ? <Button title="Hand over session" variant="secondary" onPress={handOver} /> : null}
-      {isLive && isOwner ? <Button title="End session" variant="danger" onPress={() => confirmEnd()} busy={ending} /> : null}
-      {canDelete ? <Button title={`Delete ${thing}`} variant="danger" onPress={confirmDelete} /> : null}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  timerBox: { alignItems: 'center', paddingVertical: space.md },
-  timer: { color: colors.accent, fontSize: 56, fontWeight: '800', fontVariant: ['tabular-nums'] },
-  log: { color: colors.text, fontStyle: 'italic' },
+  hero: {
+    padding: space.md,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  heroTop: { gap: space.xs },
+  badgeLine: { flexDirection: 'row', alignItems: 'center', gap: space.sm, flexWrap: 'wrap' },
+  heroLine: { color: colors.muted, fontSize: 14, flexShrink: 1 },
+  timer: { color: colors.text, fontSize: 44, fontWeight: '800', fontVariant: ['tabular-nums'] },
   ownerLine: { color: colors.muted, textAlign: 'center' },
   hint: { color: colors.accent, textAlign: 'center' },
-  timerLabel: { color: colors.muted, fontSize: 14, textTransform: 'uppercase', letterSpacing: 1 },
+  headerButtons: { flexDirection: 'row', alignItems: 'center', gap: space.md },
 });

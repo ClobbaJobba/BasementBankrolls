@@ -1,4 +1,4 @@
-import type { ComponentType } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 
 import type { GroupRole, Session, SessionPlayer } from '../api/types';
 
@@ -30,6 +30,13 @@ export interface SessionView {
   groupRole?: GroupRole | null;
   /** Reload everything after a change. */
   refresh(): Promise<void>;
+  /**
+   * The top of the session's hero card (live badge, who runs it, the clock), drawn by the
+   * session screen. A panel shows it at the top of its own hero card.
+   */
+  hero?: ReactNode;
+  /** Opens the add-a-guest sheet, for the host of a live session. */
+  onAddGuest?: () => void;
 }
 
 export interface GameModule {

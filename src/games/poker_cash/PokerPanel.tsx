@@ -1,13 +1,17 @@
 import { router } from "expo-router";
+import { useState } from "react";
 import { ActionSheetIOS, Alert, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { toApiError } from "../../api/rpc";
 import type { BuyIn } from "../../api/types";
 import { formatMoney } from "../../lib/money";
+import { Avatar } from "../../ui/Avatar";
 import { Button } from "../../ui/Button";
-import { Card, SectionTitle } from "../../ui/Card";
+import { SectionTitle } from "../../ui/Card";
 import { promptMoney } from "../../ui/promptMoney";
 import { ProfileLink } from "../../ui/ProfileLink";
+import { ScoreBoard, type ScoreBoardRow } from "../../ui/ScoreBoard";
+import { SegmentedTabs } from "../../ui/SegmentedTabs";
 import { colors, radius, space } from "../../ui/theme";
 import type { SessionView } from "../types";
 import {
@@ -21,9 +25,28 @@ import { ActivityLog } from "./ActivityLog";
 import { addCounts, chipLedger, chipsOf, countsOf, describeCounts, standardCounts, type ChipCounts } from "./chips";
 import { ChipLedgerCard } from "./ChipLedgerCard";
 import { useChipCount } from "./ChipCountSheet";
-import { ChipLegend } from "./ChipLegend";
 import { describePokerSettings, type PokerSettings } from "./settings";
-import { summarizePoker, unaccountedFor } from "./summary";
+import { summarizePoker, unaccountedFor, type PokerPlayerLine, type PokerSummary } from "./summary";
+
+const PANEL_TABS = ["table", "pot", "activity"] as const;
+type PanelTab = (typeof PANEL_TABS)[number];
+
+/** "1 buy-in", "3 buy-ins". */
+function plural(n: number, word: string): string {
+  return `${n} ${word}${n === 1 ? "" : "s"}`;
+}
+
+/** The Pot tab's money facts beyond in/out, for a session with no chips. */
+export function potExtras(summary: PokerSummary, buyIns: BuyIn[], money: (cents: number) => string): ScoreBoardRow[] {
+  const rows: ScoreBoardRow[] = [];
+  const biggest = summary.lines.reduce<PokerPlayerLine | null>((best, l) => (l.buyInTotal > (best?.buyInTotal ?? 0) ? l : best), null);
+  if (biggest) rows.push({ label: "Biggest buy-in", value: `${biggest.player.display_name} · ${money(biggest.buyInTotal)}` });
+  const buying = summary.lines.filter((l) => l.buyInTotal > 0).length;
+  if (buying > 0) rows.push({ label: "Average buy-in", value: money(Math.round(summary.pot / buying)) });
+  const unapproved = buyIns.filter((b) => !b.approved).length + summary.lines.filter((l) => l.cashOut !== null && !l.approved).length;
+  if (unapproved > 0) rows.push({ label: "Waiting to approve", value: String(unapproved), tone: "gold" });
+  return rows;
+}
 
 interface MenuItem {
   label: string;
@@ -48,6 +71,7 @@ export function PokerPanel(view: SessionView) {
   const money = (c: number, sign = false) => formatMoney(c, currency, { sign });
   const chips = chipsOf(settings);
   const chipCount = useChipCount();
+  const [tab, setTab] = useState<PanelTab>("table");
   // Chips by colour: what went in with counted buy-ins against what came out.
   const ledger = chips.length > 0 ? chipLedger(chips, buyIns, players) : null;
 
@@ -90,182 +114,254 @@ export function PokerPanel(view: SessionView) {
     }
   }
 
+  /** Everything one seat can do, and what's waiting on it. */
+  function seat(line: PokerPlayerLine) {
+    const isMe = line.player.id === me?.id;
+    const canEdit = (isOwner || isMe) && (live || isOwner);
+    const name = isMe ? `${line.player.display_name} (you)` : line.player.display_name;
+    const pendingBuyIns = line.buyIns.filter((b) => !b.approved);
+    const pendingCents = pendingBuyIns.reduce((sum, b) => sum + b.amount_cents, 0);
+    const cashOutPending = line.cashOut !== null && !line.approved;
+    // Once the host approves a number, only the host can change it.
+    const lastBuyIn = line.buyIns[line.buyIns.length - 1];
+    const canUndoBuyIn = !!lastBuyIn && (isOwner || !lastBuyIn.approved);
+    const canCashOut = isOwner || !line.approved;
+    const cashOutTitle = line.cashOut === null ? "Cash out" : "Change cash-out";
+
+    const buyInAction = async () => {
+      const r = await askAmount(`Buy-in for ${line.player.display_name}`, {
+        typed: settings.defaultBuyInCents,
+        initial: standardCounts(chips),
+        confirm: "Buy in",
+      });
+      if (r !== null) await act(() => addBuyIn(line.player.id, r.cents, r.counts));
+    };
+    const cashOutAction = async () => {
+      const mine = countsOf(line.player.cash_out_chips);
+      // The chips still in the pot, counting this player's earlier cash-out as back in it.
+      const available = ledger
+        ? Object.fromEntries(ledger.colours.map((c) => [c.chip.color, c.left + (mine?.[c.chip.color] ?? 0)]))
+        : undefined;
+      const r = await askAmount(`Cash out ${line.player.display_name}`, {
+        message: chips.length > 0
+          ? "Count each colour they're leaving with."
+          : potMessage(unaccountedFor(summary), money),
+        typed: line.cashOut ?? undefined,
+        // Changing a cash-out starts from the chips counted last time.
+        initial: mine ?? undefined,
+        confirm: "Cash out",
+        // A player who busted cashes out with no chips.
+        allowZero: true,
+        available: ledger && ledger.typedBuyIns === 0 ? available : undefined,
+      });
+      if (r === null) return;
+      const { cents, counts } = r;
+      if (!isMe) {
+        await act(() => setCashOut(line.player.id, cents, counts));
+        return;
+      }
+      // Your own cash-out: confirm it, then open your note and photos.
+      Alert.alert(`Cash out ${money(cents)}?`, isOwner ? undefined : "The host approves it, and you're free to join another session.", [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Cash out",
+          onPress: async () => {
+            if (await act(() => setCashOut(line.player.id, cents, counts))) router.push(`/session/${session.id}/wrap-up`);
+          },
+        },
+      ]);
+    };
+    const undoAction = () =>
+      Alert.alert("Remove last buy-in?", money(lastBuyIn.amount_cents), [
+        { text: "Cancel", style: "cancel" },
+        { text: "Remove", style: "destructive", onPress: () => void act(() => removeBuyIn(lastBuyIn.id)) },
+      ]);
+
+    // The host runs everyone else from a "..." menu, so the screen stays calm.
+    const menu: MenuItem[] = [];
+    if (isOwner && canEdit && !isMe) {
+      if (pendingBuyIns.length > 0)
+        menu.push({ label: `Approve buy-ins (${money(pendingCents)})`, run: () => void act(() => approveBuyIns(line.player.id)) });
+      if (cashOutPending)
+        menu.push({ label: `Approve cash-out (${money(line.cashOut ?? 0)})`, run: () => void act(() => approveCashOut(line.player.id)) });
+      menu.push({ label: "Add buy-in", run: () => void buyInAction() });
+      menu.push({ label: line.cashOut === null ? "Cash out" : "Edit cash-out", run: () => void cashOutAction() });
+      if (canUndoBuyIn) menu.push({ label: "Undo last buy-in", run: undoAction, destructive: true });
+    } else if (isOwner && canEdit && canUndoBuyIn) {
+      menu.push({ label: "Undo last buy-in", run: undoAction, destructive: true });
+    }
+    const showMenu = () => {
+      const options = [...menu.map((m) => m.label), "Cancel"];
+      const destructive = menu.findIndex((m) => m.destructive);
+      ActionSheetIOS.showActionSheetWithOptions(
+        {
+          title: line.player.display_name,
+          options,
+          cancelButtonIndex: menu.length,
+          destructiveButtonIndex: destructive >= 0 ? destructive : undefined,
+        },
+        (index) => menu[index]?.run(),
+      );
+    };
+
+    // What's waiting on the host, in one short line.
+    const waiting = [
+      pendingBuyIns.length > 0 ? `${money(pendingCents)} buy-in` : null,
+      cashOutPending ? "cash-out" : null,
+    ].filter((w): w is string => w !== null);
+
+    return { line, isMe, canEdit, name, waiting, menu, showMenu, buyInAction, cashOutAction, undoAction, canCashOut, canUndoBuyIn, cashOutTitle };
+  }
+
+  const seats = summary.lines.map(seat);
+  const mine = seats.find((s) => s.isMe) ?? null;
+  const playing = summary.lines.filter((l) => l.cashOut === null).length;
+  const cashedOut = summary.lines.reduce((sum, l) => sum + (l.cashOut ?? 0), 0);
+  // What's waiting on the host across the table, e.g. "Ryan's buy-in · Ethan's cash-out".
+  const waitingOnHost = isOwner
+    ? seats.filter((s) => !s.isMe && s.waiting.length > 0).flatMap((s) => s.waiting.map((w) => `${s.line.player.display_name}'s ${w.replace(/^\$[\d,.]+ /, "")}`))
+    : [];
+  const board: ScoreBoardRow[] = [
+    { label: "Pot", value: money(summary.pot), tone: "gold" },
+    ...(live ? [{ label: "Playing", value: `${playing} of ${summary.lines.length}` }] : []),
+    ...(mine && mine.line.buyIns.length > 0
+      ? [{ label: "Your buy-ins", value: `${money(mine.line.buyInTotal)}${mine.line.buyIns.length > 1 ? ` · ${mine.line.buyIns.length}` : ""}` }]
+      : []),
+    ...(mine && mine.line.result !== null
+      ? [{ label: "Your result", value: money(mine.line.result, true), tone: mine.line.result >= 0 ? ("win" as const) : ("loss" as const) }]
+      : []),
+  ];
+  const stakes = [describePokerSettings(settings, currency), session.money_mode === "settle" ? "Settle up" : "Bank"].join(" · ");
+
   return (
     <View style={styles.wrap}>
-      <SectionTitle>{`Poker · pot ${money(summary.pot)}`}</SectionTitle>
       {chipCount.sheet}
-      <Text style={styles.detail}>
-        {describePokerSettings(settings, currency)}
-      </Text>
-      {chips.length > 0 ? <ChipLegend chips={chips} currency={currency} /> : null}
-      {summary.lines.map((line) => {
-        const isMe = line.player.id === me?.id;
-        const canEdit = (isOwner || isMe) && (live || isOwner);
-        const name = isMe ? `${line.player.display_name} (you)` : line.player.display_name;
-        const pendingBuyIns = line.buyIns.filter((b) => !b.approved);
-        const pendingCents = pendingBuyIns.reduce((sum, b) => sum + b.amount_cents, 0);
-        const cashOutPending = line.cashOut !== null && !line.approved;
-        // Once the host approves a number, only the host can change it.
-        const lastBuyIn = line.buyIns[line.buyIns.length - 1];
-        const canUndoBuyIn = !!lastBuyIn && (isOwner || !lastBuyIn.approved);
-        const canCashOut = isOwner || !line.approved;
-        const cashOutTitle = line.cashOut === null ? "Cash out" : "Change cash-out";
-
-        const buyInAction = async () => {
-          const r = await askAmount(`Buy-in for ${line.player.display_name}`, {
-            typed: settings.defaultBuyInCents,
-            initial: standardCounts(chips),
-            confirm: "Buy in",
-          });
-          if (r !== null) await act(() => addBuyIn(line.player.id, r.cents, r.counts));
-        };
-        const cashOutAction = async () => {
-          const mine = countsOf(line.player.cash_out_chips);
-          // The chips still in the pot, counting this player's earlier cash-out as back in it.
-          const available = ledger
-            ? Object.fromEntries(ledger.colours.map((c) => [c.chip.color, c.left + (mine?.[c.chip.color] ?? 0)]))
-            : undefined;
-          const r = await askAmount(`Cash out ${line.player.display_name}`, {
-            message: chips.length > 0
-              ? "Count each colour they're leaving with."
-              : potMessage(unaccountedFor(summary), money),
-            typed: line.cashOut ?? undefined,
-            // Changing a cash-out starts from the chips counted last time.
-            initial: mine ?? undefined,
-            confirm: "Cash out",
-            // A player who busted cashes out with no chips.
-            allowZero: true,
-            available: ledger && ledger.typedBuyIns === 0 ? available : undefined,
-          });
-          if (r === null) return;
-          const { cents, counts } = r;
-          if (!isMe) {
-            await act(() => setCashOut(line.player.id, cents, counts));
-            return;
-          }
-          // Your own cash-out: confirm it, then open your note and photos.
-          Alert.alert(`Cash out ${money(cents)}?`, isOwner ? undefined : "The host approves it, and you're free to join another session.", [
-            { text: "Cancel", style: "cancel" },
-            {
-              text: "Cash out",
-              onPress: async () => {
-                if (await act(() => setCashOut(line.player.id, cents, counts))) router.push(`/session/${session.id}/wrap-up`);
-              },
-            },
-          ]);
-        };
-        const undoAction = () =>
-          Alert.alert("Remove last buy-in?", money(lastBuyIn.amount_cents), [
-            { text: "Cancel", style: "cancel" },
-            { text: "Remove", style: "destructive", onPress: () => void act(() => removeBuyIn(lastBuyIn.id)) },
-          ]);
-
-        // The host runs everyone else from a "..." menu, so the screen stays calm.
-        const menu: MenuItem[] = [];
-        if (isOwner && canEdit && !isMe) {
-          if (pendingBuyIns.length > 0)
-            menu.push({ label: `Approve buy-ins (${money(pendingCents)})`, run: () => void act(() => approveBuyIns(line.player.id)) });
-          if (cashOutPending)
-            menu.push({ label: `Approve cash-out (${money(line.cashOut ?? 0)})`, run: () => void act(() => approveCashOut(line.player.id)) });
-          menu.push({ label: "Add buy-in", run: () => void buyInAction() });
-          menu.push({ label: line.cashOut === null ? "Cash out" : "Edit cash-out", run: () => void cashOutAction() });
-          if (canUndoBuyIn) menu.push({ label: "Undo last buy-in", run: undoAction, destructive: true });
-        } else if (isOwner && canEdit && canUndoBuyIn) {
-          menu.push({ label: "Undo last buy-in", run: undoAction, destructive: true });
-        }
-        const showMenu = () => {
-          const options = [...menu.map((m) => m.label), "Cancel"];
-          const destructive = menu.findIndex((m) => m.destructive);
-          ActionSheetIOS.showActionSheetWithOptions(
-            {
-              title: line.player.display_name,
-              options,
-              cancelButtonIndex: menu.length,
-              destructiveButtonIndex: destructive >= 0 ? destructive : undefined,
-            },
-            (index) => menu[index]?.run(),
-          );
-        };
-
-        // What's waiting on the host, in one short line.
-        const waiting = [
-          pendingBuyIns.length > 0 ? `${money(pendingCents)} buy-in` : null,
-          cashOutPending ? "cash-out" : null,
-        ].filter((w): w is string => w !== null);
-
-        return (
-          <Card key={line.player.id}>
-            <View style={styles.row}>
-              <ProfileLink userId={isMe ? null : line.player.user_id} name={line.player.display_name} style={styles.name}>
-                {name}
-              </ProfileLink>
-              <View style={styles.rowEnd}>
-                {line.result !== null ? (
-                  <Text style={[styles.result, line.result >= 0 ? styles.win : styles.loss]}>
-                    {money(line.result, true)}
-                  </Text>
-                ) : null}
-                {menu.length > 0 ? (
-                  <Pressable
-                    onPress={showMenu}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Options for ${line.player.display_name}`}
-                    hitSlop={12}
-                    style={({ pressed }) => [styles.more, waiting.length > 0 && styles.moreAlert, pressed && styles.pressed]}
-                  >
-                    <Text style={[styles.moreText, waiting.length > 0 && styles.moreTextAlert]}>•••</Text>
-                  </Pressable>
-                ) : null}
+      <View style={[styles.hero, live && styles.heroLive]}>
+        {view.hero}
+        <Text style={styles.detail}>{stakes}</Text>
+        <ScoreBoard rows={board} />
+        {mine && mine.canEdit ? (
+          <>
+            <View style={styles.actions}>
+              <View style={styles.action}>
+                <Button title="Buy in" onPress={mine.buyInAction} />
               </View>
-            </View>
-            <Text style={styles.detail}>
-              {`In for ${money(line.buyInTotal)}`}
-              {line.buyIns.length > 1 ? ` (${line.buyIns.length} buy-ins)` : ""}
-              {line.cashOut !== null ? ` · cashed out ${money(line.cashOut)}` : live ? " · playing" : " · not cashed out"}
-            </Text>
-            {chipLines(line).map((text) => (
-              <Text key={text} style={styles.chipLine}>
-                {text}
-              </Text>
-            ))}
-            {waiting.length > 0 ? (
-              <Text style={styles.pending}>
-                {isOwner && !isMe
-                  ? `To approve: ${waiting.join(" and ")}`
-                  : `Waiting for the host to approve: ${waiting.join(" and ")}`}
-              </Text>
-            ) : null}
-            {canEdit && (isMe || !isOwner) ? (
-              <View style={styles.actions}>
+              {mine.canCashOut ? (
                 <View style={styles.action}>
-                  <Button title="Buy in" variant="secondary" onPress={buyInAction} />
+                  <Button title={mine.cashOutTitle} variant="secondary" onPress={mine.cashOutAction} />
                 </View>
-                {canCashOut ? (
-                  <View style={styles.action}>
-                    <Button title={cashOutTitle} variant="secondary" onPress={cashOutAction} />
-                  </View>
-                ) : null}
-                {!isOwner && canUndoBuyIn ? (
-                  <View style={styles.action}>
-                    <Button title="Undo buy-in" variant="secondary" onPress={undoAction} />
-                  </View>
-                ) : null}
-              </View>
+              ) : null}
+            </View>
+            {mine.waiting.length > 0 ? (
+              <Text style={styles.pending}>{`Waiting for the host to approve: ${mine.waiting.join(" and ")}`}</Text>
             ) : null}
-          </Card>
-        );
-      })}
-      {ledger ? <ChipLedgerCard ledger={ledger} allCashedOut={summary.allCashedOut} /> : null}
+            {mine.canUndoBuyIn && !isOwner ? (
+              <Pressable accessibilityRole="button" accessibilityLabel="Undo buy-in" onPress={mine.undoAction} hitSlop={8}>
+                <Text style={styles.link}>Undo buy-in</Text>
+              </Pressable>
+            ) : null}
+          </>
+        ) : null}
+      </View>
+      {waitingOnHost.length > 0 ? (
+        <View style={styles.waiting} accessible accessibilityLabel={`Waiting on you: ${waitingOnHost.join(", ")}`}>
+          <Text style={styles.waitingTitle}>{`Waiting on you · ${waitingOnHost.length}`}</Text>
+          <Text style={styles.detail}>{waitingOnHost.join(" · ")}</Text>
+        </View>
+      ) : null}
       {summary.difference !== null && summary.difference !== 0 ? (
-        <Card>
+        <View style={styles.alert}>
           <Text style={styles.warning} accessibilityRole="alert">
             {`Cash-outs are ${money(Math.abs(summary.difference))} ${summary.difference > 0 ? "over" : "under"} the buy-ins. The host needs to fix the numbers before the session can end.`}
           </Text>
-        </Card>
+        </View>
       ) : null}
-      <ActivityLog players={players} buyIns={buyIns} currency={currency} startedAt={session.started_at} myPlayerId={me?.id} />
+      <SegmentedTabs<PanelTab>
+        label="Session sections"
+        tabs={PANEL_TABS}
+        value={tab}
+        onChange={setTab}
+        format={(t) => (t === "table" ? `Table ${summary.lines.length}` : t === "pot" ? "Pot" : "Activity")}
+      />
+      {tab === "table" ? (
+        <>
+          <View style={styles.sectionLine}>
+            <SectionTitle>At the table</SectionTitle>
+            {view.onAddGuest ? (
+              <Pressable accessibilityRole="button" accessibilityLabel="Add a guest" onPress={view.onAddGuest} hitSlop={8}>
+                <Text style={styles.link}>+ Add a guest</Text>
+              </Pressable>
+            ) : null}
+          </View>
+          <View style={styles.card}>
+            {seats.map((st, i) => renderSeat(st, i === 0))}
+          </View>
+        </>
+      ) : tab === "pot" ? (
+        <>
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>Money</Text>
+            <ScoreBoard
+              rows={[
+                { label: "Handed out", value: `${money(summary.pot)} · ${plural(buyIns.length, "buy-in")}` },
+                { label: "Back in", value: `${money(cashedOut)} · ${plural(summary.lines.filter((l) => l.cashOut !== null).length, "cash-out")}` },
+                { label: "Still on the table", value: money(summary.pot - cashedOut), tone: "gold" },
+              ]}
+            />
+            {ledger ? null : <ScoreBoard rows={potExtras(summary, buyIns, money)} />}
+          </View>
+          {ledger ? <ChipLedgerCard ledger={ledger} allCashedOut={summary.allCashedOut} /> : null}
+        </>
+      ) : (
+        <ActivityLog players={players} buyIns={buyIns} currency={currency} startedAt={session.started_at} myPlayerId={me?.id} full />
+      )}
     </View>
   );
+
+  /** One player's row at the table. */
+  function renderSeat(st: ReturnType<typeof seat>, first: boolean) {
+    const { line } = st;
+    const out = line.cashOut !== null;
+    const lines = chipLines(line);
+    return (
+      <View key={line.player.id} style={[styles.seat, !first && styles.divider]}>
+        <Avatar name={line.player.display_name} size={38} />
+        <View style={styles.flex}>
+          <View style={styles.nameLine}>
+            <ProfileLink userId={st.isMe ? null : line.player.user_id} name={line.player.display_name} style={styles.name}>
+              {st.name}
+            </ProfileLink>
+            <Text style={[styles.tag, out ? styles.tagOut : styles.tagLive]}>{out ? "OUT" : live ? "PLAYING" : "IN"}</Text>
+          </View>
+          <Text style={styles.detail}>
+            {`In for ${money(line.buyInTotal)}`}
+            {line.buyIns.length > 1 ? ` (${line.buyIns.length} buy-ins)` : ""}
+            {line.cashOut !== null ? ` · cashed out ${money(line.cashOut)}` : live ? " · playing" : " · not cashed out"}
+          </Text>
+          {lines.map((l) => (
+            <Text key={l} style={styles.chipLine}>
+              {l}
+            </Text>
+          ))}
+          {st.waiting.length > 0 && isOwner && !st.isMe ? <Text style={styles.pending}>{`To approve: ${st.waiting.join(" and ")}`}</Text> : null}
+        </View>
+        {line.result !== null ? (
+          <Text style={[styles.result, line.result >= 0 ? styles.win : styles.loss]}>{money(line.result, true)}</Text>
+        ) : null}
+        {st.menu.length > 0 ? (
+          <Pressable
+            onPress={st.showMenu}
+            accessibilityRole="button"
+            accessibilityLabel={`Options for ${line.player.display_name}`}
+            hitSlop={12}
+            style={({ pressed }) => [styles.more, st.waiting.length > 0 && styles.moreAlert, pressed && styles.pressed]}
+          >
+            <Text style={[styles.moreText, st.waiting.length > 0 && styles.moreTextAlert]}>•••</Text>
+          </Pressable>
+        ) : null}
+      </View>
+    );
+  }
 
   /** A player's chips by colour, in and out, when they were counted. */
   function chipLines(line: (typeof summary.lines)[number]): string[] {
@@ -329,4 +425,56 @@ const styles = StyleSheet.create({
   moreText: { color: colors.muted, fontSize: 16, fontWeight: "800", letterSpacing: 1 },
   moreTextAlert: { color: colors.accent },
   pressed: { opacity: 0.6 },
+  hero: {
+    gap: space.sm + 2,
+    padding: space.md,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  heroLive: { borderColor: "#2F5A3E" },
+  link: { color: colors.accent, fontSize: 15, fontWeight: "600" },
+  waiting: {
+    gap: 2,
+    padding: space.md,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.accent,
+    backgroundColor: colors.surface,
+  },
+  waitingTitle: { color: colors.accent, fontSize: 15, fontWeight: "700" },
+  alert: {
+    padding: space.md,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.danger,
+    backgroundColor: colors.surface,
+  },
+  card: {
+    paddingHorizontal: space.md,
+    paddingVertical: space.xs,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  cardTitle: { color: colors.text, fontSize: 17, fontWeight: "700", paddingVertical: space.sm },
+  sectionLine: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  seat: { flexDirection: "row", alignItems: "center", gap: space.sm + 4, paddingVertical: space.sm + 4 },
+  divider: { borderTopWidth: 1, borderTopColor: colors.border },
+  flex: { flex: 1, gap: 2 },
+  nameLine: { flexDirection: "row", alignItems: "center", gap: space.sm, flexWrap: "wrap" },
+  tag: {
+    fontSize: 11,
+    fontWeight: "800",
+    letterSpacing: 0.6,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: 4,
+    borderWidth: 1,
+    overflow: "hidden",
+  },
+  tagOut: { color: colors.muted, borderColor: colors.border },
+  tagLive: { color: colors.win, borderColor: colors.win },
 });
