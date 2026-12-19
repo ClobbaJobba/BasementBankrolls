@@ -47,6 +47,17 @@ export async function addGuestToSession(sessionId: string, guestId: string): Pro
   return unwrap(await supabase.rpc('add_guest_to_session', { p_session: sessionId, p_guest: guestId }));
 }
 
+/**
+ * Which of these guests are seated in a live session right now (cashed-out players don't
+ * count), so the host can see who's busy before trying to seat them. A guest can only be
+ * live in one session at a time.
+ */
+export async function listBusyGuestIds(guestIds: string[]): Promise<string[]> {
+  if (guestIds.length === 0) return [];
+  const rows = unwrap(await supabase.from('session_players').select('guest_id').in('guest_id', guestIds).eq('is_live', true));
+  return rows.map((r) => r.guest_id).filter((id): id is string => id !== null);
+}
+
 /** Moves a guest's sessions to a group member's account and deletes the guest. Returns how many sessions moved. */
 export async function mergeGuest(guestId: string, userId: string): Promise<number> {
   return unwrap(await supabase.rpc('merge_guest', { p_guest: guestId, p_user: userId }));
