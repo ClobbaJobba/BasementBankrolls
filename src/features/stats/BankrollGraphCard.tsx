@@ -1,8 +1,6 @@
 import { useRef, useState, type ComponentRef } from 'react';
 import { ActionSheetIOS, Alert, StyleSheet, Text, View } from 'react-native';
-import Svg, { Line } from 'react-native-svg';
 
-import { formatMoney, moneyTone } from '../../lib/money';
 import { captureImage, saveToPhotos, sendImage, SHARE_IMAGE, SQUARE_IMAGE } from '../../lib/shareImage';
 import { IconButton } from '../../ui/IconButton';
 import { colors, radius, space } from '../../ui/theme';
@@ -34,7 +32,7 @@ const SQUARE_MAX_LINES = 4;
 const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
 /**
- * The graph in the app (title, time frame, lines, legend), with a share icon in its top right
+ * The graph in the app (title, time frame, sparklines), with a share icon in its top right
  * corner like the Overview card: Send tall (1080x1920, for stories), Send square (1080x1080,
  * for group chats, when 4 or fewer people are on it) or Save to Photos. Sharing draws a
  * separate version off screen and turns it into a PNG; no link is ever made.
@@ -93,7 +91,6 @@ export function BankrollGraphCard({ lines, currency, start, end, title, subtitle
           <IconButton symbol="square.and.arrow.up" fallback="⇪" label="Share graph" onPress={share} size={20} tint={colors.muted} />
         </View>
         <BankrollChart lines={lines} currency={currency} start={start} end={end} />
-        <Legend lines={lines} currency={currency} />
       </View>
       {points ? (
         // Drawn off screen only while saving or sending.
@@ -111,47 +108,12 @@ export function BankrollGraphCard({ lines, currency, start, end, title, subtitle
             start={start}
             end={end}
             width={points.width - SHARE_PAD * 2}
-            height={tall ? shareChartHeight(lines.length) : 150}
+            size={tall ? 'tall' : 'square'}
           />
-          <Legend lines={lines} currency={currency} big={tall && lines.length <= 6} />
         </View>
       ) : null}
     </View>
   );
-}
-
-/** The chart gets shorter as the legend grows, so 11 people still fit the 9:16 picture. */
-function shareChartHeight(people: number): number {
-  return Math.max(200, 340 - people * 12);
-}
-
-/** Each person: their line's colour and dash, name, sessions and total. */
-function Legend({ lines, currency, big }: { lines: GraphLine[]; currency: string; big?: boolean }) {
-  return (
-    <View style={[styles.legend, big && styles.legendBig]}>
-      {lines.map((l) => (
-        <View key={l.id} style={styles.legendRow}>
-          <Svg width={22} height={10}>
-            <Line x1={1} x2={21} y1={5} y2={5} stroke={l.color} strokeWidth={l.isMe ? 3 : 2.5} strokeDasharray={l.dash} strokeLinecap="round" />
-          </Svg>
-          <Text style={[styles.legendName, big && styles.legendNameBig]} numberOfLines={1}>
-            {l.isMe ? 'You' : l.name}
-          </Text>
-          <Text style={styles.legendSessions}>
-            {l.sessions} {l.sessions === 1 ? 'session' : 'sessions'}
-          </Text>
-          <Text style={[styles.legendTotal, big && styles.legendNameBig, toneStyle(l.totalCents)]}>
-            {formatMoney(l.totalCents, currency, { sign: true })}
-          </Text>
-        </View>
-      ))}
-    </View>
-  );
-}
-
-function toneStyle(cents: number) {
-  const tone = moneyTone(cents);
-  return tone === 'win' ? styles.win : tone === 'loss' ? styles.loss : undefined;
 }
 
 const styles = StyleSheet.create({
@@ -166,15 +128,6 @@ const styles = StyleSheet.create({
   },
   title: { color: colors.text, fontSize: 18, fontWeight: '800' },
   subtitle: { color: colors.muted, fontSize: 14 },
-  legend: { gap: space.xs },
-  legendBig: { gap: space.sm },
-  legendRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  legendName: { color: colors.text, fontSize: 15, fontWeight: '600', flexShrink: 1 },
-  legendNameBig: { fontSize: 16 },
-  legendSessions: { color: colors.muted, fontSize: 13, flex: 1 },
-  legendTotal: { color: colors.text, fontSize: 15, fontWeight: '700' },
-  win: { color: colors.win },
-  loss: { color: colors.loss },
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm },
   headText: { flex: 1, gap: space.xs },
   share: {

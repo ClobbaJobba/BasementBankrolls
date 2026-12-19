@@ -169,20 +169,52 @@ export function valuesAt(lines: GraphLine[], t: number): { line: GraphLine; cent
   });
 }
 
-/** Round axis steps (1, 2 or 5 times a power of ten), always including 0. */
-export function niceTicks(minCents: number, maxCents: number, target = 4): number[] {
-  const lo = Math.min(0, minCents);
-  const hi = Math.max(0, maxCents);
-  if (lo === hi) return [-1000, 0, 1000];
-  const rough = (hi - lo) / target;
-  const pow = 10 ** Math.floor(Math.log10(rough));
-  const step = [1, 2, 5, 10].map((m) => m * pow).find((s) => s >= rough) ?? 10 * pow;
-  const ticks: number[] = [];
-  for (let v = Math.floor(lo / step) * step; v <= Math.ceil(hi / step) * step + step / 2; v += step) ticks.push(Math.round(v));
-  return ticks;
+/** What each of the line's sessions won or lost (the steps it made), oldest first. */
+export function sessionResults(line: GraphLine): { t: number; cents: number }[] {
+  const out: { t: number; cents: number }[] = [];
+  line.points.forEach((p, i) => {
+    if (p.session && i > 0) out.push({ t: p.t, cents: p.cents - line.points[i - 1].cents });
+  });
+  return out;
 }
 
-/** Short money for axis labels: "$0", "+$50", "-$1.2k". */
+/** The line's biggest winning and losing sessions (null when it has none of that kind). */
+export function bestAndWorst(line: GraphLine): { best: number | null; worst: number | null } {
+  const results = sessionResults(line).map((r) => r.cents);
+  const best = Math.max(...results.filter((c) => c > 0));
+  const worst = Math.min(...results.filter((c) => c < 0));
+  return { best: Number.isFinite(best) ? best : null, worst: Number.isFinite(worst) ? worst : null };
+}
+
+/** How much the line's total moved after time t (its total minus its total at t). */
+export function changeSince(line: GraphLine, t: number): number {
+  return line.totalCents - valuesAt([line], t)[0].cents;
+}
+
+/** The lines from the highest total down (ties keep their order), each with its place;
+ *  people with the same total share a place. */
+export function rankLines(lines: GraphLine[]): { line: GraphLine; place: number }[] {
+  return [...lines]
+    .sort((a, b) => b.totalCents - a.totalCents)
+    .map((line, _i, sorted) => ({ line, place: 1 + sorted.filter((o) => o.totalCents > line.totalCents).length }));
+}
+
+/** "1st", "2nd", "3rd", "11th". */
+export function ordinal(n: number): string {
+  const teen = n % 100 >= 11 && n % 100 <= 13;
+  const suffix = teen ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' } as Record<number, string>)[n % 10] ?? 'th';
+  return `${n}${suffix}`;
+}
+
+/** The y range a sparkline is scaled to: the line's own low and high, always including $0. */
+export function sparkRange(line: GraphLine): { lo: number; hi: number } {
+  const cents = line.points.map((p) => p.cents);
+  const lo = Math.min(0, ...cents);
+  const hi = Math.max(0, ...cents);
+  return lo === hi ? { lo: -100, hi: 100 } : { lo, hi };
+}
+
+/** Short money for the high and low labels: "$0", "+$50", "-$1.2k". */
 export function axisMoney(cents: number, currency: string): string {
   const symbol = new Intl.NumberFormat('en-US', { style: 'currency', currency, maximumFractionDigits: 0 })
     .format(0)

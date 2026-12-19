@@ -1,6 +1,12 @@
 import type { BankrollPointRow } from '../../../api/stats';
 import {
   axisMoney,
+  bestAndWorst,
+  changeSince,
+  ordinal,
+  rankLines,
+  sessionResults,
+  sparkRange,
   nearestSession,
   sessionResultsAt,
   sessionTimes,
@@ -12,7 +18,6 @@ import {
   groupPeople,
   ME,
   ME_COLOR,
-  niceTicks,
   slotStyle,
   toggleFriend,
   valuesAt,
@@ -114,12 +119,6 @@ test('friends keep their colour when someone else is removed, and 10 is the most
   expect(toggleFriend(picked, { id: 'z', name: 'Z' })).toBe(picked);
 });
 
-test('axis ticks are round numbers that include zero', () => {
-  expect(niceTicks(250, 1550)).toEqual([0, 500, 1000, 1500, 2000]);
-  expect(niceTicks(-700, 1150)).toContain(0);
-  expect(niceTicks(0, 0)).toEqual([-1000, 0, 1000]);
-});
-
 test('axis money is short', () => {
   expect(axisMoney(0, 'USD')).toBe('$0');
   expect(axisMoney(5000, 'USD')).toBe('+$50');
@@ -159,5 +158,37 @@ describe('scrubbing locks onto logged sessions', () => {
   test('what each player won or lost in the session it locked onto', () => {
     expect([...sessionResultsAt(lines, 30)]).toEqual([['me', -700], ['bob', 900]]);
     expect([...sessionResultsAt(lines, 10)]).toEqual([['me', 500]]);
+  });
+});
+
+describe('sparklines', () => {
+  const line = (id: string, points: [number, number, boolean][]) => ({
+    id, name: id, isMe: id === 'me', color: '#fff',
+    points: points.map(([t, cents, session]) => ({ t, cents, session })),
+    totalCents: points[points.length - 1][1], sessions: points.filter((p) => p[2]).length,
+  });
+  const me = line('me', [[0, 0, false], [10, 500, true], [30, -200, true], [60, 300, true], [100, 300, false]]);
+
+  test("each session's own result, and the best and worst of them", () => {
+    expect(sessionResults(me)).toEqual([{ t: 10, cents: 500 }, { t: 30, cents: -700 }, { t: 60, cents: 500 }]);
+    expect(bestAndWorst(me)).toEqual({ best: 500, worst: -700 });
+    expect(bestAndWorst(line('x', [[0, 0, false], [5, 100, true], [9, 100, false]]))).toEqual({ best: 100, worst: null });
+  });
+
+  test('the change after a time is what the line moved since then', () => {
+    expect(changeSince(me, 40)).toBe(500);
+    expect(changeSince(me, 70)).toBe(0);
+  });
+
+  test('rows go from the highest total down, and a tie shares a place', () => {
+    const ranked = rankLines([line('a', [[0, 0, false], [1, -50, true]]), line('b', [[0, 0, false], [1, 80, true]]), line('c', [[0, 0, false], [1, 80, true]])]);
+    expect(ranked.map((r) => [r.line.id, r.place])).toEqual([['b', 1], ['c', 1], ['a', 3]]);
+    expect([1, 2, 3, 4, 11, 12, 13, 21, 22].map(ordinal)).toEqual(['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '22nd']);
+  });
+
+  test("a sparkline is scaled to the person's own low and high, always with $0 in it", () => {
+    expect(sparkRange(me)).toEqual({ lo: -200, hi: 500 });
+    expect(sparkRange(line('up', [[0, 0, false], [5, 900, true]]))).toEqual({ lo: 0, hi: 900 });
+    expect(sparkRange(line('flat', [[0, 0, false], [9, 0, false]]))).toEqual({ lo: -100, hi: 100 });
   });
 });
