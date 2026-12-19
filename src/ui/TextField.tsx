@@ -21,9 +21,10 @@ interface Props extends Omit<TextInputProps, 'style'> {
    * 'stacked' (default): the label above a full-width box. 'row': the label on the left and
    * the text on the right, for a row inside a FormGroup. 'box': a small label inside its
    * own card with big text, for two side by side (like the blinds). 'inline': just a small
-   * box, for a field inside a row; the label is only read out by screen readers.
+   * box, for a field inside a row; the label is only read out by screen readers. 'area':
+   * the label above longer text with no box of its own, for a caption inside a FormGroup.
    */
-  variant?: 'stacked' | 'row' | 'box' | 'inline';
+  variant?: 'stacked' | 'row' | 'box' | 'inline' | 'area';
 }
 
 /** iPhone number pads have no return key, so these keyboards get a "Done" bar on top. */
@@ -130,6 +131,8 @@ const styles = StyleSheet.create({
     paddingVertical: space.sm,
   },
   boxLine: { gap: 2 },
+  areaLine: { gap: 6 },
+  areaInput: { color: colors.text, fontSize: 15, lineHeight: 21, padding: 0 },
   inlineWrap: { flex: 1 },
   inlineInput: {
     backgroundColor: colors.background,
@@ -178,4 +181,5 @@ const VARIANTS = {
   row: { wrap: styles.rowWrap, line: styles.rowLine, label: styles.rowLabel, input: styles.rowInput },
   box: { wrap: styles.boxWrap, line: styles.boxLine, label: styles.boxLabel, input: styles.boxInput },
   inline: { wrap: styles.inlineWrap, line: null, label: null, input: styles.inlineInput },
+  area: { wrap: styles.rowWrap, line: styles.areaLine, label: styles.rowLabel, input: styles.areaInput },
 };

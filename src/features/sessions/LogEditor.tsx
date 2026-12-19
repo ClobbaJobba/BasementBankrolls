@@ -8,7 +8,7 @@ import { colors } from '../../ui/theme';
 /** How long after the last keystroke the log saves itself. */
 export const AUTOSAVE_DELAY_MS = 1000;
 
-type SaveState = 'idle' | 'saving' | 'saved' | 'error';
+export type SaveState = 'idle' | 'saving' | 'saved' | 'error';
 
 /**
  * A text box for a session log (or your bio) that saves itself: a moment after you stop typing, when
@@ -21,6 +21,8 @@ export function LogEditor({
   onSave,
   maxLength = 2000,
   multiline = true,
+  variant,
+  onStateChange,
 }: {
   label: string;
   placeholder: string;
@@ -30,6 +32,13 @@ export function LogEditor({
   maxLength?: number;
   /** False for a one-line box, like a post's title. */
   multiline?: boolean;
+  /** How the box looks (TextField's variants), e.g. 'row' inside a FormGroup. */
+  variant?: 'stacked' | 'row' | 'area';
+  /**
+   * For a screen that shows one "Saved" for several boxes: gets each change of state, and
+   * then this box only shows its own line when saving fails.
+   */
+  onStateChange?(state: SaveState): void;
 }) {
   const [text, setText] = useState(initial ?? '');
   const [state, setState] = useState<SaveState>('idle');
@@ -42,6 +51,13 @@ export function LogEditor({
   useEffect(() => {
     onSaveRef.current = onSave;
   }, [onSave]);
+  const onStateRef = useRef(onStateChange);
+  useEffect(() => {
+    onStateRef.current = onStateChange;
+  }, [onStateChange]);
+  useEffect(() => {
+    onStateRef.current?.(state);
+  }, [state]);
 
   async function save() {
     if (timer.current) clearTimeout(timer.current);
@@ -101,8 +117,9 @@ export function LogEditor({
         onBlur={() => void save()}
         multiline={multiline}
         maxLength={maxLength}
+        variant={variant}
       />
-      {status ? (
+      {status && (!onStateChange || state === 'error') ? (
         <Text style={[styles.status, state === 'error' && styles.error]} accessibilityLiveRegion="polite">
           {status}
         </Text>
