@@ -9,10 +9,12 @@ import {
   listChipStacks,
   listChipStackShares,
   saveChipStack,
+  saveGroupChipStack,
   shareChipStack,
   type ChipStack,
   type ChipStackShare,
 } from '../../api/chipStacks';
+import { toApiError } from '../../api/rpc';
 import { standardStackCents, type PokerChip } from '../../games/poker_cash/chips';
 import { ChipStackView } from '../../games/poker_cash/ChipStackView';
 import { useAsync } from '../../lib/useAsync';
@@ -188,7 +190,19 @@ export function ChipToolScreen() {
 
 const stackErrorText = { chip_value: 'Give this chip a value above zero.', chip_count: 'Use a whole number of chips (up to 10,000).' };
 
-function ChipStackForm({ stack, onShare, onDone }: { stack: ChipStack | null; onShare?: () => void; onDone(): Promise<void> }) {
+/** Save or edit a chip stack. With groupId, it's one of that group's stacks. */
+export function ChipStackForm({
+  stack,
+  groupId,
+  onShare,
+  onDone,
+}: {
+  stack: ChipStack | null;
+  /** The group whose stack this is (or gets added to), instead of yours. */
+  groupId?: string;
+  onShare?: () => void;
+  onDone(): Promise<void>;
+}) {
   const [name, setName] = useState(stack?.name ?? '');
   const [rows, setRows] = useState<ChipFormRow[]>(() =>
     stack ? chipRowsFrom({ chips: stack.chips }) : [],
@@ -216,7 +230,8 @@ function ChipStackForm({ stack, onShare, onDone }: { stack: ChipStack | null; on
     setProblem(null);
     setBusy(true);
     try {
-      await saveChipStack(stack?.id ?? null, trimmed, chips.chips);
+      if (groupId) await saveGroupChipStack(groupId, stack?.id ?? null, trimmed, chips.chips);
+      else await saveChipStack(stack?.id ?? null, trimmed, chips.chips);
       await onDone();
     } catch {
       Alert.alert("Couldn't save the stack", 'Check your connection and try again.');
@@ -227,7 +242,7 @@ function ChipStackForm({ stack, onShare, onDone }: { stack: ChipStack | null; on
 
   function remove() {
     if (!stack) return;
-    Alert.alert(`Delete ${stack.name}?`, 'Sessions and presets that use these chips keep them.', [
+    Alert.alert(groupId ? `Remove ${stack.name} from the group?` : `Delete ${stack.name}?`, 'Sessions that use these chips keep them.', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete',
@@ -236,8 +251,11 @@ function ChipStackForm({ stack, onShare, onDone }: { stack: ChipStack | null; on
           try {
             await deleteChipStack(stack.id);
             await onDone();
-          } catch {
-            Alert.alert("Couldn't delete the stack", 'Check your connection and try again.');
+          } catch (e) {
+            Alert.alert(
+              "Couldn't delete the stack",
+              toApiError(e).code === 'not_allowed' ? 'Only whoever added it, or an owner or admin, can.' : 'Check your connection and try again.',
+            );
           }
         },
       },
@@ -286,8 +304,8 @@ function ChipStackForm({ stack, onShare, onDone }: { stack: ChipStack | null; on
       <Text style={styles.muted}>Set what each colour is worth, and how many of each a standard buy-in gets.</Text>
       {onShare ? <Button title="Share with friends" variant="secondary" onPress={onShare} /> : null}
       {stack ? (
-        <Pressable accessibilityRole="button" accessibilityLabel="Delete stack" onPress={remove} style={styles.delete} hitSlop={8}>
-          <Text style={styles.deleteText}>Delete stack</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel={groupId ? 'Remove from group' : 'Delete stack'} onPress={remove} style={styles.delete} hitSlop={8}>
+          <Text style={styles.deleteText}>{groupId ? 'Remove from group' : 'Delete stack'}</Text>
           <Text style={styles.muted}>Sessions that use these chips keep them.</Text>
         </Pressable>
       ) : null}

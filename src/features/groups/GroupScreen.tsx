@@ -31,11 +31,12 @@ import { ErrorView, Loading } from "../../ui/StateViews";
 import { colors, radius, space } from "../../ui/theme";
 import { LeaderboardSection } from "../stats/LeaderboardSection";
 import { groupTiers } from "../stats/tiers";
+import { GroupPresetsTab } from "./GroupPresetsTab";
 
 /** The tabs under a group's hero card. */
-export const GROUP_TABS = ["leaderboard", "sessions"] as const;
+export const GROUP_TABS = ["leaderboard", "sessions", "presets"] as const;
 export type GroupTab = (typeof GROUP_TABS)[number];
-const groupTabName: Record<GroupTab, string> = { leaderboard: "Leaderboard", sessions: "Sessions" };
+const groupTabName: Record<GroupTab, string> = { leaderboard: "Leaderboard", sessions: "Sessions", presets: "Presets" };
 
 /** Recent sessions show this many at a time. */
 export const SESSIONS_PAGE = 5;
@@ -56,8 +57,8 @@ export function primaryGameAction(liveSessionIds: string[]): {
 /**
  * A group's page: the cog (settings) in the header and, for owners and admins, the invite
  * icon under it; any live session; Start a game (or Join live session while one is running)
- * and View members; the leaderboard; and
- * recent sessions, five at a time.
+ * and View members; then three tabs: the leaderboard, recent sessions (five at a time), and
+ * the group's presets and chip stacks.
  */
 export function GroupScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -197,6 +198,8 @@ export function GroupScreen() {
       <SegmentedTabs<GroupTab> label="Group sections" tabs={GROUP_TABS} value={tab} onChange={setTab} format={(t) => groupTabName[t]} />
       {tab === "leaderboard" ? (
         <LeaderboardSection groupId={group.id} currency={group.currency} tiers={groupTiers(group.tiers)} version={pastSessions.length} hideTitle />
+      ) : tab === "presets" ? (
+        <GroupPresetsTab group={group} myId={profile?.id} role={myRole} />
       ) : (
         <>
           {pastSessions.length === 0 ? (

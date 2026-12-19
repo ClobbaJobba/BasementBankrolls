@@ -6,6 +6,7 @@ import type { Json } from '../../api/database.types';
 import { listMyGroups } from '../../api/groups';
 import {
   addSharedPreset,
+  createGroupPreset,
   createPreset,
   deletePreset,
   dismissPresetShare,
@@ -230,16 +231,19 @@ const MONEY_TABS = MONEY_MODES;
 /**
  * Add or edit a preset: Cancel and Save in the header, a live preview of the list card at
  * the top, then the game, the blinds side by side, the buy-in rows and Bank / Settle up.
- * Share and Delete come last.
+ * Share and Delete come last. With groupId, a new preset goes in that group's list.
  */
-function PresetForm({
+export function PresetForm({
   currency,
   preset,
+  groupId,
   onShare,
   onDone,
 }: {
   currency: string;
-  preset: MyPreset | null;
+  preset: (GamePreset & { createdByName?: string | null }) | null;
+  /** Add the new preset to this group's presets instead of yours. */
+  groupId?: string;
   onShare?: () => void;
   onDone(): Promise<void>;
 }) {
@@ -264,6 +268,7 @@ function PresetForm({
     try {
       const settings = r.settings as Json;
       if (preset) await updatePreset(preset.id, r.name, settings, moneyMode);
+      else if (groupId) await createGroupPreset(groupId, r.name, settings, undefined, moneyMode);
       else await createPreset(r.name, settings, undefined, moneyMode);
       await onDone();
     } catch {
@@ -275,7 +280,11 @@ function PresetForm({
 
   function remove() {
     if (!preset) return;
-    Alert.alert(`Delete ${preset.name}?`, 'Past sessions keep their stakes, and friends you shared it with keep their copies.', [
+    const inGroup = !!(groupId || preset.group_id);
+    Alert.alert(
+      inGroup ? `Remove ${preset.name} from the group?` : `Delete ${preset.name}?`,
+      inGroup ? 'Past sessions keep their stakes, and anyone who saved a copy keeps it.' : 'Past sessions keep their stakes, and friends you shared it with keep their copies.',
+      [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete',
@@ -285,11 +294,16 @@ function PresetForm({
             await deletePreset(preset.id);
             await onDone();
           } catch (e) {
-            Alert.alert("Couldn't delete the preset", toApiError(e).code === 'not_found' ? 'It was already deleted.' : 'Check your connection and try again.');
+            const code = toApiError(e).code;
+            Alert.alert(
+              "Couldn't delete the preset",
+              code === 'not_found' ? 'It was already deleted.' : code === 'not_allowed' ? 'Only whoever added it, or an owner or admin, can.' : 'Check your connection and try again.',
+            );
           }
         },
       },
-    ]);
+      ],
+    );
   }
 
   return (
@@ -310,7 +324,7 @@ function PresetForm({
           <Badge title={isSettle(preview) ? 'Settle up' : 'Bank'} tone={isSettle(preview) ? 'muted' : 'gold'} />
         </View>
         <ScoreBoard rows={presetRows(preview, currency)} />
-        {preset?.createdByName ? <CreatedByTag name={preset.createdByName} /> : null}
+        {preset?.createdByName && !preset.group_id ? <CreatedByTag name={preset.createdByName} /> : null}
       </Card>
       <SectionTitle>The game</SectionTitle>
       <FormGroup>
@@ -333,8 +347,8 @@ function PresetForm({
       <Text style={styles.muted}>Chips are picked when you start each session, since every home game has its own set.</Text>
       {onShare ? <Button title="Share with friends" variant="secondary" onPress={onShare} /> : null}
       {preset ? (
-        <Pressable accessibilityRole="button" accessibilityLabel="Delete preset" onPress={remove} style={styles.delete} hitSlop={8}>
-          <Text style={styles.deleteText}>Delete preset</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel={preset.group_id ? 'Remove from group' : 'Delete preset'} onPress={remove} style={styles.delete} hitSlop={8}>
+          <Text style={styles.deleteText}>{preset.group_id ? 'Remove from group' : 'Delete preset'}</Text>
           <Text style={styles.muted}>Past sessions keep their stakes.</Text>
         </Pressable>
       ) : null}

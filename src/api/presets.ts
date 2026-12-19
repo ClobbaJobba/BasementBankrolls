@@ -111,3 +111,45 @@ export async function addSharedPreset(shareId: string): Promise<GamePreset> {
 export async function dismissPresetShare(shareId: string): Promise<void> {
   unwrap(await supabase.rpc('dismiss_preset_share', { p_share: shareId }));
 }
+
+/** A preset in a group's list (its Presets tab), with who added it. */
+export interface GroupPreset extends GamePreset {
+  /** Who added it to the group, or null if they've deleted their account. */
+  addedByName: string | null;
+}
+
+/** A group's presets, in name order. Anyone in the group can start a session with them. */
+export async function listGroupPresets(groupId: string): Promise<GroupPreset[]> {
+  const rows = unwrap(
+    await supabase
+      .from('game_presets')
+      .select('*, creator:profiles!game_presets_created_by_fkey(display_name)')
+      .eq('group_id', groupId)
+      .order('name'),
+  );
+  return rows.map(({ creator, ...p }) => ({ ...p, addedByName: (creator as CreatorJoin)?.display_name ?? null }));
+}
+
+/** Adds a new preset to a group's list. Edit and delete it with updatePreset and deletePreset. */
+export async function createGroupPreset(
+  groupId: string,
+  name: string,
+  settings: Json,
+  gameKind = 'poker_cash',
+  moneyMode: MoneyMode = 'bank',
+): Promise<GamePreset> {
+  return unwrap(
+    await supabase.rpc('create_group_preset', {
+      p_group: groupId,
+      p_name: name,
+      p_game_kind: gameKind,
+      p_settings: settings,
+      p_money_mode: moneyMode,
+    }),
+  );
+}
+
+/** Copies one of your presets into a group, or (no groupId) a group's preset into your own list. */
+export async function copyPreset(presetId: string, groupId?: string): Promise<GamePreset> {
+  return unwrap(await supabase.rpc('copy_preset', { p_preset: presetId, ...(groupId ? { p_group: groupId } : {}) }));
+}

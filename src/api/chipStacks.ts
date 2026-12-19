@@ -90,3 +90,26 @@ export async function addSharedChipStack(shareId: string): Promise<void> {
 export async function dismissChipStackShare(shareId: string): Promise<void> {
   unwrap(await supabase.rpc('dismiss_chip_stack_share', { p_share: shareId }));
 }
+
+/** A chip stack in a group's list (its Presets tab), with who added it. */
+export interface GroupChipStack extends ChipStack {
+  /** Who added it, for deciding who can edit it. */
+  addedBy: string | null;
+  addedByName: string | null;
+}
+
+/** A group's chip stacks, in name order. */
+export async function listGroupChipStacks(groupId: string): Promise<GroupChipStack[]> {
+  const rows = unwrap(await supabase.from('chip_stacks').select(SELECT).eq('group_id', groupId).order('name')) as unknown as Row[];
+  return rows.map((r) => ({ ...fromRow(r), createdByName: null, addedBy: r.created_by, addedByName: r.creator?.display_name ?? null }));
+}
+
+/** Saves a new stack to a group's list (id null), or changes one of the group's. */
+export async function saveGroupChipStack(groupId: string, id: string | null, name: string, chips: PokerChip[]): Promise<void> {
+  unwrap(await supabase.rpc('save_group_chip_stack', { p_group: groupId, p_stack: id, p_name: name, p_chips: chips as unknown as Json }));
+}
+
+/** Copies one of your stacks into a group, or (no groupId) a group's stack into your own list. */
+export async function copyChipStack(stackId: string, groupId?: string): Promise<void> {
+  unwrap(await supabase.rpc('copy_chip_stack', { p_stack: stackId, ...(groupId ? { p_group: groupId } : {}) }));
+}

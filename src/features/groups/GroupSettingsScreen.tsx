@@ -6,6 +6,7 @@ import {
   Pressable,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from "react-native";
 
@@ -30,13 +31,14 @@ import { useAuth } from "../../lib/auth";
 import { COMMON_CURRENCIES } from "../../lib/currencies";
 import { useAsync } from "../../lib/useAsync";
 import { Avatar } from "../../ui/Avatar";
-import { Button } from "../../ui/Button";
+import { Badge } from "../../ui/Badge";
 import { Card, Row, SectionTitle } from "../../ui/Card";
-import { Chips } from "../../ui/Chips";
+import { FormGroup } from "../../ui/FormGroup";
+import { HeaderTextButton } from "../../ui/HeaderTextButton";
 import { Screen } from "../../ui/Screen";
 import { ErrorView, Loading } from "../../ui/StateViews";
 import { TextField } from "../../ui/TextField";
-import { colors, space } from "../../ui/theme";
+import { colors, radius, space } from "../../ui/theme";
 import {
   DEFAULT_TIERS,
   groupTiers,
@@ -179,9 +181,69 @@ function SettingsForm({
     );
   }
 
+  const [presetEditors, setPresetEditors] = useState<SessionStarters>(
+    (group.preset_editors as SessionStarters | undefined) ?? "members",
+  );
+  const admins = members.filter((m) => m.role === "owner" || m.role === "admin");
+  const others = members.filter((m) => m.role === "member");
+  const tiersChanged = tiers.some(
+    (t, i) => t.name !== savedTiers[i].name || t.badge !== savedTiers[i].badge,
+  );
+
+  function save() {
+    void run(async () => {
+      await updateGroupSettings(group.id, {
+        name,
+        currency,
+        sessionStarters: starters,
+        presetEditors,
+      });
+      if (description.trim() !== (group.description ?? ""))
+        await setGroupDescription(group.id, description);
+      if (tiersChanged) {
+        const cleaned = tiers.map(trimTier);
+        await setGroupTiers(group.id, isDefaultTiers(cleaned) ? null : cleaned);
+      }
+    }, "Saved.");
+  }
+
+  function addAdmin() {
+    if (others.length === 0) {
+      Alert.alert("No one to add", "Everyone in the group is already an admin.");
+      return;
+    }
+    const options = [...others.map((m) => `${m.displayName} (@${m.username})`), "Cancel"];
+    ActionSheetIOS.showActionSheetWithOptions(
+      { title: "Make an admin", options, cancelButtonIndex: options.length - 1 },
+      (i) => {
+        const m = others[i];
+        if (m) void run(() => setMemberRole(group.id, m.userId, "admin"), `${m.displayName} is an admin now.`);
+      },
+    );
+  }
+
+  function removeAdmin(m: GroupMember) {
+    Alert.alert(`Remove ${m.displayName} as an admin?`, "They stay in the group as a member.", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Remove",
+        style: "destructive",
+        onPress: () => void run(() => setMemberRole(group.id, m.userId, "member")),
+      },
+    ]);
+  }
+
   return (
     <Screen scroll>
-      <Stack.Screen options={{ title: "Group settings", headerShown: true }} />
+      <Stack.Screen
+        options={{
+          title: "Group settings",
+          headerShown: true,
+          headerRight: canManage
+            ? () => <HeaderTextButton title="Save" bold busy={busy} onPress={save} />
+            : undefined,
+        }}
+      />
       <View style={styles.picture}>
         {canManage ? (
           <Pressable
@@ -190,137 +252,110 @@ function SettingsForm({
             onPress={changePicture}
             disabled={busy}
           >
-            <Avatar
-              name={group.name}
-              path={group.avatar_url}
-              bucket="group-pictures"
-              size={88}
-            />
-            <Text style={styles.edit}>{busy ? "…" : "Edit"}</Text>
+            <View style={styles.ring}>
+              <Avatar name={group.name} path={group.avatar_url} bucket="group-pictures" size={80} />
+            </View>
+            <Text style={styles.edit}>{busy ? "…" : "Edit picture"}</Text>
           </Pressable>
         ) : (
-          <Avatar
-            name={group.name}
-            path={group.avatar_url}
-            bucket="group-pictures"
-            size={88}
-          />
+          <View style={styles.ring}>
+            <Avatar name={group.name} path={group.avatar_url} bucket="group-pictures" size={80} />
+          </View>
         )}
       </View>
+      {message ? <Text style={styles.message}>{message}</Text> : null}
       {canManage ? (
-        <>
+        <FormGroup>
+          <TextField variant="row" label="Name" value={name} onChangeText={setName} maxLength={60} />
           <TextField
-            label="Group name"
-            value={name}
-            onChangeText={setName}
-            maxLength={60}
-          />
-          <TextField
+            variant="row"
             label="Description"
             value={description}
             onChangeText={setDescription}
             maxLength={300}
             multiline
             placeholder="What's this group about?"
-            hint={`${description.length}/300`}
           />
-          <Chips
+          <ChoiceRow
             label="Currency"
             options={COMMON_CURRENCIES}
-            value={currency as (typeof COMMON_CURRENCIES)[number]}
+            value={currency}
             onChange={setCurrency}
           />
-          <Chips
+        </FormGroup>
+      ) : (
+        <Card>
+          {group.description ? <Text style={styles.description}>{group.description}</Text> : null}
+          <Row left="Currency" right={group.currency} />
+        </Card>
+      )}
+
+      <SectionTitle>Permissions</SectionTitle>
+      {canManage ? (
+        <FormGroup>
+          <ChoiceRow
             label="Who can start sessions"
             options={STARTERS}
             value={starters}
             onChange={setStarters}
             format={startersLabel}
           />
-          <Button
-            title="Save"
-            busy={busy}
-            onPress={() =>
-              void run(async () => {
-                await updateGroupSettings(group.id, {
-                  name,
-                  currency,
-                  sessionStarters: starters,
-                });
-                if (description.trim() !== (group.description ?? ""))
-                  await setGroupDescription(group.id, description);
-              }, "Saved.")
-            }
+          <ChoiceRow
+            label="Who can add presets and chips"
+            options={STARTERS}
+            value={presetEditors}
+            onChange={setPresetEditors}
+            format={startersLabel}
           />
-        </>
+        </FormGroup>
       ) : (
         <Card>
-          {group.description ? (
-            <Text style={styles.description}>{group.description}</Text>
-          ) : null}
-          <Row left="Currency" right={group.currency} />
-          <Row
-            left="Who can start sessions"
-            right={startersLabel(group.session_starters as SessionStarters)}
-          />
+          <Row left="Who can start sessions" right={startersLabel(starters)} />
+          <Row left="Who can add presets and chips" right={startersLabel(presetEditors)} />
         </Card>
       )}
-      {message ? <Text style={{ color: colors.muted }}>{message}</Text> : null}
+      <Text style={styles.note}>
+        Whoever added a preset or chip stack can still edit or remove it. Owners and admins can edit or remove any of them.
+      </Text>
 
-      <SectionTitle>Leaderboard tiers</SectionTitle>
+      <View style={styles.sectionLine}>
+        <SectionTitle>Leaderboard tiers</SectionTitle>
+        {canManage && !isDefaultTiers(tiers) ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Reset to default"
+            hitSlop={8}
+            onPress={() => {
+              setTiers(DEFAULT_TIERS.map((t) => ({ ...t })));
+              void run(() => setGroupTiers(group.id, null), "Tiers reset.");
+            }}
+          >
+            <Text style={styles.link}>Reset to default</Text>
+          </Pressable>
+        ) : null}
+      </View>
       {canManage ? (
-        <>
-          <Card>
-            {tiers.map((tier, i) => (
-              <View key={i} style={styles.tierRow}>
-                <View style={styles.tierBadge}>
-                  <TextField
-                    label="Emoji"
-                    value={tier.badge}
-                    onChangeText={(badge) => editTier(i, { badge })}
-                    maxLength={MAX_TIER_BADGE}
-                    accessibilityLabel={`${TIER_SHARES[i]} emoji`}
-                  />
-                </View>
-                <View style={styles.tierName}>
-                  <TextField
-                    label={TIER_SHARES[i]}
-                    value={tier.name}
-                    onChangeText={(name) => editTier(i, { name })}
-                    maxLength={MAX_TIER_NAME}
-                    accessibilityLabel={`${TIER_SHARES[i]} name`}
-                  />
-                </View>
-              </View>
-            ))}
-          </Card>
-          <Button
-            title="Save tiers"
-            busy={busy}
-            onPress={() =>
-              void run(
-                () =>
-                  setGroupTiers(
-                    group.id,
-                    isDefaultTiers(tiers.map(trimTier))
-                      ? null
-                      : tiers.map(trimTier),
-                  ),
-                "Tiers saved.",
-              )
-            }
-          />
-          {!isDefaultTiers(tiers) ? (
-            <Button
-              title="Reset to default"
-              variant="secondary"
-              onPress={() => {
-                setTiers(DEFAULT_TIERS.map((t) => ({ ...t })));
-                void run(() => setGroupTiers(group.id, null), "Tiers reset.");
-              }}
-            />
-          ) : null}
-        </>
+        <View style={styles.tiers}>
+          {tiers.map((tier, i) => (
+            <View key={i} style={[styles.tierRow, i > 0 && styles.divider]}>
+              <TextInput
+                value={tier.badge}
+                onChangeText={(badge) => editTier(i, { badge })}
+                maxLength={MAX_TIER_BADGE}
+                accessibilityLabel={`${TIER_SHARES[i]} emoji`}
+                style={[styles.tierInput, styles.tierBadge]}
+              />
+              <TextInput
+                value={tier.name}
+                onChangeText={(name) => editTier(i, { name })}
+                maxLength={MAX_TIER_NAME}
+                accessibilityLabel={`${TIER_SHARES[i]} name`}
+                style={[styles.tierInput, styles.tierName]}
+              />
+              <Text style={styles.tierShare}>{TIER_SHARES[i]}</Text>
+            </View>
+          ))}
+        </View>
       ) : (
         <Card>
           {savedTiers.map((t, i) => (
@@ -329,30 +364,79 @@ function SettingsForm({
         </Card>
       )}
 
-      {isOwner ? (
-        <>
-          <SectionTitle>Admins</SectionTitle>
-          <Card>
-            {members
-              .filter((m) => m.role !== "owner")
-              .map((m) => (
-                <Chips
-                  key={m.userId}
-                  label={`${m.displayName} (@${m.username})`}
-                  options={["member", "admin"] as const}
-                  value={m.role === "admin" ? "admin" : "member"}
-                  onChange={(role) =>
-                    void run(() => setMemberRole(group.id, m.userId, role))
-                  }
-                  format={(r) => (r === "admin" ? "Admin" : "Member")}
-                />
-              ))}
-          </Card>
-        </>
-      ) : null}
+      <View style={styles.sectionLine}>
+        <SectionTitle>{`Admins · ${admins.filter((m) => m.role === "admin").length}`}</SectionTitle>
+        {isOwner ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="Add an admin" hitSlop={8} onPress={addAdmin}>
+            <Text style={styles.link}>+ Add an admin</Text>
+          </Pressable>
+        ) : null}
+      </View>
+      <Card>
+        {admins.map((m, i) => (
+          <View key={m.userId} style={[styles.adminRow, i > 0 && styles.divider]}>
+            <Avatar name={m.displayName} path={m.avatarUrl} size={36} />
+            <View style={styles.flex}>
+              <View style={styles.nameLine}>
+                <Text style={styles.adminName}>{m.displayName}</Text>
+                <Badge title={m.role === "owner" ? "Owner" : "Admin"} />
+              </View>
+              <Text style={styles.muted}>{m.userId === myId ? `@${m.username} · you` : `@${m.username}`}</Text>
+            </View>
+            {isOwner && m.role === "admin" ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Remove ${m.displayName} as an admin`}
+                hitSlop={8}
+                onPress={() => removeAdmin(m)}
+              >
+                <Text style={styles.remove}>Remove</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ))}
+      </Card>
 
-      <Button title="Leave group" variant="danger" onPress={confirmLeave} />
+      <Pressable accessibilityRole="button" accessibilityLabel="Leave group" onPress={confirmLeave} style={styles.leave} hitSlop={8}>
+        <Text style={styles.leaveText}>Leave group</Text>
+      </Pressable>
     </Screen>
+  );
+}
+
+/** A settings row that opens a sheet of choices: the label on the left, the choice and ▾ on the right. */
+function ChoiceRow<T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+  format = (v) => v,
+}: {
+  label: string;
+  options: readonly T[];
+  value: T;
+  onChange(value: T): void;
+  format?: (value: T) => string;
+}) {
+  function open() {
+    const names = [...options.map(format), "Cancel"];
+    ActionSheetIOS.showActionSheetWithOptions(
+      { title: label, options: names, cancelButtonIndex: names.length - 1 },
+      (i) => {
+        if (i < options.length) onChange(options[i]);
+      },
+    );
+  }
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${label}: ${format(value)}`}
+      onPress={open}
+      style={({ pressed }) => [styles.choice, pressed && styles.pressed]}
+    >
+      <Text style={styles.choiceLabel}>{label}</Text>
+      <Text style={styles.choiceValue}>{`${format(value)} ▾`}</Text>
+    </Pressable>
   );
 }
 
@@ -362,16 +446,41 @@ const trimTier = (t: Tier): Tier => ({
 });
 
 const styles = StyleSheet.create({
-  tierRow: { flexDirection: "row", gap: space.sm },
-  tierBadge: { width: 80 },
-  tierName: { flex: 1 },
-  picture: { alignItems: "center", marginBottom: space.sm },
-  edit: {
-    color: colors.accent,
-    fontSize: 13,
-    fontWeight: "700",
-    textAlign: "center",
-    marginTop: 4,
-  },
+  picture: { alignItems: "center", gap: 4, marginBottom: space.xs },
+  ring: { borderWidth: 2, borderColor: colors.accent, borderRadius: 999, padding: 1, alignSelf: "center" },
+  edit: { color: colors.accent, fontSize: 13.5, fontWeight: "700", textAlign: "center", marginTop: 4 },
+  message: { color: colors.muted, textAlign: "center" },
   description: { color: colors.text, fontSize: 15, marginBottom: space.sm },
+  note: { color: colors.muted, fontSize: 13, lineHeight: 18 },
+  sectionLine: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: space.xs },
+  link: { color: colors.accent, fontSize: 14, fontWeight: "700" },
+  choice: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.md, paddingVertical: space.sm + 4 },
+  pressed: { opacity: 0.6 },
+  choiceLabel: { color: colors.text, fontSize: 16, flexShrink: 1 },
+  choiceValue: { color: colors.text, fontSize: 16, fontWeight: "600", textAlign: "right" },
+  tiers: { backgroundColor: colors.surface, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, paddingHorizontal: space.md - 2 },
+  tierRow: { flexDirection: "row", alignItems: "center", gap: space.sm, paddingVertical: space.sm },
+  divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  tierInput: {
+    backgroundColor: colors.background,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.sm,
+    paddingHorizontal: space.sm,
+    paddingVertical: 7,
+    color: colors.text,
+    fontSize: 15.5,
+    fontWeight: "700",
+  },
+  tierBadge: { width: 48, textAlign: "center" },
+  tierName: { flex: 1 },
+  tierShare: { color: colors.muted, fontSize: 13.5, width: 80, textAlign: "right" },
+  adminRow: { flexDirection: "row", alignItems: "center", gap: space.sm + 4, paddingVertical: space.sm },
+  flex: { flex: 1, minWidth: 0 },
+  nameLine: { flexDirection: "row", alignItems: "center", gap: space.sm },
+  adminName: { color: colors.text, fontSize: 16, fontWeight: "600" },
+  muted: { color: colors.muted, fontSize: 13.5 },
+  remove: { color: colors.muted, fontSize: 14, fontWeight: "700" },
+  leave: { alignItems: "center", paddingVertical: space.sm },
+  leaveText: { color: colors.loss, fontSize: 16, fontWeight: "700" },
 });
