@@ -18,22 +18,22 @@ export function chipFace(cents: number): string {
  * A stack as real chips: one coloured chip per colour with its value on it, smallest first,
  * and how many the standard buy-in gets underneath ("×20"), when it has a count.
  */
-export function ChipStackView({ chips, spread }: { chips: PokerChip[]; spread?: boolean }) {
+export function ChipStackView({ chips, spread, small }: { chips: PokerChip[]; spread?: boolean; small?: boolean }) {
   const label = byValue(chips)
     .map((c) => `${c.standardCount ? `${c.standardCount} ` : ''}${chipColor(c.color).label.toLowerCase()} at ${(c.valueCents / 100).toFixed(2)}`)
     .join(', ');
   return (
-    <View style={[styles.row, spread && styles.spread]} accessible accessibilityLabel={`Chips: ${label}`}>
+    <View style={[styles.row, spread && styles.spread, small && styles.rowSmall]} accessible accessibilityLabel={`Chips: ${label}`}>
       {byValue(chips).map((chip) => (
-        <View key={chip.color} style={styles.item}>
-          <View style={[styles.chip, { backgroundColor: chipColor(chip.color).hex }, !DARK.has(chip.color) && styles.chipLight]}>
-            <View style={styles.inner}>
-              <Text style={[styles.face, DARK.has(chip.color) && styles.faceLight]} numberOfLines={1} adjustsFontSizeToFit>
+        <View key={chip.color} style={[styles.item, small && styles.itemSmall]}>
+          <View style={[styles.chip, { backgroundColor: chipColor(chip.color).hex }, !DARK.has(chip.color) && styles.chipLight, small && styles.chipSmall]}>
+            <View style={[styles.inner, small && styles.innerSmall]}>
+              <Text style={[styles.face, DARK.has(chip.color) && styles.faceLight, small && styles.faceSmall]} numberOfLines={1} adjustsFontSizeToFit>
                 {chipFace(chip.valueCents)}
               </Text>
             </View>
           </View>
-          {chip.standardCount ? <Text style={styles.count}>{`×${chip.standardCount}`}</Text> : null}
+          {chip.standardCount ? <Text style={[styles.count, small && styles.countSmall]}>{`×${chip.standardCount}`}</Text> : null}
         </View>
       ))}
     </View>
@@ -67,5 +67,11 @@ const styles = StyleSheet.create({
   },
   face: { color: '#1B1B1B', fontSize: 12, fontWeight: '800', fontVariant: ['tabular-nums'] },
   faceLight: { color: '#FFFFFF' },
+  rowSmall: { gap: space.sm + 2 },
+  itemSmall: { flexDirection: 'row', gap: 4 },
+  chipSmall: { width: 22, height: 22, borderRadius: 11, borderWidth: 2 },
+  innerSmall: { width: 15, height: 15, borderRadius: 8, paddingHorizontal: 0 },
+  faceSmall: { fontSize: 7 },
+  countSmall: { color: colors.muted, fontSize: 12, fontWeight: '600' },
   count: { color: colors.text, fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'] },
 });
