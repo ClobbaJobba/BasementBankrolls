@@ -22,12 +22,14 @@ import { ErrorView, Loading } from '../../ui/StateViews';
 import { colors } from '../../ui/theme';
 import { Body } from '../../ui/Title';
 import { ChipRowsEditor } from '../chips/ChipRowsEditor';
-import { chipsFromRows, type ChipFormRow } from '../presets/presetForm';
+import { chipsFromRows, type ChipFormRow } from '../chips/chipForm';
 
 /** The "no preset" choice in the preset picker. */
 export const NO_PRESET = 'none';
-/** The chip choices besides saved stacks: the preset's own chips, a stack built here, or none. */
-export const PRESET_CHIPS = 'preset';
+/**
+ * The chip choices besides saved stacks: a stack built here, or none. Chips are picked per
+ * session, never from a preset: each home game has its own set, while presets are just stakes.
+ */
 export const CUSTOM_CHIPS = 'custom';
 export const NO_CHIPS = 'none';
 
@@ -55,7 +57,7 @@ export function NewSessionScreen() {
   const [presetId, setPresetId] = useState<string>(NO_PRESET);
   // Bank unless a preset says otherwise; picking a preset sets it, and it can still be changed.
   const [moneyMode, setMoneyMode] = useState<MoneyMode>('bank');
-  // Which chips to play with: the preset's own, a saved stack's id, or none.
+  // Which chips to play with: a saved stack's id, a custom stack, or none.
   const [chipChoice, setChipChoice] = useState<string>(NO_CHIPS);
   // A stack built on this screen (Build a custom stack), and the name to save it under, if any.
   const [customRows, setCustomRows] = useState<ChipFormRow[]>([]);
@@ -70,17 +72,11 @@ export function NewSessionScreen() {
   const gamePresets = presets.filter((p) => p.game_kind === game);
   const chosen: GamePreset | undefined = gamePresets.find((p) => p.id === presetId);
   const presetChips = chipsOf(chosen?.settings as PokerSettings | undefined);
-  const chipOptions = [...(presetChips.length > 0 ? [PRESET_CHIPS] : []), ...stacks.map((s) => s.id), CUSTOM_CHIPS, NO_CHIPS];
+  const chipOptions = [...stacks.map((s) => s.id), CUSTOM_CHIPS, NO_CHIPS];
   const chipValue = chipOptions.includes(chipChoice) ? chipChoice : NO_CHIPS;
   const stack = stacks.find((s) => s.id === chipValue);
   const chipName = (c: string) =>
-    c === PRESET_CHIPS
-      ? "Preset's chips"
-      : c === CUSTOM_CHIPS
-        ? 'Build a custom stack'
-        : c === NO_CHIPS
-          ? "Don't track chips"
-          : (stacks.find((s) => s.id === c)?.name ?? '');
+    c === CUSTOM_CHIPS ? 'Build a custom stack' : c === NO_CHIPS ? "Don't track chips" : (stacks.find((s) => s.id === c)?.name ?? '');
 
   /** The custom stack's chips, or null after showing what's wrong with it. */
   function customChips(): PokerChip[] | null {
@@ -104,16 +100,16 @@ export function NewSessionScreen() {
     return r.chips;
   }
 
-  /** The settings to send: none (the preset's are used as they are) unless other chips replace the preset's. */
+  /**
+   * The settings to send: none (the preset's are used as they are) unless chips are picked.
+   * Presets made before chips moved out of them may still carry chips; those are left off.
+   */
   function sessionSettings(custom: PokerChip[] | null): PokerSettings | undefined {
-    const base = (chosen?.settings as PokerSettings | undefined) ?? {};
+    const base = { ...((chosen?.settings as PokerSettings | undefined) ?? {}) };
+    delete base.chips;
     if (custom) return withChips(base, custom);
     if (stack) return withChips(base, stack.chips);
-    if (chipValue === NO_CHIPS && presetChips.length > 0) {
-      const rest = { ...base };
-      delete rest.chips;
-      return rest;
-    }
+    if (presetChips.length > 0) return base;
     return undefined;
   }
 
@@ -161,7 +157,6 @@ export function NewSessionScreen() {
             setPresetId(pid);
             const preset = gamePresets.find((p) => p.id === pid);
             setMoneyMode(preset ? (preset.money_mode as MoneyMode) : 'bank');
-            setChipChoice(chipsOf(preset?.settings as PokerSettings | undefined).length > 0 ? PRESET_CHIPS : NO_CHIPS);
           }}
           format={(pid) => (pid === NO_PRESET ? 'No preset' : (gamePresets.find((p) => p.id === pid)?.name ?? ''))}
         />
@@ -199,7 +194,7 @@ export function NewSessionScreen() {
       <Text style={styles.detail}>
         {moneyMode === 'bank'
           ? 'Everyone pays the bank up front and the bank pays out the cash-outs.'
-          : "No bank: when the session ends, the app shows who pays who, in the fewest payments."}
+          : 'No bank: when the session ends, the app shows who pays who, in the fewest payments.'}
       </Text>
       <Button title="Start session" onPress={start} busy={busy} />
     </Screen>

@@ -2,11 +2,17 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 
 import { PresetsScreen, presetRows } from '../PresetsScreen';
 import { addSharedPreset, createPreset, dismissPresetShare, listMyPresets, listPresetShares } from '../../../api/presets';
-import { ActionSheetIOS } from 'react-native';
 
 // The header's gold + renders in place, so tests can press it.
 jest.mock('expo-router', () => ({
-  Stack: { Screen: ({ options }: { options?: { headerRight?: () => React.ReactNode } }) => options?.headerRight?.() ?? null },
+  Stack: {
+    Screen: ({ options }: { options?: { headerLeft?: () => React.ReactNode; headerRight?: () => React.ReactNode } }) => (
+      <>
+        {options?.headerLeft?.()}
+        {options?.headerRight?.()}
+      </>
+    ),
+  },
   useFocusEffect: jest.fn(),
 }));
 jest.mock('../../../api/groups', () => ({ listMyGroups: jest.fn().mockResolvedValue([{ id: 'g1', currency: 'USD' }]) }));
@@ -98,50 +104,45 @@ test('a preset can remember settle up after', async () => {
   await fireEvent.changeText(screen.getByLabelText('Name'), 'No bank');
   await fireEvent.changeText(screen.getByLabelText('Small blind'), '0.10');
   await fireEvent.changeText(screen.getByLabelText('Big blind'), '0.20');
-  await fireEvent.press(screen.getByRole('radio', { name: 'Settle up after' }));
+  await fireEvent.press(screen.getByRole('tab', { name: 'Settle up after' }));
   await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
   await waitFor(() =>
     expect(create).toHaveBeenCalledWith('No bank', { variant: 'NLH', smallBlindCents: 10, bigBlindCents: 20 }, undefined, 'settle'),
   );
 });
 
-test('a preset can set chip values and a standard stack', async () => {
-  list.mockResolvedValue([]);
-  create.mockResolvedValue({ id: 'p4' });
+test('presets are stakes only: no chip editor, and saving an old preset drops its chips', async () => {
+  const update = jest.requireMock('../../../api/presets').updatePreset as jest.Mock;
+  update.mockReset().mockResolvedValue(undefined);
+  list.mockResolvedValue([
+    {
+      id: 'p9',
+      name: 'Old',
+      money_mode: 'bank',
+      createdByName: null,
+      settings: { variant: 'NLH', smallBlindCents: 10, bigBlindCents: 20, defaultBuyInCents: 600, chips: [{ color: 'white', valueCents: 25, standardCount: 24 }] },
+    },
+  ]);
   await render(<PresetsScreen />);
-  await fireEvent.press((await screen.findAllByRole('button', { name: 'Add a preset' }))[0]);
-  await fireEvent.changeText(screen.getByLabelText('Name'), 'Chips');
-  await fireEvent.changeText(screen.getByLabelText('Small blind'), '0.10');
-  await fireEvent.changeText(screen.getByLabelText('Big blind'), '0.20');
-  // You pick each colour; red first here, but the rows end up in order of value.
-  chooseFromSheet('Red');
-  await fireEvent.press(screen.getByRole('button', { name: 'Add a chip colour' }));
-  chooseFromSheet('White');
-  await fireEvent.press(screen.getByRole('button', { name: 'Add a chip colour' }));
-  await fireEvent.changeText(screen.getByLabelText('White value'), '0.25');
-  await fireEvent.changeText(screen.getByLabelText('Red value'), '1');
-  await fireEvent.changeText(screen.getAllByLabelText('In standard stack')[1], '8');
-  await fireEvent.changeText(screen.getAllByLabelText('In standard stack')[0], '4');
-  expect(screen.getByText('Usual buy-in: $6.00, the standard stack below.')).toBeTruthy();
-  expect(screen.queryByLabelText('Usual buy-in (optional)')).toBeNull();
+  await fireEvent.press(await screen.findByRole('button', { name: 'Edit Old' }));
+  expect(screen.queryByRole('button', { name: 'Add a chip colour' })).toBeNull();
+  expect(screen.getByText('Preview')).toBeTruthy();
   await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
   await waitFor(() =>
-    expect(create).toHaveBeenCalledWith(
-      'Chips',
-      {
-        variant: 'NLH',
-        smallBlindCents: 10,
-        bigBlindCents: 20,
-        defaultBuyInCents: 600,
-        chips: [
-          { color: 'white', valueCents: 25, standardCount: 8 },
-          { color: 'red', valueCents: 100, standardCount: 4 },
-        ],
-      },
-      undefined,
-      'bank',
-    ),
+    expect(update).toHaveBeenCalledWith('p9', 'Old', { variant: 'NLH', smallBlindCents: 10, bigBlindCents: 20, defaultBuyInCents: 600 }, 'bank'),
   );
+});
+
+test('the preview card follows what you type', async () => {
+  list.mockResolvedValue([]);
+  await render(<PresetsScreen />);
+  await fireEvent.press((await screen.findAllByRole('button', { name: 'Add a preset' }))[0]);
+  expect(screen.getByText('New preset')).toBeTruthy();
+  await fireEvent.changeText(screen.getByLabelText('Name'), 'Dime game');
+  await fireEvent.changeText(screen.getByLabelText('Small blind'), '0.10');
+  await fireEvent.changeText(screen.getByLabelText('Big blind'), '0.20');
+  expect(screen.getByText('Dime game')).toBeTruthy();
+  expect(screen.getByText('$0.10/$0.20')).toBeTruthy();
 });
 
 test('a preset added from a friend shows who created it', async () => {
@@ -177,10 +178,3 @@ test('a shared preset can be dismissed with ✕', async () => {
   await fireEvent.press(screen.getByRole('button', { name: 'Dismiss Bob stack' }));
   await waitFor(() => expect(dismissPresetShare).toHaveBeenCalledWith('sh2'));
 });
-
-/** Answers the next action sheet by choosing the option with this label. */
-function chooseFromSheet(label: string) {
-  jest
-    .spyOn(ActionSheetIOS, 'showActionSheetWithOptions')
-    .mockImplementationOnce((o, cb) => cb((o.options as string[]).indexOf(label)));
-}

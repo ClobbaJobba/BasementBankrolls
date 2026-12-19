@@ -1,8 +1,7 @@
 import { Stack, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActionSheetIOS, Alert, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { listChipStacks, type ChipStack } from '../../api/chipStacks';
 import type { Json } from '../../api/database.types';
 import { listMyGroups } from '../../api/groups';
 import {
@@ -19,34 +18,31 @@ import {
 } from '../../api/presets';
 import { toApiError } from '../../api/rpc';
 import { MONEY_MODES, moneyModeLabel, type GamePreset, type MoneyMode } from '../../api/types';
-import { chipsOf } from '../../games/poker_cash/chips';
-import { ChipStackView } from '../../games/poker_cash/ChipStackView';
 import { describePokerSettings, pokerSettingsErrorText, type PokerSettings } from '../../games/poker_cash/settings';
 import { formatMoney, formatStakes } from '../../lib/money';
 import { useAsync } from '../../lib/useAsync';
 import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
 import { Card, SectionTitle } from '../../ui/Card';
-import { Chips } from '../../ui/Chips';
 import { CreatedByTag } from '../../ui/CreatedByTag';
 import { EmptyState } from '../../ui/EmptyState';
+import { FormGroup } from '../../ui/FormGroup';
 import { HeaderAddButton } from '../../ui/HeaderAddButton';
+import { HeaderTextButton } from '../../ui/HeaderTextButton';
 import { IconButton } from '../../ui/IconButton';
 import { Screen } from '../../ui/Screen';
 import { ScoreBoard, type ScoreBoardRow } from '../../ui/ScoreBoard';
+import { SegmentedTabs } from '../../ui/SegmentedTabs';
 import { ShareInbox } from '../../ui/ShareInbox';
 import { SkeletonCard } from '../../ui/Skeleton';
 import { ErrorView } from '../../ui/StateViews';
 import { TextField } from '../../ui/TextField';
-import { colors, radius, space } from '../../ui/theme';
-import { ChipRowsEditor } from '../chips/ChipRowsEditor';
+import { colors, space } from '../../ui/theme';
 import { ShareWithFriends } from '../people/ShareWithFriends';
 import {
-  chipRowsFrom,
   formValuesFrom,
+  previewSettings,
   settingsFromForm,
-  standardStackFromRows,
-  type ChipFormRow,
   type PresetFormError,
   type PresetFormField,
   type PresetFormValues,
@@ -58,10 +54,6 @@ const formErrorText = (e: PresetFormError) => {
       return 'Give the preset a name (up to 40 characters).';
     case 'money':
       return "That doesn't look like an amount.";
-    case 'chip_value':
-      return 'Give this chip a value above zero.';
-    case 'chip_count':
-      return 'Use a whole number of chips (up to 10,000).';
     default:
       return pokerSettingsErrorText[e];
   }
@@ -94,9 +86,8 @@ export function presetRows(preset: GamePreset, currency: string): ScoreBoardRow[
 
 const isSettle = (preset: GamePreset) => preset.money_mode === 'settle';
 
-/** One of your presets: name and money badge, a share icon, its scoreboard and its chips. */
+/** One of your presets: name and money badge, a share icon, and its stakes on a scoreboard. */
 function PresetCard({ preset, currency, onEdit, onShare }: { preset: MyPreset; currency: string; onEdit(): void; onShare(): void }) {
-  const chips = chipsOf(preset.settings as PokerSettings);
   return (
     <Card onPress={onEdit} label={`Edit ${preset.name}`}>
       <View style={styles.head}>
@@ -112,16 +103,16 @@ function PresetCard({ preset, currency, onEdit, onShare }: { preset: MyPreset; c
         <IconButton symbol="square.and.arrow.up" fallback="⇪" label={`Share ${preset.name}`} onPress={onShare} size={20} tint={colors.muted} />
       </View>
       <ScoreBoard rows={presetRows(preset, currency)} />
-      {chips.length > 0 ? <ChipStackView chips={chips} /> : null}
     </Card>
   );
 }
 
 /**
  * Presets (route /presets, from the side menu): your saved game setups. They're yours, not
- * a group's, so they work in any group you start a game in. The gold + adds one; each card
- * shows its stakes on a scoreboard with its chips, and the corner icon shares it with
- * friends. Presets friends send you wait in a gold card at the top until you add or dismiss them.
+ * a group's, so they work in any group you start a game in. They're stakes only: chips
+ * differ from one home game to the next, so they're picked per session on Start a session.
+ * The gold + adds one; each card shows its stakes on a scoreboard, and the corner icon
+ * shares it with friends. Presets friends send you wait in a gold card at the top until you add or dismiss them.
  */
 export function PresetsScreen() {
   const state = useAsync(async () => {
@@ -141,7 +132,7 @@ export function PresetsScreen() {
 
   const header = (
     <Stack.Screen
-      options={{ title: 'Game Presets', headerRight: () => <HeaderAddButton label="Add a preset" onPress={() => setEditing('new')} /> }}
+      options={{ title: 'Game Presets', headerLeft: undefined, headerRight: () => <HeaderAddButton label="Add a preset" onPress={() => setEditing('new')} /> }}
     />
   );
 
@@ -160,7 +151,7 @@ export function PresetsScreen() {
   if (sharing) {
     return (
       <>
-        <Stack.Screen options={{ headerRight: () => null }} />
+        <Stack.Screen options={{ headerLeft: undefined, headerRight: () => null }} />
         <ShareWithFriends
           title={`Share ${sharing.name}`}
           intro="Friends you pick can add this preset to their own list. It shows who created it."
@@ -226,7 +217,7 @@ export function PresetsScreen() {
         <EmptyState
           emoji="🃏"
           title="No presets yet"
-          text="Save your usual stakes and chips once, and starting a session in any group is one tap."
+          text="Save your usual stakes once, and starting a session in any group is one tap. Chips are picked when you start each session."
           action={{ title: 'Add a preset', onPress: () => setEditing('new') }}
         />
       ) : null}
@@ -234,6 +225,13 @@ export function PresetsScreen() {
   );
 }
 
+const MONEY_TABS = MONEY_MODES;
+
+/**
+ * Add or edit a preset: Cancel and Save in the header, a live preview of the list card at
+ * the top, then the game, the blinds side by side, the buy-in rows and Bank / Settle up.
+ * Share and Delete come last.
+ */
 function PresetForm({
   currency,
   preset,
@@ -248,27 +246,15 @@ function PresetForm({
   const [values, setValues] = useState<PresetFormValues>(() =>
     formValuesFrom(preset?.name ?? '', (preset?.settings as PokerSettings | undefined) ?? {}),
   );
-  const [chipRows, setChipRows] = useState<ChipFormRow[]>(() => chipRowsFrom((preset?.settings as PokerSettings | undefined) ?? {}));
-  const stackCents = standardStackFromRows(chipRows);
   const [moneyMode, setMoneyMode] = useState<MoneyMode>((preset?.money_mode as MoneyMode | undefined) ?? 'bank');
   const [problem, setProblem] = useState<{ field: PresetFormField; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const stacks = useAsync<ChipStack[]>(() => listChipStacks(), []);
   const set = (field: keyof PresetFormValues) => (text: string) => setValues((v) => ({ ...v, [field]: text }));
   const errorFor = (field: PresetFormField) => (problem?.field === field ? problem.text : null);
-
-  function pickSavedStack() {
-    const saved = stacks.data ?? [];
-    ActionSheetIOS.showActionSheetWithOptions(
-      { title: 'Use a saved chip stack', options: [...saved.map((s) => s.name), 'Cancel'], cancelButtonIndex: saved.length },
-      (i) => {
-        if (i < saved.length) setChipRows(chipRowsFrom({ chips: saved[i].chips }));
-      },
-    );
-  }
+  const preview = { name: values.name.trim() || 'New preset', money_mode: moneyMode, settings: previewSettings(values) } as GamePreset;
 
   async function save() {
-    const r = settingsFromForm(values, chipRows);
+    const r = settingsFromForm(values);
     if (!r.ok) {
       setProblem({ field: r.field, text: formErrorText(r.error) });
       return;
@@ -308,33 +294,50 @@ function PresetForm({
 
   return (
     <Screen scroll>
-      <Stack.Screen options={{ title: preset ? 'Edit preset' : 'New preset', headerRight: () => null }} />
-      {preset ? <CreatedByTag name={preset.createdByName} /> : null}
-      <TextField label="Name" value={values.name} onChangeText={set('name')} placeholder="Friday 10/20" error={errorFor('name')} />
-      <TextField label="Game" value={values.variant} onChangeText={set('variant')} placeholder="NLH" error={errorFor('variant')} />
-      <TextField label="Small blind" value={values.smallBlind} onChangeText={set('smallBlind')} keyboardType="decimal-pad" placeholder="0.10" error={errorFor('smallBlind')} />
-      <TextField label="Big blind" value={values.bigBlind} onChangeText={set('bigBlind')} keyboardType="decimal-pad" placeholder="0.20" error={errorFor('bigBlind')} />
-      {stackCents === undefined ? (
-        <TextField label="Usual buy-in (optional)" value={values.defaultBuyIn} onChangeText={set('defaultBuyIn')} keyboardType="decimal-pad" error={errorFor('defaultBuyIn')} />
-      ) : (
-        <Text style={styles.muted}>{`Usual buy-in: ${formatMoney(stackCents, currency)}, the standard stack below.`}</Text>
-      )}
-      <TextField label="Minimum buy-in (optional)" value={values.minBuyIn} onChangeText={set('minBuyIn')} keyboardType="decimal-pad" error={errorFor('minBuyIn')} />
-      <TextField label="Maximum buy-in (optional)" value={values.maxBuyIn} onChangeText={set('maxBuyIn')} keyboardType="decimal-pad" error={errorFor('maxBuyIn')} />
-      <SectionTitle>Chips (optional)</SectionTitle>
-      <Text style={styles.muted}>
-        Set what each colour is worth, and how many of each a standard buy-in gets. Players then buy in with the standard
-        stack and cash out by counting their chips.
-      </Text>
-      {stacks.data && stacks.data.length > 0 ? (
-        <Button title="Use a saved chip stack" variant="secondary" onPress={pickSavedStack} />
-      ) : null}
-      <ChipRowsEditor rows={chipRows} onChange={setChipRows} errorFor={(i) => errorFor(`chip:${i}`)} />
-      <Chips label="Money" options={MONEY_MODES} value={moneyMode} onChange={setMoneyMode} format={moneyModeLabel} fill />
-      <Button title="Save" onPress={save} busy={busy} />
+      <Stack.Screen
+        options={{
+          title: preset ? 'Edit preset' : 'New preset',
+          headerLeft: () => <HeaderTextButton title="Cancel" onPress={() => void onDone()} />,
+          headerRight: () => <HeaderTextButton title="Save" bold busy={busy} onPress={() => void save()} />,
+        }}
+      />
+      <Card>
+        <Text style={styles.label}>Preview</Text>
+        <View style={styles.nameLine}>
+          <Text style={styles.name} numberOfLines={1}>
+            {preview.name}
+          </Text>
+          <Badge title={isSettle(preview) ? 'Settle up' : 'Bank'} tone={isSettle(preview) ? 'muted' : 'gold'} />
+        </View>
+        <ScoreBoard rows={presetRows(preview, currency)} />
+        {preset?.createdByName ? <CreatedByTag name={preset.createdByName} /> : null}
+      </Card>
+      <SectionTitle>The game</SectionTitle>
+      <FormGroup>
+        <TextField variant="row" label="Name" value={values.name} onChangeText={set('name')} placeholder="Friday 10/20" error={errorFor('name')} />
+        <TextField variant="row" label="Game" value={values.variant} onChangeText={set('variant')} placeholder="NLH" error={errorFor('variant')} />
+      </FormGroup>
+      <SectionTitle>Blinds</SectionTitle>
+      <View style={styles.duo}>
+        <TextField variant="box" label="Small blind" value={values.smallBlind} onChangeText={set('smallBlind')} keyboardType="decimal-pad" placeholder="0.10" error={errorFor('smallBlind')} />
+        <TextField variant="box" label="Big blind" value={values.bigBlind} onChangeText={set('bigBlind')} keyboardType="decimal-pad" placeholder="0.20" error={errorFor('bigBlind')} />
+      </View>
+      <SectionTitle>Buy-in</SectionTitle>
+      <FormGroup>
+        <TextField variant="row" label="Usual buy-in" value={values.defaultBuyIn} onChangeText={set('defaultBuyIn')} keyboardType="decimal-pad" placeholder="Optional" error={errorFor('defaultBuyIn')} />
+        <TextField variant="row" label="Minimum" value={values.minBuyIn} onChangeText={set('minBuyIn')} keyboardType="decimal-pad" placeholder="Optional" error={errorFor('minBuyIn')} />
+        <TextField variant="row" label="Maximum" value={values.maxBuyIn} onChangeText={set('maxBuyIn')} keyboardType="decimal-pad" placeholder="Optional" error={errorFor('maxBuyIn')} />
+      </FormGroup>
+      <SectionTitle>Money</SectionTitle>
+      <SegmentedTabs<MoneyMode> label="Money" tabs={MONEY_TABS} value={moneyMode} onChange={setMoneyMode} format={moneyModeLabel} />
+      <Text style={styles.muted}>Chips are picked when you start each session, since every home game has its own set.</Text>
       {onShare ? <Button title="Share with friends" variant="secondary" onPress={onShare} /> : null}
-      {preset ? <Button title="Delete preset" variant="danger" onPress={remove} /> : null}
-      <Button title="Cancel" variant="secondary" onPress={() => void onDone()} />
+      {preset ? (
+        <Pressable accessibilityRole="button" accessibilityLabel="Delete preset" onPress={remove} style={styles.delete} hitSlop={8}>
+          <Text style={styles.deleteText}>Delete preset</Text>
+          <Text style={styles.muted}>Past sessions keep their stakes.</Text>
+        </Pressable>
+      ) : null}
     </Screen>
   );
 }
@@ -347,4 +350,8 @@ const styles = StyleSheet.create({
   name: { color: colors.text, fontSize: 17, fontWeight: '700', flexShrink: 1 },
   detail: { color: colors.muted, fontSize: 14 },
   sectionLine: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginTop: space.xs },
+  label: { color: colors.muted, fontSize: 12, fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase' },
+  duo: { flexDirection: 'row', gap: space.sm + 2 },
+  delete: { alignItems: 'center', gap: 2, paddingVertical: space.sm },
+  deleteText: { color: colors.loss, fontSize: 16, fontWeight: '700' },
 });
