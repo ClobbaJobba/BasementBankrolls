@@ -1,0 +1,50 @@
+# Publishes docs/privacy.md, and nothing else from the repo, to GitHub Pages at
+# https://clobbajobba.github.io/BasementBankrolls/privacy/ (PRIVACY_POLICY_URL in src/lib/links.ts).
+# One-time setup: repo Settings > Pages > Build and deployment > Source: "GitHub Actions".
+name: Privacy policy page
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - docs/privacy.md
+      - .github/workflows/privacy-page.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Stage only the privacy policy
+        run: |
+          mkdir -p site
+          printf 'title: Basement Bankrolls\n' > site/_config.yml
+          printf -- '---\ntitle: Privacy Policy\npermalink: /privacy/\n---\n\n' > site/privacy.md
+          cat docs/privacy.md >> site/privacy.md
+          printf -- '---\npermalink: /\n---\n<meta http-equiv="refresh" content="0; url=privacy/">\n' > site/index.html
+      - uses: actions/configure-pages@v5
+      - uses: actions/jekyll-build-pages@v1
+        with:
+          source: ./site
+          destination: ./_site
+      - uses: actions/upload-pages-artifact@v3
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

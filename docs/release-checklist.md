@@ -18,8 +18,8 @@ Everything that can be done without your accounts is done. These steps need you,
 - [ ] Account deletion: create the Apple key, set the four secrets and deploy the function: section 4 of the same doc.
 
 ## 3. Privacy policy
-- [ ] Host `docs/privacy.md` somewhere public (GitHub Pages needs a public repo or a paid plan; a free Notion page or Google Doc published to the web also works).
-- [ ] Put that URL in `src/lib/links.ts` (`PRIVACY_POLICY_URL`) and fill in a support email on the App Store page.
+- [ ] Turn on GitHub Pages once: repo Settings > Pages > Source: **GitHub Actions**. Then run the *Privacy policy page* workflow (Actions tab > Run workflow). It publishes `docs/privacy.md`, and only that file, to https://clobbajobba.github.io/BasementBankrolls/privacy/ (`PRIVACY_POLICY_URL` in `src/lib/links.ts`), and republishes it whenever the file changes on main.
+- [ ] Use that URL as the Privacy Policy URL in App Store Connect and fill in a support email on the App Store page.
 
 ## 4. Build and upload
 - [ ] `npx eas-cli build --platform ios --profile production`. The first time, let EAS sign in to your Apple account and create the certificates for you (say yes to its questions).
@@ -32,4 +32,3 @@ Everything that can be done without your accounts is done. These steps need you,
 
 ## Placeholders to replace
 - App icon and splash (`assets/images/`) are a simple gold-chip placeholder.
-- `PRIVACY_POLICY_URL` in `src/lib/links.ts`.
