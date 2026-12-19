@@ -13,7 +13,7 @@ const viewName: Record<FeedView, string> = { all: 'All', sessions: 'Sessions', p
 const emptyText: Record<FeedView, string> = {
   all: 'Finished sessions from your groups, and games your friends and people you follow play, show up here.',
   sessions: 'Finished sessions from your groups show up here.',
-  people: "Your own games, and your friends' and people you follow, show up here after each session.",
+  people: "Sessions you, your friends and people you follow play in show up here, one post per session, plus their personal logs.",
 };
 
 const findPeople = { title: 'Find people', onPress: () => router.push('/find-people') };
@@ -25,7 +25,7 @@ const emptyCard: Record<FeedView, EmptyStateProps> = {
 
 /**
  * The Feed tab, with All / Sessions / Friends pinned at the top: All (everything), Sessions (each finished session in your groups) and
- * Friends (each player's own post). New posts come first under "Unseen"; once you've
+ * Friends (sessions your people played in, one post each, and their personal logs). New posts come first under "Unseen"; once you've
  * scrolled past one it's remembered as seen and moves under "Old logs" next time.
  */
 export function FeedScreen() {
