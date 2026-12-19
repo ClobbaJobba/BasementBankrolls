@@ -1,5 +1,5 @@
 import DateTimePicker from '@react-native-community/datetimepicker';
-import { router } from 'expo-router';
+import { router, Stack } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -11,8 +11,12 @@ import type { FlipLogRow, GroupMember } from '../../api/types';
 import { useAuth } from '../../lib/auth';
 import { formatMoney, parseMoney } from '../../lib/money';
 import { useAsync } from '../../lib/useAsync';
-import { Button } from '../../ui/Button';
-import { Chips } from '../../ui/Chips';
+import { Avatar } from '../../ui/Avatar';
+import { Badge } from '../../ui/Badge';
+import { SectionTitle } from '../../ui/Card';
+import { FormGroup } from '../../ui/FormGroup';
+import { HeaderTextButton } from '../../ui/HeaderTextButton';
+import { ScoreBoard } from '../../ui/ScoreBoard';
 import { Screen } from '../../ui/Screen';
 import { ErrorView, Loading } from '../../ui/StateViews';
 import { TextField } from '../../ui/TextField';
@@ -80,7 +84,6 @@ function Form({ groupId, sessionId, loaded }: LogFormProps & { loaded: Loaded })
   const [winner, setWinner] = useState<string | null>(existing?.winnerUserId ?? null);
   const [day, setDay] = useState(existing?.playedAt ?? new Date());
   const [name, setName] = useState(existing?.name ?? '');
-  const [errors, setErrors] = useState<{ price?: string; players?: string; winner?: string }>({});
   const [busy, setBusy] = useState(false);
 
   const parsed = parseMoney(price);
@@ -93,14 +96,10 @@ function Form({ groupId, sessionId, loaded }: LogFormProps & { loaded: Loaded })
     if (winner === userId) setWinner(null);
   }
 
+  const ready = !!priceCents && chosen.length >= 2 && !!winner && playerIds.includes(winner);
+
   async function save() {
-    const next = {
-      price: priceCents ? undefined : 'Enter what each player put in.',
-      players: chosen.length >= 2 ? undefined : 'Pick at least two players.',
-      winner: winner && playerIds.includes(winner) ? undefined : 'Pick who won.',
-    };
-    setErrors(next);
-    if (next.price || next.players || next.winner || !priceCents || !winner) return;
+    if (!ready || !priceCents || !winner) return;
     setBusy(true);
     try {
       const id = await saveFlip(sessionId, {
@@ -139,20 +138,56 @@ function Form({ groupId, sessionId, loaded }: LogFormProps & { loaded: Loaded })
     ]);
   }
 
+  const each = priceCents ?? 0;
+  const pot = flipPot({ priceCents: each, playerIds: chosen.map((m) => m.userId) });
+  const playersText = `${chosen.length} ${chosen.length === 1 ? 'player' : 'players'}`;
+
   return (
     <Screen scroll>
-      <TextField
-        label="Price to join"
-        hint="What each player put in."
-        value={price}
-        onChangeText={setPrice}
-        keyboardType="decimal-pad"
-        placeholder="20.00"
-        error={errors.price}
+      <Stack.Screen
+        options={{
+          headerRight: () => (
+            <HeaderTextButton title={sessionId ? 'Save' : 'Log'} bold busy={busy} disabled={!ready} onPress={() => void save()} />
+          ),
+        }}
       />
-      <View style={styles.group} accessibilityLabel="Players">
-        <Text style={styles.label}>Players</Text>
-        {members.map((m) => {
+      <View style={styles.hero}>
+        <View style={styles.heroLine}>
+          <Badge title="🪙 Flip" />
+          <Text style={styles.detail}>{priceCents ? `${playersText} · ${formatMoney(each, currency)} each` : playersText}</Text>
+        </View>
+        <Text style={[styles.big, !pot && styles.muted]}>{formatMoney(pot, currency)}</Text>
+        {priceCents && chosen.length >= 2 ? (
+          <View style={styles.stretch}>
+            <ScoreBoard
+              rows={[
+                { label: winnerName ?? 'Winner', value: formatMoney(each * (chosen.length - 1), currency, { sign: true }), tone: 'win' },
+                { label: 'Everyone else', value: formatMoney(-each, currency, { sign: true }), tone: 'loss' },
+              ]}
+            />
+          </View>
+        ) : null}
+      </View>
+
+      <FormGroup>
+        <TextField variant="row" label="Price to join" value={price} onChangeText={setPrice} keyboardType="decimal-pad" placeholder="0.00" />
+        <View style={styles.line}>
+          <Text style={styles.rowLabel}>Date</Text>
+          <DateTimePicker
+            value={day}
+            mode="date"
+            display="compact"
+            maximumDate={new Date()}
+            onChange={(_e, d) => d && setDay(d)}
+            accessibilityLabel="Date of the flip"
+          />
+        </View>
+        <TextField variant="row" label="Name" placeholder="Flip" value={name} onChangeText={setName} maxLength={60} />
+      </FormGroup>
+
+      <SectionTitle>{`Players · ${chosen.length}`}</SectionTitle>
+      <View style={styles.card} accessibilityLabel="Players">
+        {members.map((m, i) => {
           const selected = playerIds.includes(m.userId);
           return (
             <Pressable
@@ -161,72 +196,99 @@ function Form({ groupId, sessionId, loaded }: LogFormProps & { loaded: Loaded })
               accessibilityLabel={m.displayName}
               accessibilityState={{ checked: selected }}
               onPress={() => toggle(m.userId)}
-              style={[styles.player, selected && styles.playerOn]}
+              style={({ pressed }) => [styles.player, i > 0 && styles.divider, pressed && styles.pressed]}
             >
-              <Text style={[styles.playerText, selected && styles.playerTextOn]}>
-                {`${m.displayName} (@${m.username})${m.userId === profile?.id ? ' · you' : ''}`}
-              </Text>
-              <Text style={[styles.playerText, selected && styles.playerTextOn]}>{selected ? '✓' : ''}</Text>
+              <Avatar name={m.displayName} path={m.avatarUrl} size={36} />
+              <View style={styles.names}>
+                <Text style={styles.name} numberOfLines={1}>
+                  {m.userId === profile?.id ? `${m.displayName} (you)` : m.displayName}
+                </Text>
+                <Text style={styles.user} numberOfLines={1}>{`@${m.username}`}</Text>
+              </View>
+              <View style={[styles.check, selected && styles.checkOn]}>
+                {selected ? <Text style={styles.checkMark}>✓</Text> : null}
+              </View>
             </Pressable>
           );
         })}
-        {errors.players ? <Text style={styles.error}>{errors.players}</Text> : null}
       </View>
+
       {chosen.length >= 2 ? (
-        <Chips
-          label="Winner"
-          options={chosen.map((m) => m.userId)}
-          value={winner ?? ''}
-          onChange={setWinner}
-          format={(id) => chosen.find((m) => m.userId === id)?.displayName ?? ''}
-        />
+        <>
+          <SectionTitle>Who won</SectionTitle>
+          <View style={styles.winners} accessibilityRole="radiogroup" accessibilityLabel="Who won">
+            {chosen.map((m) => {
+              const on = winner === m.userId;
+              return (
+                <Pressable
+                  key={m.userId}
+                  accessibilityRole="radio"
+                  accessibilityLabel={m.displayName}
+                  accessibilityState={{ selected: on }}
+                  onPress={() => setWinner(m.userId)}
+                  style={({ pressed }) => [styles.winner, on && styles.winnerOn, pressed && styles.pressed]}
+                >
+                  <Text style={[styles.winnerText, on && styles.winnerTextOn]}>{on ? `👑 ${m.displayName}` : m.displayName}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </>
       ) : null}
-      {errors.winner ? <Text style={styles.error}>{errors.winner}</Text> : null}
-      {priceCents && chosen.length >= 2 ? (
-        <Text style={styles.math}>
-          {`Pot ${formatMoney(flipPot({ priceCents, playerIds }), currency)}. ` +
-            (winnerName
-              ? `${winnerName} is up ${formatMoney(priceCents * (chosen.length - 1), currency)}; everyone else is down ${formatMoney(priceCents, currency)}.`
-              : `The winner is up ${formatMoney(priceCents * (chosen.length - 1), currency)}; everyone else is down ${formatMoney(priceCents, currency)}.`)}
-        </Text>
+
+      {sessionId ? (
+        <Pressable accessibilityRole="button" accessibilityLabel="Delete flip" onPress={confirmDelete} style={styles.delete} hitSlop={8}>
+          <Text style={styles.deleteText}>Delete flip</Text>
+        </Pressable>
       ) : null}
-      <View style={styles.line}>
-        <Text style={styles.label}>Date</Text>
-        <DateTimePicker
-          value={day}
-          mode="date"
-          display="compact"
-          maximumDate={new Date()}
-          onChange={(_e, d) => d && setDay(d)}
-          accessibilityLabel="Date of the flip"
-        />
-      </View>
-      <TextField label="Name (optional)" placeholder="Flip" value={name} onChangeText={setName} maxLength={60} />
-      <Text style={styles.hint}>{"It goes on everyone's Bankroll and the feed."}</Text>
-      <Button title={sessionId ? 'Save changes' : 'Log flip'} onPress={save} busy={busy} />
-      {sessionId ? <Button title="Delete flip" variant="danger" onPress={confirmDelete} /> : null}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  group: { gap: space.xs },
-  label: { color: colors.muted, fontSize: 14, fontWeight: '600' },
-  line: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  player: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingVertical: space.sm,
+  hero: {
+    alignItems: 'center',
+    padding: space.md,
+    borderRadius: radius.md,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  heroLine: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  detail: { color: colors.muted, fontSize: 14 },
+  big: { color: colors.accent, fontSize: 40, fontWeight: '800', fontVariant: ['tabular-nums'], marginTop: 6 },
+  muted: { color: colors.muted },
+  stretch: { alignSelf: 'stretch', marginTop: space.sm },
+  line: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: space.sm },
+  rowLabel: { color: colors.text, fontSize: 16 },
+  card: {
     paddingHorizontal: space.md,
     borderRadius: radius.md,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  player: { flexDirection: 'row', alignItems: 'center', gap: space.sm + 2, paddingVertical: space.sm + 2 },
+  divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  pressed: { opacity: 0.6 },
+  names: { flex: 1, gap: 2 },
+  name: { color: colors.text, fontSize: 16, fontWeight: '600' },
+  user: { color: colors.muted, fontSize: 13 },
+  check: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: '#3A5143', alignItems: 'center', justifyContent: 'center' },
+  checkOn: { backgroundColor: colors.accent, borderColor: colors.accent },
+  checkMark: { color: colors.background, fontSize: 13, fontWeight: '900' },
+  winners: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  winner: {
+    paddingVertical: space.sm,
+    paddingHorizontal: space.md - 2,
+    borderRadius: radius.sm + 2,
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.surface,
   },
-  playerOn: { backgroundColor: colors.accent, borderColor: colors.accent },
-  playerText: { color: colors.text, fontSize: 16, fontWeight: '600' },
-  playerTextOn: { color: colors.background },
-  math: { color: colors.text, fontSize: 15 },
-  hint: { color: colors.muted, fontSize: 13 },
-  error: { color: colors.danger },
+  winnerOn: { backgroundColor: colors.accent, borderColor: colors.accent },
+  winnerText: { color: colors.text, fontSize: 14.5, fontWeight: '700' },
+  winnerTextOn: { color: colors.background },
+  delete: { alignSelf: 'center', padding: space.sm, marginTop: space.sm },
+  deleteText: { color: colors.loss, fontSize: 15.5, fontWeight: '700' },
 });

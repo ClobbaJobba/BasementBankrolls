@@ -1,6 +1,5 @@
-import { Image } from 'expo-image';
 import { useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, StyleSheet, Text, View } from 'react-native';
 
 import { listSessionPhotos, MAX_PHOTOS_PER_PLAYER, pickAndAddPhoto, signPhotoUrls } from '../../api/photos';
 import { toApiError } from '../../api/rpc';
@@ -8,9 +7,10 @@ import type { SessionPlayer } from '../../api/types';
 import { useAsync } from '../../lib/useAsync';
 import { Button } from '../../ui/Button';
 import { SectionTitle } from '../../ui/Card';
-import { colors, radius, space } from '../../ui/theme';
+import { colors } from '../../ui/theme';
 import { PhotoCarousel } from '../feed/PhotoCarousel';
 import { photoOptions } from '../feed/photoActions';
+import { PhotoGrid } from './PhotoGrid';
 
 /**
  * The session's photos, plus "Add a photo" for players (up to 2 each). `grid` (Your night)
@@ -66,43 +66,18 @@ export function SessionPhotos({
           <SectionTitle>Photos</SectionTitle>
           {mine > 0 ? <Text style={styles.count}>{`${mine} of yours`}</Text> : null}
         </View>
-        <View style={styles.grid}>
-          {ordered.map((p) => {
-            const url = state.data?.urls[p.path];
+        <PhotoGrid
+          tiles={ordered.map((p) => {
             const who = nameOf(p.userId);
-            const onLongPress = photoOptions(p, { userId: myUserId, isHost }, () => void state.reload());
-            return (
-              <Pressable
-                key={p.id}
-                onLongPress={onLongPress}
-                accessibilityLabel={who ? `Photo from ${who}` : 'Photo'}
-                accessibilityHint={onLongPress ? 'Long press for options' : undefined}
-                style={styles.tile}
-              >
-                {url ? <Image source={{ uri: url }} style={styles.fill} contentFit="cover" /> : null}
-              </Pressable>
-            );
+            return {
+              key: p.id,
+              url: state.data?.urls[p.path],
+              label: who ? `Photo from ${who}` : 'Photo',
+              onLongPress: photoOptions(p, { userId: myUserId, isHost }, () => void state.reload()),
+            };
           })}
-          {canAddMore ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Add a photo (${mine}/${MAX_PHOTOS_PER_PLAYER})`}
-              onPress={add}
-              disabled={busy}
-              style={({ pressed }) => [styles.tile, styles.add, pressed && styles.pressed]}
-            >
-              {busy ? (
-                <ActivityIndicator color={colors.accent} />
-              ) : (
-                <>
-                  <Text style={styles.plus}>+</Text>
-                  <Text style={styles.addText}>Add photo</Text>
-                  <Text style={styles.addCount}>{`${mine}/${MAX_PHOTOS_PER_PLAYER}`}</Text>
-                </>
-              )}
-            </Pressable>
-          ) : null}
-        </View>
+          add={canAddMore ? { count: mine, max: MAX_PHOTOS_PER_PLAYER, busy, onPress: () => void add() } : null}
+        />
       </>
     );
   }
@@ -131,25 +106,7 @@ export function SessionPhotos({
   );
 }
 
-const TILE = 104;
-
 const styles = StyleSheet.create({
   sectionLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   count: { color: colors.muted, fontSize: 13 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm + 2 },
-  tile: {
-    width: TILE,
-    height: TILE,
-    borderRadius: radius.sm + 2,
-    overflow: 'hidden',
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  fill: { width: '100%', height: '100%' },
-  add: { borderStyle: 'dashed', borderColor: '#3A5143', backgroundColor: 'transparent', alignItems: 'center', justifyContent: 'center', gap: 2 },
-  plus: { color: colors.accent, fontSize: 22, fontWeight: '700' },
-  addText: { color: colors.accent, fontSize: 14, fontWeight: '700' },
-  addCount: { color: colors.muted, fontSize: 11.5, fontWeight: '600' },
-  pressed: { opacity: 0.6 },
 });
