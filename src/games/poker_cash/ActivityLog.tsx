@@ -10,28 +10,39 @@ import { activityTime, activityVerb, pokerActivity } from './activity';
 /** How many lines show before "Show all". */
 export const ACTIVITY_PREVIEW = 5;
 
-/** The session's buy-ins, rebuys and cash-outs, newest first, each with its time. */
+/**
+ * The session's buy-ins, rebuys and cash-outs, newest first, each with its time. `full`
+ * is the session's Activity tab: every line, no title, and a line when there's nothing yet.
+ */
 export function ActivityLog({
   players,
   buyIns,
   currency,
   startedAt,
   myPlayerId,
+  full = false,
 }: {
   players: SessionPlayer[];
   buyIns: BuyIn[];
   currency: string;
   startedAt: string;
   myPlayerId?: string | null;
+  full?: boolean;
 }) {
   const [showAll, setShowAll] = useState(false);
   const events = pokerActivity(players, buyIns);
-  if (events.length === 0) return null;
-  const shown = showAll ? events : events.slice(0, ACTIVITY_PREVIEW);
+  if (events.length === 0) {
+    return full ? (
+      <Card>
+        <Text style={styles.empty}>No buy-ins yet.</Text>
+      </Card>
+    ) : null;
+  }
+  const shown = showAll || full ? events : events.slice(0, ACTIVITY_PREVIEW);
 
   return (
     <View style={styles.wrap}>
-      <SectionTitle>Activity</SectionTitle>
+      {full ? null : <SectionTitle>Activity</SectionTitle>}
       <Card>
         {shown.map((e) => {
           const name = e.player.id === myPlayerId ? 'You' : e.player.display_name;
@@ -49,7 +60,7 @@ export function ActivityLog({
             </View>
           );
         })}
-        {events.length > ACTIVITY_PREVIEW ? (
+        {!full && events.length > ACTIVITY_PREVIEW ? (
           <Pressable accessibilityRole="button" onPress={() => setShowAll((s) => !s)} hitSlop={8} style={styles.more}>
             <Text style={styles.moreText}>{showAll ? 'Show less' : `Show all ${events.length}`}</Text>
           </Pressable>
@@ -70,5 +81,6 @@ const styles = StyleSheet.create({
   amount: { color: colors.text, fontSize: 15, fontWeight: '600', fontVariant: ['tabular-nums'] },
   out: { color: colors.muted },
   more: { paddingTop: space.xs },
+  empty: { color: colors.muted, fontSize: 15 },
   moreText: { color: colors.accent, fontSize: 15, fontWeight: '600' },
 });

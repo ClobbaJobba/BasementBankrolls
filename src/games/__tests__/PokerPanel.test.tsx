@@ -221,8 +221,10 @@ describe('with chips', () => {
     // Carol cashed out typed before, so she's left out; set her as not cashed out.
     const players = v.players.map((p) => (p.id === 'p2' ? { ...p, cash_out_cents: null, is_live: true } : p));
     await render(<PokerPanel {...v} players={players} gameData={{ poker_cash: buyIns }} />);
-    expect(screen.getByText('Chips in the pot')).toBeTruthy();
     expect(screen.getAllByText('Chips in: 8 white, 4 red')).toHaveLength(2);
+    // The chips by colour are on the Pot tab.
+    await fireEvent.press(screen.getByRole('tab', { name: 'Pot' }));
+    expect(screen.getByText('Chips in the pot')).toBeTruthy();
     void fireEvent.press(screen.getByRole('button', { name: 'Cash out' }));
     expect(await screen.findByText('16 in the pot')).toBeTruthy();
     expect(screen.getByText('8 in the pot')).toBeTruthy();
@@ -250,6 +252,7 @@ describe('with chips', () => {
       { ...v.players[1], cash_out_cents: 700, cash_out_chips: { white: 8, red: 5 } },
     ];
     await render(<PokerPanel {...v} players={players} gameData={{ poker_cash: buyIns }} />);
+    await fireEvent.press(screen.getByRole('tab', { name: 'Pot' }));
     expect(screen.getByText("Chips don't match by colour: 4 white not cashed out, 1 red too many cashed out. Recount those colours.")).toBeTruthy();
     expect(screen.getByLabelText('Red: 8 in, 9 out, -1 left')).toBeTruthy();
   });
@@ -261,5 +264,39 @@ describe('with chips', () => {
     void fireEvent.press(screen.getByRole('button', { name: 'Buy in' }));
     await fireEvent.press(await screen.findByRole('button', { name: 'Type an amount instead' }));
     await waitFor(() => expect(promptMoney).toHaveBeenCalled());
+  });
+});
+
+describe('the Pot and Activity tabs', () => {
+  const buyIns = [buyIn('b1', 'p1', 2000, true), buyIn('b2', 'p2', 2000, true), buyIn('b3', 'p2', 1000, false)];
+
+  test('without chips, the Pot tab shows the money in, back and still on the table', async () => {
+    await render(<PokerPanel {...view(true, 'p1', true, buyIns)} />);
+    await fireEvent.press(screen.getByRole('tab', { name: 'Pot' }));
+    expect(screen.getByText('$50.00 · 3 buy-ins')).toBeTruthy();
+    expect(screen.getByText('$30.00 · 1 cash-out')).toBeTruthy();
+    expect(screen.getByText('Still on the table')).toBeTruthy();
+    expect(screen.getAllByText('$20.00').length).toBeGreaterThan(0);
+    expect(screen.getByText('Carol · $30.00')).toBeTruthy();
+    expect(screen.getByText('Average buy-in')).toBeTruthy();
+    expect(screen.getByText('$25.00')).toBeTruthy();
+    expect(screen.getByText('Waiting to approve')).toBeTruthy();
+    // No chip table and no explaining why.
+    expect(screen.queryByText('Chips in the pot')).toBeNull();
+    expect(screen.queryByText(/No chips/)).toBeNull();
+  });
+
+  test('the Activity tab lists every buy-in and cash-out', async () => {
+    await render(<PokerPanel {...view(true, 'p1', true, buyIns)} />);
+    await fireEvent.press(screen.getByRole('tab', { name: 'Activity' }));
+    expect(screen.getAllByText(/bought in|rebought|cashed out/).length).toBeGreaterThanOrEqual(3);
+    expect(screen.queryByText(/Show all/)).toBeNull();
+  });
+
+  test('the host adds a guest from the table', async () => {
+    const onAddGuest = jest.fn();
+    await render(<PokerPanel {...view(true, 'p1')} onAddGuest={onAddGuest} />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Add a guest' }));
+    expect(onAddGuest).toHaveBeenCalled();
   });
 });

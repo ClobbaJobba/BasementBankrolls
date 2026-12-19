@@ -7,17 +7,20 @@ import { colors, space } from './theme';
 
 /**
  * The background and padding every screen uses. `header` stays pinned above the scrolling
- * part (the Stats time frame); `scrollProps` reach the scroll view (the Feed watches scrolling).
+ * part (the Stats time frame); `footer` stays pinned below it (a live session's End session);
+ * `scrollProps` reach the scroll view (the Feed watches scrolling).
  */
 export function Screen({
   children,
   scroll = false,
   header,
+  footer,
   scrollProps,
 }: {
   children: ReactNode;
   scroll?: boolean;
   header?: ReactNode;
+  footer?: ReactNode;
   scrollProps?: Pick<ScrollViewProps, 'onScroll' | 'onLayout' | 'scrollEventThrottle'>;
 }) {
   // Under a header (the tabs' top bar, or a stack header) the header already covers the
@@ -43,6 +46,7 @@ export function Screen({
           {children}
         </Pressable>
       )}
+      {footer ? <View style={styles.footer}>{footer}</View> : null}
     </SafeAreaView>
   );
 }
@@ -56,6 +60,14 @@ const styles = StyleSheet.create({
     gap: space.sm,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
+    backgroundColor: colors.background,
+  },
+  footer: {
+    paddingHorizontal: space.md,
+    paddingTop: space.sm,
+    paddingBottom: space.sm,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
     backgroundColor: colors.background,
   },
   content: { padding: space.md, gap: space.md },
