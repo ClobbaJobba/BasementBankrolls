@@ -20,19 +20,26 @@ import {
 import { toApiError } from '../../api/rpc';
 import { MONEY_MODES, moneyModeLabel, type GamePreset, type MoneyMode } from '../../api/types';
 import { chipsOf } from '../../games/poker_cash/chips';
-import { ChipLegend } from '../../games/poker_cash/ChipLegend';
+import { ChipStackView } from '../../games/poker_cash/ChipStackView';
 import { describePokerSettings, pokerSettingsErrorText, type PokerSettings } from '../../games/poker_cash/settings';
-import { formatMoney } from '../../lib/money';
+import { formatMoney, formatStakes } from '../../lib/money';
 import { useAsync } from '../../lib/useAsync';
+import { Avatar } from '../../ui/Avatar';
+import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
-import { Card, Row, SectionTitle } from '../../ui/Card';
+import { Card, SectionTitle } from '../../ui/Card';
 import { Chips } from '../../ui/Chips';
 import { CreatedByTag } from '../../ui/CreatedByTag';
+import { EmptyState } from '../../ui/EmptyState';
+import { HeaderAddButton } from '../../ui/HeaderAddButton';
+import { IconButton } from '../../ui/IconButton';
+import { Pill } from '../../ui/Pill';
 import { Screen } from '../../ui/Screen';
-import { ErrorView, Loading } from '../../ui/StateViews';
+import { ScoreBoard, type ScoreBoardRow } from '../../ui/ScoreBoard';
+import { SkeletonCard } from '../../ui/Skeleton';
+import { ErrorView } from '../../ui/StateViews';
 import { TextField } from '../../ui/TextField';
-import { colors, space } from '../../ui/theme';
-import { Body } from '../../ui/Title';
+import { colors, radius, space } from '../../ui/theme';
 import { ChipRowsEditor } from '../chips/ChipRowsEditor';
 import { ShareWithFriends } from '../people/ShareWithFriends';
 import {
@@ -66,24 +73,79 @@ export function presetCurrency(groups: { currency: string }[]): string {
   return groups[0]?.currency ?? 'USD';
 }
 
-function PresetSummary({ preset, currency }: { preset: GamePreset; currency: string }) {
-  const settings = preset.settings as PokerSettings;
+/** What a preset's money setting means at the table. */
+const moneyLine: Record<MoneyMode, string> = { bank: 'Bank holds it', settle: 'Settle up after' };
+
+/** A preset's scoreboard rows: game, blinds, usual buy-in, any buy-in limits, and the money setting. */
+export function presetRows(preset: GamePreset, currency: string): ScoreBoardRow[] {
+  const s = preset.settings as PokerSettings;
+  const rows: ScoreBoardRow[] = [];
+  if (s.variant) rows.push({ label: 'Game', value: s.variant });
+  rows.push({
+    label: 'Blinds',
+    value: s.smallBlindCents !== undefined && s.bigBlindCents !== undefined ? formatStakes(s.smallBlindCents, s.bigBlindCents, currency) : 'Not set',
+  });
+  if (s.defaultBuyInCents !== undefined) rows.push({ label: 'Usual buy-in', value: formatMoney(s.defaultBuyInCents, currency), tone: 'gold' });
+  const min = s.minBuyInCents !== undefined ? formatMoney(s.minBuyInCents, currency) : null;
+  const max = s.maxBuyInCents !== undefined ? formatMoney(s.maxBuyInCents, currency) : null;
+  if (min || max) rows.push({ label: 'Buy-in limits', value: min && max ? `${min} – ${max}` : min ? `From ${min}` : `Up to ${max}` });
+  rows.push({ label: 'Money', value: moneyLine[(preset.money_mode as MoneyMode | undefined) ?? 'bank'] });
+  return rows;
+}
+
+const isSettle = (preset: GamePreset) => preset.money_mode === 'settle';
+
+/** One of your presets: name and money badge, a share icon, its scoreboard and its chips. */
+function PresetCard({ preset, currency, onEdit, onShare }: { preset: MyPreset; currency: string; onEdit(): void; onShare(): void }) {
+  const chips = chipsOf(preset.settings as PokerSettings);
   return (
-    <>
-      <Row
-        left={preset.name}
-        sub={describePokerSettings(settings, currency) + (preset.money_mode === 'settle' ? ` · ${moneyModeLabel('settle')}` : '')}
-      />
-      {chipsOf(settings).length > 0 ? <ChipLegend chips={chipsOf(settings)} currency={currency} /> : null}
-    </>
+    <Card onPress={onEdit} label={`Edit ${preset.name}`}>
+      <View style={styles.head}>
+        <View style={styles.flex}>
+          <View style={styles.nameLine}>
+            <Text style={styles.name} numberOfLines={1}>
+              {preset.name}
+            </Text>
+            <Badge title={isSettle(preset) ? 'Settle up' : 'Bank'} tone={isSettle(preset) ? 'muted' : 'gold'} />
+          </View>
+          {preset.createdByName ? <Text style={styles.detail}>{`Created by ${preset.createdByName}`}</Text> : null}
+        </View>
+        <IconButton symbol="square.and.arrow.up" fallback="⇪" label={`Share ${preset.name}`} onPress={onShare} size={20} tint={colors.muted} />
+      </View>
+      <ScoreBoard rows={presetRows(preset, currency)} />
+      {chips.length > 0 ? <ChipStackView chips={chips} /> : null}
+    </Card>
   );
 }
 
+function SharedPresets({ shares, currency, onAnswer }: { shares: PresetShare[]; currency: string; onAnswer(share: PresetShare, add: boolean): void }) {
+  return (
+    <View style={styles.waiting}>
+      <Text style={styles.waitingTitle}>{`Shared with you · ${shares.length}`}</Text>
+      {shares.map((share, i) => {
+        const from = share.createdByName && share.createdByName !== share.fromName ? `From ${share.fromName} · created by ${share.createdByName}` : `From ${share.fromName}`;
+        return (
+          <View key={share.id} style={[styles.shareRow, i > 0 && styles.divider]}>
+            <Avatar name={share.fromName} size={38} />
+            <View style={styles.flex}>
+              <Text style={styles.shareName}>{share.preset.name}</Text>
+              <Text style={styles.detail}>{from}</Text>
+              <Text style={styles.detail}>{describePokerSettings(share.preset.settings as PokerSettings, currency)}</Text>
+            </View>
+            <Pill title="Add" primary onPress={() => onAnswer(share, true)} label={`Add ${share.preset.name}`} />
+            <Pill title="✕" onPress={() => onAnswer(share, false)} label={`Dismiss ${share.preset.name}`} />
+          </View>
+        );
+      })}
+    </View>
+  );
+}
 
 /**
  * Presets (route /presets, from the side menu): your saved game setups. They're yours, not
- * a group's, so they work in any group you start a game in. Share one with friends; presets
- * friends send you wait at the top until you add or dismiss them.
+ * a group's, so they work in any group you start a game in. The gold + adds one; each card
+ * shows its stakes on a scoreboard with its chips, and the corner icon shares it with
+ * friends. Presets friends send you wait in a gold card at the top until you add or dismiss them.
  */
 export function PresetsScreen() {
   const state = useAsync(async () => {
@@ -101,19 +163,36 @@ export function PresetsScreen() {
     }, []),
   );
 
-  if (state.loading && !state.data) return <Loading />;
+  const header = (
+    <Stack.Screen
+      options={{ title: 'Game Presets', headerRight: () => <HeaderAddButton label="Add a preset" onPress={() => setEditing('new')} /> }}
+    />
+  );
+
+  if (state.loading && !state.data) {
+    return (
+      <Screen scroll>
+        {header}
+        <SkeletonCard lines={1} block={90} />
+        <SkeletonCard lines={1} block={90} />
+      </Screen>
+    );
+  }
   if (!state.data) return <ErrorView onRetry={state.reload} />;
   const { presets, shares, currency } = state.data;
 
   if (sharing) {
     return (
-      <ShareWithFriends
-        title={`Share ${sharing.name}`}
-        intro="Friends you pick can add this preset to their own list. It shows who created it."
-        sentText={`${sharing.name} is waiting in their presets for them to add.`}
-        onSend={(ids) => sharePreset(sharing.id, ids)}
-        onDone={() => setSharing(null)}
-      />
+      <>
+        <Stack.Screen options={{ headerRight: () => null }} />
+        <ShareWithFriends
+          title={`Share ${sharing.name}`}
+          intro="Friends you pick can add this preset to their own list. It shows who created it."
+          sentText={`${sharing.name} is waiting in their presets for them to add.`}
+          onSend={(ids) => sharePreset(sharing.id, ids)}
+          onDone={() => setSharing(null)}
+        />
+      </>
     );
   }
 
@@ -144,36 +223,25 @@ export function PresetsScreen() {
 
   return (
     <Screen scroll>
-      <Stack.Screen options={{ title: 'Game Presets' }} />
-      <Text style={styles.muted}>
-        Presets save your usual stakes so starting a session is one tap, in any group. The usual buy-in fills in
-        automatically, and with chips set, players buy in with the standard stack and cash out by counting their chips.
-      </Text>
-      {shares.length > 0 ? <SectionTitle>Shared with you</SectionTitle> : null}
-      {shares.map((share) => (
-        <Card key={share.id}>
-          <PresetSummary preset={share.preset} currency={currency} />
-          <CreatedByTag name={share.createdByName} />
-          <Text style={styles.muted}>{`Sent by ${share.fromName}`}</Text>
-          <View style={styles.actions}>
-            <View style={styles.action}>
-              <Button title="Add" onPress={() => void answerShare(share, true)} />
-            </View>
-            <View style={styles.action}>
-              <Button title="Dismiss" variant="secondary" onPress={() => void answerShare(share, false)} />
-            </View>
-          </View>
-        </Card>
-      ))}
-      {presets.length > 0 ? <SectionTitle>Your presets</SectionTitle> : null}
+      {header}
+      {shares.length > 0 ? <SharedPresets shares={shares} currency={currency} onAnswer={(sh, add) => void answerShare(sh, add)} /> : null}
+      {presets.length > 0 ? (
+        <View style={styles.sectionLine}>
+          <SectionTitle>{`Your presets · ${presets.length}`}</SectionTitle>
+          <Text style={styles.detail}>Tap to edit</Text>
+        </View>
+      ) : null}
       {presets.map((p) => (
-        <Card key={p.id} onPress={() => setEditing(p)} label={`Edit ${p.name}`}>
-          <PresetSummary preset={p} currency={currency} />
-          <CreatedByTag name={p.createdByName} />
-        </Card>
+        <PresetCard key={p.id} preset={p} currency={currency} onEdit={() => setEditing(p)} onShare={() => setSharing(p)} />
       ))}
-      {presets.length === 0 ? <Body muted>No presets yet.</Body> : null}
-      <Button title="Add a preset" onPress={() => setEditing('new')} />
+      {presets.length === 0 ? (
+        <EmptyState
+          emoji="🃏"
+          title="No presets yet"
+          text="Save your usual stakes and chips once, and starting a session in any group is one tap."
+          action={{ title: 'Add a preset', onPress: () => setEditing('new') }}
+        />
+      ) : null}
     </Screen>
   );
 }
@@ -252,7 +320,7 @@ function PresetForm({
 
   return (
     <Screen scroll>
-      <Stack.Screen options={{ title: preset ? 'Edit preset' : 'New preset' }} />
+      <Stack.Screen options={{ title: preset ? 'Edit preset' : 'New preset', headerRight: () => null }} />
       {preset ? <CreatedByTag name={preset.createdByName} /> : null}
       <TextField label="Name" value={values.name} onChangeText={set('name')} placeholder="Friday 10/20" error={errorFor('name')} />
       <TextField label="Game" value={values.variant} onChangeText={set('variant')} placeholder="NLH" error={errorFor('variant')} />
@@ -285,6 +353,22 @@ function PresetForm({
 
 const styles = StyleSheet.create({
   muted: { color: colors.muted },
-  actions: { flexDirection: 'row', gap: space.sm },
-  action: { flex: 1 },
+  flex: { flex: 1, minWidth: 0 },
+  head: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  nameLine: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  name: { color: colors.text, fontSize: 17, fontWeight: '700', flexShrink: 1 },
+  detail: { color: colors.muted, fontSize: 14 },
+  sectionLine: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginTop: space.xs },
+  waiting: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: '#5A4A1E',
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm + 4,
+  },
+  waitingTitle: { color: colors.accent, fontSize: 12, fontWeight: '800', letterSpacing: 0.6, textTransform: 'uppercase' },
+  shareRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm + 4, paddingVertical: space.sm + 2 },
+  shareName: { color: colors.text, fontSize: 16, fontWeight: '600' },
+  divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
 });
