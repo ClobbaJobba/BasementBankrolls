@@ -13,21 +13,34 @@ jest.mock('expo-router', () => ({
   useFocusEffect: () => undefined,
 }));
 jest.mock('../../../lib/supabase', () => ({ supabase: {} }));
-jest.mock('../../../api/groups', () => ({ getGroup: () => Promise.resolve({ id: 'g1', currency: 'USD' }) }));
+jest.mock('../../../lib/auth', () => ({ useAuth: () => ({ profile: { id: 'me' } }) }));
+let mockEditors = 'members';
+jest.mock('../../../api/groups', () => ({
+  getGroup: () => Promise.resolve({ id: 'g1', currency: 'USD', preset_editors: mockEditors }),
+  listGroupMembers: () => Promise.resolve([{ userId: 'me', role: 'member' }]),
+}));
+// The group's lists (shown first) hold the same presets and stacks as yours unless
+// mockGroupEmpty; mockNothingSaved empties both.
 let mockNothingSaved = false;
+let mockGroupEmpty = false;
+const mockStacks = () => [
+  { id: 'cs1', name: '$20 buy-in', chips: [{ color: 'white', valueCents: 10, standardCount: 10 }, { color: 'green', valueCents: 500, standardCount: 1 }] },
+];
+const mockPresets = () => [
+  { id: 'pr1', name: 'Friday 1/2', game_kind: 'poker_cash', money_mode: 'bank', settings: { variant: 'NLH', smallBlindCents: 100, bigBlindCents: 200 } },
+  { id: 'pr2', name: 'No bank 1/2', game_kind: 'poker_cash', money_mode: 'settle', settings: { variant: 'NLH', smallBlindCents: 100, bigBlindCents: 200 } },
+];
 jest.mock('../../../api/chipStacks', () => ({
   saveChipStack: jest.fn().mockResolvedValue({ id: 'cs9' }),
-  listChipStacks: () =>
-    Promise.resolve(mockNothingSaved ? [] : [
-      { id: 'cs1', name: '$20 buy-in', chips: [{ color: 'white', valueCents: 10, standardCount: 10 }, { color: 'green', valueCents: 500, standardCount: 1 }] },
-    ]),
+  listChipStacks: () => Promise.resolve(mockNothingSaved ? [] : mockStacks()),
+  listGroupChipStacks: () => Promise.resolve(mockNothingSaved || mockGroupEmpty ? [] : mockStacks()),
 }));
 jest.mock('../../../api/presets', () => ({
-  listMyPresets: () =>
-    Promise.resolve(mockNothingSaved ? [] : [
-      { id: 'pr1', name: 'Friday 1/2', game_kind: 'poker_cash', money_mode: 'bank', settings: { variant: 'NLH', smallBlindCents: 100, bigBlindCents: 200 } },
-      { id: 'pr2', name: 'No bank 1/2', game_kind: 'poker_cash', money_mode: 'settle', settings: { variant: 'NLH', smallBlindCents: 100, bigBlindCents: 200 } },
-    ]),
+  listMyPresets: () => Promise.resolve(mockNothingSaved ? [] : mockPresets()),
+  listGroupPresets: () =>
+    Promise.resolve(
+      mockNothingSaved ? [] : mockGroupEmpty ? [] : [{ id: 'gp1', name: 'Group $20', game_kind: 'poker_cash', money_mode: 'bank', settings: { variant: 'NLH', smallBlindCents: 10, bigBlindCents: 20 } }, ...mockPresets()],
+    ),
 }));
 jest.mock('../../../api/sessions', () => ({ startSession: jest.fn() }));
 
@@ -35,6 +48,8 @@ const start = startSession as jest.Mock;
 
 beforeEach(() => {
   mockNothingSaved = false;
+  mockGroupEmpty = false;
+  mockEditors = 'members';
   mockPush.mockReset();
   start.mockReset().mockResolvedValue({ id: 's9' });
   mockReplace.mockReset();
@@ -139,7 +154,7 @@ test('the card at the top fills in with the preset and chips you pick', async ()
   expect(screen.getByText('Not tracked')).toBeTruthy();
   await fireEvent.press(screen.getByRole('radio', { name: 'Friday 1/2' }));
   await fireEvent.press(screen.getByRole('radio', { name: '$20 buy-in' }));
-  expect(screen.getByText("Poker · you'll host")).toBeTruthy();
+  expect(screen.getByText("Poker · group preset · you'll host")).toBeTruthy();
   expect(screen.getByText('$1.00 / $2.00')).toBeTruthy();
   expect(screen.getByText('$20 buy-in · 2 colours')).toBeTruthy();
   // The stack's standard pile ($1.00 of white and a $5.00 green) is the usual buy-in.
@@ -149,9 +164,48 @@ test('the card at the top fills in with the preset and chips you pick', async ()
 test('with nothing saved yet, you can go and make a preset or a chip stack', async () => {
   mockNothingSaved = true;
   await render(<NewSessionScreen />);
+  await fireEvent.press(await screen.findByRole('radio', { name: 'Presets from: Mine' }));
+  await fireEvent.press(screen.getByRole('radio', { name: 'Chip stacks from: Mine' }));
   await fireEvent.press(await screen.findByRole('button', { name: 'Make a preset' }));
   expect(mockPush).toHaveBeenCalledWith('/presets');
   await fireEvent.press(screen.getByRole('button', { name: 'Save a chip stack' }));
   expect(mockPush).toHaveBeenCalledWith('/chip-tool');
   expect(screen.queryByText(/typed in as amounts|pays the bank/)).toBeNull();
+});
+
+test("the lists open on the group's presets, and Mine switches to yours", async () => {
+  await render(<NewSessionScreen />);
+  expect(await screen.findByRole('radio', { name: 'Group $20' })).toBeTruthy();
+  await fireEvent.press(screen.getByRole('radio', { name: 'Presets from: Mine' }));
+  expect(screen.queryByRole('radio', { name: 'Group $20' })).toBeNull();
+  await fireEvent.press(screen.getByRole('radio', { name: 'Friday 1/2' }));
+  expect(screen.getByText("Poker · your preset · you'll host")).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Start session' }));
+  await waitFor(() => expect(start).toHaveBeenCalledWith('g1', { gameKind: 'poker_cash', presetId: 'pr1', moneyMode: 'bank' }));
+});
+
+test("a group preset starts the session from the group's list", async () => {
+  await render(<NewSessionScreen />);
+  await fireEvent.press(await screen.findByRole('radio', { name: 'Group $20' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Start session' }));
+  await waitFor(() => expect(start).toHaveBeenCalledWith('g1', { gameKind: 'poker_cash', presetId: 'gp1', moneyMode: 'bank' }));
+});
+
+test('a group with no presets says so, with a button to add one if you may', async () => {
+  mockGroupEmpty = true;
+  await render(<NewSessionScreen />);
+  expect(await screen.findByText('This group has no presets yet.')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Add one for the group' }));
+  expect(mockPush).toHaveBeenCalledWith('/group/g1/preset');
+  await fireEvent.press(screen.getByRole('button', { name: 'Add a chip stack for the group' }));
+  expect(mockPush).toHaveBeenCalledWith('/group/g1/stack');
+});
+
+test('when only owners and admins add presets, members see no add buttons', async () => {
+  mockGroupEmpty = true;
+  mockEditors = 'admins';
+  await render(<NewSessionScreen />);
+  expect(await screen.findByText('This group has no presets yet.')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Add one for the group' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Add a chip stack for the group' })).toBeNull();
 });

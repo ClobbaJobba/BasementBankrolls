@@ -2,10 +2,10 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { getGroup } from '../../api/groups';
-import { listChipStacks, saveChipStack } from '../../api/chipStacks';
+import { getGroup, listGroupMembers } from '../../api/groups';
+import { listChipStacks, listGroupChipStacks, saveChipStack, type ChipStack } from '../../api/chipStacks';
 import type { Json } from '../../api/database.types';
-import { listMyPresets } from '../../api/presets';
+import { listGroupPresets, listMyPresets } from '../../api/presets';
 import { toApiError } from '../../api/rpc';
 import { startSession } from '../../api/sessions';
 import { MONEY_MODES, type GamePreset, type MoneyMode } from '../../api/types';
@@ -15,6 +15,7 @@ import { describePokerSettings, type PokerSettings } from '../../games/poker_cas
 import { liveGames } from '../../games/registry';
 import type { GameKind } from '../../games/types';
 import { formatMoney } from '../../lib/money';
+import { useAuth } from '../../lib/auth';
 import { useAsync } from '../../lib/useAsync';
 import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
@@ -26,9 +27,10 @@ import { Screen } from '../../ui/Screen';
 import { SegmentedTabs } from '../../ui/SegmentedTabs';
 import { TextField } from '../../ui/TextField';
 import { ErrorView, Loading } from '../../ui/StateViews';
-import { colors, space } from '../../ui/theme';
+import { colors, radius, space } from '../../ui/theme';
 import { ChipRowsEditor } from '../chips/ChipRowsEditor';
 import { chipsFromRows, standardStackFromRows, type ChipFormRow } from '../chips/chipForm';
+import { canAddGroupItems } from '../groups/GroupPresetsTab';
 
 /** The "no preset" choice in the preset picker. */
 export const NO_PRESET = 'none';
@@ -38,6 +40,10 @@ export const NO_PRESET = 'none';
  */
 export const CUSTOM_CHIPS = 'custom';
 export const NO_CHIPS = 'none';
+
+/** Where a pick list's presets or chip stacks come from: the group's (the default) or your own. */
+export type ListSource = 'group' | 'mine';
+export const LIST_SOURCES: readonly ListSource[] = ['group', 'mine'];
 
 /** What the session will be played with, for the preview card. */
 type PreviewChips =
@@ -53,13 +59,16 @@ export function startPreview(p: {
   gameLabel: string;
   poker: boolean;
   preset: Pick<GamePreset, 'name' | 'settings'> | null;
+  /** Whose preset it is, for the line under the title. */
+  presetSource?: ListSource;
   moneyMode: MoneyMode;
   chips: PreviewChips;
   currency: string;
 }): { title: string; line: string; rows: ScoreBoardRow[] } {
   const money = (c: number) => formatMoney(c, p.currency);
   const title = p.preset?.name ?? p.gameLabel;
-  const line = `${p.preset ? p.gameLabel : 'No preset'} · you'll host`;
+  const whose = p.presetSource === 'group' ? ' · group preset' : p.presetSource === 'mine' ? ' · your preset' : '';
+  const line = `${p.preset ? `${p.gameLabel}${whose}` : 'No preset'} · you'll host`;
   if (!p.poker) return { title, line, rows: [] };
   const s = (p.preset?.settings ?? {}) as PokerSettings;
   const rows: ScoreBoardRow[] = [];
@@ -101,9 +110,20 @@ export function NewSessionScreen() {
   // `game` comes from the Start a game page.
   const { id, game: gameParam } = useLocalSearchParams<{ id: string; game?: string }>();
   const state = useAsync(async () => {
-    const [group, presets, stacks] = await Promise.all([getGroup(id), listMyPresets(), listChipStacks()]);
-    return { group, presets, stacks };
+    const [group, members, myPresets, myStacks, groupPresets, groupStacks] = await Promise.all([
+      getGroup(id),
+      listGroupMembers(id),
+      listMyPresets(),
+      listChipStacks(),
+      listGroupPresets(id),
+      listGroupChipStacks(id),
+    ]);
+    return { group, members, myPresets, myStacks, groupPresets, groupStacks };
   }, [id]);
+  const { profile } = useAuth();
+  // The lists open on the group's presets and chips; the Group / Mine switch on each heading swaps one.
+  const [presetSource, setPresetSource] = useState<ListSource>('group');
+  const [chipSource, setChipSource] = useState<ListSource>('group');
   const games = liveGames();
   const [game, setGame] = useState<GameKind>(games.find((g) => g.key === gameParam)?.key ?? games[0].key);
   const [presetId, setPresetId] = useState<string>(NO_PRESET);
@@ -129,7 +149,10 @@ export function NewSessionScreen() {
   if (state.loading && !state.data) return <Loading />;
   if (!state.data) return <ErrorView onRetry={state.reload} />;
 
-  const { group, presets, stacks } = state.data;
+  const { group, members } = state.data;
+  const presets: GamePreset[] = presetSource === 'group' ? state.data.groupPresets : state.data.myPresets;
+  const stacks: ChipStack[] = chipSource === 'group' ? state.data.groupStacks : state.data.myStacks;
+  const canAddToGroup = canAddGroupItems(group, members.find((m) => m.userId === profile?.id)?.role);
   const gamePresets = presets.filter((p) => p.game_kind === game);
   const chosen: GamePreset | undefined = gamePresets.find((p) => p.id === presetId);
   const presetChips = chipsOf(chosen?.settings as PokerSettings | undefined);
@@ -204,6 +227,7 @@ export function NewSessionScreen() {
     gameLabel,
     poker,
     preset: chosen ?? null,
+    presetSource,
     moneyMode,
     chips:
       chipValue === CUSTOM_CHIPS
@@ -244,11 +268,15 @@ export function NewSessionScreen() {
         <>
           <View style={styles.sectionLine}>
             <SectionTitle>Preset</SectionTitle>
-            {gamePresets.length > 0 ? (
-              <Pressable accessibilityRole="button" onPress={() => router.push('/presets')} hitSlop={8}>
-                <Text style={styles.link}>Edit presets</Text>
-              </Pressable>
-            ) : null}
+            <SourceSwitch
+              label="Presets from"
+              value={presetSource}
+              onChange={(src) => {
+                setPresetSource(src);
+                setPresetId(NO_PRESET);
+                setMoneyMode('bank');
+              }}
+            />
           </View>
           {gamePresets.length > 0 ? (
             <PickList
@@ -269,14 +297,23 @@ export function NewSessionScreen() {
                 setMoneyMode(preset ? (preset.money_mode as MoneyMode) : 'bank');
               }}
             />
-          ) : (
+          ) : presetSource === 'mine' ? (
             <PickListAdd title="Make a preset" onPress={() => router.push('/presets')} />
+          ) : (
+            <>
+              <Text style={styles.detail}>This group has no presets yet.</Text>
+              {canAddToGroup ? <PickListAdd title="Add one for the group" onPress={() => router.push(`/group/${group.id}/preset`)} /> : null}
+            </>
           )}
+          {presetSource === 'mine' && gamePresets.length > 0 ? <Text style={styles.detail}>Your own presets. Only you see these.</Text> : null}
         </>
       ) : null}
       {poker ? (
         <>
-          <SectionTitle>Chips</SectionTitle>
+          <View style={styles.sectionLine}>
+            <SectionTitle>Chips</SectionTitle>
+            <SourceSwitch label="Chip stacks from" value={chipSource} onChange={setChipSource} />
+          </View>
           <PickList
             label="Chips"
             options={[
@@ -293,7 +330,11 @@ export function NewSessionScreen() {
             onChange={setChipChoice}
           />
           {stacks.length === 0 && chipValue !== CUSTOM_CHIPS ? (
-            <PickListAdd title="Save a chip stack" onPress={() => router.push('/chip-tool')} />
+            chipSource === 'mine' ? (
+              <PickListAdd title="Save a chip stack" onPress={() => router.push('/chip-tool')} />
+            ) : canAddToGroup ? (
+              <PickListAdd title="Add a chip stack for the group" onPress={() => router.push(`/group/${group.id}/stack`)} />
+            ) : null
           ) : null}
           {chipValue === CUSTOM_CHIPS ? (
             <>
@@ -323,7 +364,37 @@ export function NewSessionScreen() {
   );
 }
 
+/** The small Group / Mine switch on the Preset and Chips headings. */
+export function SourceSwitch({ label, value, onChange }: { label: string; value: ListSource; onChange(value: ListSource): void }) {
+  return (
+    <View style={styles.switch} accessibilityRole="radiogroup" accessibilityLabel={label}>
+      {LIST_SOURCES.map((src) => {
+        const on = src === value;
+        const title = src === 'group' ? 'Group' : 'Mine';
+        return (
+          <Pressable
+            key={src}
+            accessibilityRole="radio"
+            accessibilityLabel={`${label}: ${title}`}
+            accessibilityState={{ selected: on, checked: on }}
+            onPress={() => onChange(src)}
+            hitSlop={4}
+            style={[styles.switchItem, on && styles.switchOn]}
+          >
+            <Text style={[styles.switchText, on && styles.switchTextOn]}>{title}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  switch: { flexDirection: 'row', padding: 2, gap: 2, borderRadius: radius.sm + 2, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+  switchItem: { paddingVertical: 4, paddingHorizontal: 11, borderRadius: radius.sm },
+  switchOn: { backgroundColor: colors.accent },
+  switchText: { color: colors.muted, fontSize: 12.5, fontWeight: '700' },
+  switchTextOn: { color: colors.background },
   titleLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm },
   title: { color: colors.text, fontSize: 18, fontWeight: '700', flexShrink: 1 },
   detail: { color: colors.muted, fontSize: 14 },
