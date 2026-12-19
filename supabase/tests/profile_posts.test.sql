@@ -66,7 +66,7 @@ select pg_temp.act_as('00000000-0000-0000-0000-00000000000a');
 select public.set_profile_visibility('public');
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000e');
 select is(pg_temp.posts('00000000-0000-0000-0000-00000000000a'), 2, 'anyone sees a public profile''s posts, no follow needed');
-select is((public.feed(null, 20, 'people', '00000000-0000-0000-0000-00000000000a', null) -> 0 ->> 'kind'), 'person', 'as her own person posts');
+select is((public.feed(null, 20, 'people', '00000000-0000-0000-0000-00000000000a', null) -> 0 ->> 'kind'), 'group', 'as the sessions'' group posts');
 
 -- The main feed doesn't change: Erin still doesn't get Alice's posts there.
 select is(jsonb_array_length(public.feed(null, 20, 'people', null, null)), 0, 'the feed itself still shows only people you follow');

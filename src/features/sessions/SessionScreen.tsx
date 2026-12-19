@@ -307,7 +307,7 @@ export function SessionScreen() {
         <>
           <LogEditor
             key={`title:${session.id}`}
-            label="Post title"
+            label="Your headline"
             placeholder={`e.g. "Rivered twice and still up"`}
             initial={me.post_title}
             onSave={(t) => setMyPostTitle(session.id, t)}
@@ -317,7 +317,7 @@ export function SessionScreen() {
           <LogEditor
             key={`me:${session.id}`}
             label="Caption"
-            placeholder="Your notes from the night. They go on the feed with your result."
+            placeholder="Your notes from the night. They go on the session's post next to your result."
             initial={me.log}
             onSave={(t) => setMyLog(session.id, t)}
           />

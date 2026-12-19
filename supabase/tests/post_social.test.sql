@@ -44,22 +44,22 @@ select pg_temp.act_as('00000000-0000-0000-0000-00000000000a');
 select lives_ok($$ select public.set_my_post_title('20000000-0000-0000-0000-000000000001', '  My friends are home  ') $$, 'a player names their post');
 select throws_ok($$ select public.set_my_post_title('20000000-0000-0000-0000-000000000001', repeat('x', 81)) $$, 'P0001', 'text_too_long', 'titles are 80 characters at most');
 select is((select f -> 'players' -> 0 ->> 'title' from jsonb_array_elements(public.feed(p_view => 'people')) f
-            where f ->> 'key' = 'person:20000000-0000-0000-0000-000000000001:00000000-0000-0000-0000-00000000000a'),
-          'My friends are home', 'the title is trimmed and on the post');
+            where f ->> 'key' = 'group:20000000-0000-0000-0000-000000000001:'),
+          'My friends are home', 'the title is trimmed and next to her name on the session''s post');
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000f');
 select throws_ok($$ select public.set_my_post_title('20000000-0000-0000-0000-000000000001', 'x') $$, 'P0001', 'not_allowed', 'only players name their posts');
 
--- Tags: on Alice's own post, named players carry their profile; unknown ones don't.
+-- Tags: on the session's post, named players carry their profile; unknown ones don't.
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000a');
-select is((select f -> 'others' -> 0 ->> 'username' from jsonb_array_elements(public.feed(p_view => 'people')) f
-            where f ->> 'key' = 'person:20000000-0000-0000-0000-000000000001:00000000-0000-0000-0000-00000000000a'),
-          'bob', 'group members see everyone else at the table tagged');
+select is((select f -> 'players' -> 1 ->> 'username' from jsonb_array_elements(public.feed(p_view => 'people')) f
+            where f ->> 'key' = 'group:20000000-0000-0000-0000-000000000001:'),
+          'bob', 'group members see everyone at the table tagged');
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000d');
-select is((select f -> 'others' -> 0 ->> 'userId' from jsonb_array_elements(public.feed(p_view => 'people')) f
-            where f ->> 'key' = 'person:20000000-0000-0000-0000-000000000001:00000000-0000-0000-0000-00000000000a'),
+select is((select f -> 'players' -> 1 ->> 'userId' from jsonb_array_elements(public.feed(p_view => 'people')) f
+            where f ->> 'key' = 'group:20000000-0000-0000-0000-000000000001:'),
           null, 'people you cannot name stay untagged');
 
--- Likes: Bob likes the group post; Dave (Alice's friend) likes Alice's own post.
+-- Likes: Bob likes the group post; so does Dave (Alice's friend, outside the group).
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000b');
 select is(public.toggle_post_like('group:20000000-0000-0000-0000-000000000001:'), '{"liked": true, "likes": 1}'::jsonb, 'a member likes the group post');
 select is((select (f ->> 'likes')::int from jsonb_array_elements(public.feed()) f), 1, 'the feed counts it');
@@ -68,26 +68,26 @@ select is(public.toggle_post_like('group:20000000-0000-0000-0000-000000000001:')
 select public.toggle_post_like('group:20000000-0000-0000-0000-000000000001:');
 
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000d');
-select is(public.toggle_post_like('person:20000000-0000-0000-0000-000000000001:00000000-0000-0000-0000-00000000000a'),
-          '{"liked": true, "likes": 1}'::jsonb, 'a friend likes a person post');
-select throws_ok($$ select public.toggle_post_like('group:20000000-0000-0000-0000-000000000001:') $$, 'P0001', 'not_allowed', 'non-members cannot like the group post');
+select is(public.toggle_post_like('group:20000000-0000-0000-0000-000000000001:'),
+          '{"liked": true, "likes": 2}'::jsonb, 'a friend of a player likes the same post');
+select throws_ok($$ select public.toggle_post_like('person:20000000-0000-0000-0000-000000000001:00000000-0000-0000-0000-00000000000a') $$, 'P0001', 'not_allowed', 'group sessions have no person posts any more');
 select throws_ok($$ select public.toggle_post_like('person:20000000-0000-0000-0000-000000000001:00000000-0000-0000-0000-00000000000b') $$, 'P0001', 'not_allowed', 'or a stranger''s post they cannot see');
 select throws_ok($$ select public.toggle_post_like('person:20000000-0000-0000-0000-000000000002:00000000-0000-0000-0000-00000000000a') $$, 'P0001', 'not_allowed', 'live sessions are not posts yet');
 select throws_ok($$ select public.toggle_post_like('nonsense') $$, 'P0001', 'not_allowed', 'made-up keys are refused');
 select is((select count(*)::int from public.post_likes), 0, 'the tables cannot be read directly');
 
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000f');
-select throws_ok($$ select public.post_comments('person:20000000-0000-0000-0000-000000000001:00000000-0000-0000-0000-00000000000a') $$, 'P0001', 'not_allowed', 'strangers cannot read comments');
+select throws_ok($$ select public.post_comments('group:20000000-0000-0000-0000-000000000001:') $$, 'P0001', 'not_allowed', 'strangers cannot read comments');
 
 -- Comments
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000d');
-select is(public.add_post_comment('person:20000000-0000-0000-0000-000000000001:00000000-0000-0000-0000-00000000000a', '  nice run  ') ->> 'body', 'nice run', 'a friend comments');
-select throws_ok($$ select public.add_post_comment('person:20000000-0000-0000-0000-000000000001:00000000-0000-0000-0000-00000000000a', '   ') $$, 'P0001', 'empty_comment', 'blank comments are refused');
-select is((public.post_comments('person:20000000-0000-0000-0000-000000000001:00000000-0000-0000-0000-00000000000a') -> 0 ->> 'canDelete')::boolean, true, 'you can delete your own comment');
+select is(public.add_post_comment('group:20000000-0000-0000-0000-000000000001:', '  nice run  ') ->> 'body', 'nice run', 'a friend of a player comments');
+select throws_ok($$ select public.add_post_comment('group:20000000-0000-0000-0000-000000000001:', '   ') $$, 'P0001', 'empty_comment', 'blank comments are refused');
+select is((public.post_comments('group:20000000-0000-0000-0000-000000000001:') -> 0 ->> 'canDelete')::boolean, true, 'you can delete your own comment');
 
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000a');
 select is((select (f ->> 'comments')::int from jsonb_array_elements(public.feed(p_view => 'people')) f
-            where f ->> 'key' = 'person:20000000-0000-0000-0000-000000000001:00000000-0000-0000-0000-00000000000a'), 1, 'the feed counts comments');
+            where f ->> 'key' = 'group:20000000-0000-0000-0000-000000000001:'), 1, 'the feed counts comments');
 select is(public.add_post_comment('group:20000000-0000-0000-0000-000000000001:', 'gg all') ->> 'name', 'Alice', 'comments carry the author');
 
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000b');
@@ -107,7 +107,8 @@ select lives_ok(format('select public.delete_post_comment(%L)', (select id from 
 reset role;
 insert into public.blocks (blocker_id, blocked_id) values ('00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-00000000000d');
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000a');
-select is(jsonb_array_length(public.post_comments('person:20000000-0000-0000-0000-000000000001:00000000-0000-0000-0000-00000000000a')), 0, 'blocked people''s comments are hidden');
+select is((select count(*)::int from jsonb_array_elements(public.post_comments('group:20000000-0000-0000-0000-000000000001:')) c
+            where c ->> 'userId' = '00000000-0000-0000-0000-00000000000d'), 0, 'blocked people''s comments are hidden');
 
 select * from finish();
 rollback;
