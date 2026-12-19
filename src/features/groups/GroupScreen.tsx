@@ -58,8 +58,22 @@ export function startGameOptions(): {
 }
 
 /**
+ * The hero card's main button: "Start a game" normally, but while the group has a live
+ * session it's "Join live session" and opens that session (the newest, if there are more).
+ */
+export function primaryGameAction(liveSessionIds: string[]): {
+  title: string;
+  sessionId: string | null;
+} {
+  return liveSessionIds.length > 0
+    ? { title: "Join live session", sessionId: liveSessionIds[0] }
+    : { title: "Start a game", sessionId: null };
+}
+
+/**
  * A group's page: the cog (settings) in the header and, for owners and admins, the invite
- * icon under it; any live session; Start a game and View members; the leaderboard; and
+ * icon under it; any live session; Start a game (or Join live session while one is running)
+ * and View members; the leaderboard; and
  * recent sessions, five at a time.
  */
 export function GroupScreen() {
@@ -109,6 +123,12 @@ export function GroupScreen() {
         if (i < options.length) router.push(options[i].route(group.id));
       },
     );
+  }
+
+  const primary = primaryGameAction(liveSessions.map((s) => s.id));
+  function onPrimary() {
+    if (primary.sessionId) router.push(`/session/${primary.sessionId}`);
+    else startGame();
   }
 
   const mine = (state.data.mine ?? []).filter((r) => r.group_id === group.id);
@@ -180,7 +200,7 @@ export function GroupScreen() {
         </View>
         <View style={styles.actions}>
           <View style={styles.flex}>
-            <Button title="Start a game" onPress={startGame} />
+            <Button title={primary.title} onPress={onPrimary} />
           </View>
           <View style={styles.flex}>
             <Button title="Members" variant="secondary" onPress={() => router.push(`/group/${group.id}/members`)} />
@@ -211,7 +231,7 @@ export function GroupScreen() {
               emoji="🎲"
               title="No finished sessions yet"
               text="Sessions show up here when they end, and everyone's results count toward the leaderboard."
-              action={{ title: "Start a game", onPress: startGame }}
+              action={{ title: primary.title, onPress: onPrimary }}
             />
           ) : null}
           {pastSessions.slice(0, sessionCount).map((s) => (
