@@ -1,17 +1,26 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { ActionSheetIOS, Alert, StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { ActionSheetIOS, Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { getMyGroupRole, listGroupMembers } from '../../api/groups';
-import { listMyGuests, mergeGuest } from '../../api/guests';
+import { listGuestSessions, listMyGuests, mergeGuest, type GuestSession } from '../../api/guests';
 import { toApiError } from '../../api/rpc';
+import type { GroupMember } from '../../api/types';
 import { formatMoney, moneyTone } from '../../lib/money';
 import { useAsync } from '../../lib/useAsync';
 import { Avatar } from '../../ui/Avatar';
+import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
+import { Card, SectionTitle } from '../../ui/Card';
+import { IconButton } from '../../ui/IconButton';
+import { Pill } from '../../ui/Pill';
+import { ScoreBoard, type ScoreBoardRow } from '../../ui/ScoreBoard';
 import { Screen } from '../../ui/Screen';
+import { SkeletonBlock } from '../../ui/Skeleton';
 import { ErrorView, Loading } from '../../ui/StateViews';
 import { colors, radius, space } from '../../ui/theme';
-import { Body } from '../../ui/Title';
+import { shortDate } from '../stats/bankrollGraph';
 
 /** What went wrong merging a guest, in words. */
 export function mergeErrorMessage(code: string, detail: string | undefined, guestName: string, personName: string): string {
@@ -29,10 +38,23 @@ export function mergeErrorMessage(code: string, detail: string | undefined, gues
   }
 }
 
+/** The guest page's scoreboard: sessions, best and worst night, and when they last played. */
+export function guestBoard(sessions: GuestSession[], money: (cents: number) => string): ScoreBoardRow[] {
+  const best = sessions.reduce<GuestSession | null>((b, x) => (!b || x.resultCents > b.resultCents ? x : b), null);
+  const worst = sessions.reduce<GuestSession | null>((w, x) => (!w || x.resultCents < w.resultCents ? x : w), null);
+  const tone = (c: number) => (c > 0 ? ('win' as const) : c < 0 ? ('loss' as const) : undefined);
+  const rows: ScoreBoardRow[] = [{ label: 'Sessions', value: String(sessions.length) }];
+  if (best && best.resultCents > 0) rows.push({ label: 'Best night', value: money(best.resultCents), tone: tone(best.resultCents) });
+  if (worst && worst.resultCents < 0) rows.push({ label: 'Worst night', value: money(worst.resultCents), tone: tone(worst.resultCents) });
+  if (sessions[0]) rows.push({ label: 'Last played', value: shortDate(Date.parse(sessions[0].endedAt), true) });
+  return rows;
+}
+
 /**
- * A guest's page (route /guest/<id>): their name, group, sessions and net there. The group's
- * owner and admins can merge the guest into a member's account once that person has joined:
- * every session moves over and the guest is removed.
+ * A guest's page (route /guest/<id>): a hero card with their name, group and net there, a
+ * scoreboard, a way to compare with them (a rivalry, like with anyone you've played), and their
+ * sessions. The group's owner and admins can merge the guest into a member's account from the
+ * ••• in the header once that person has joined: every session moves over and the guest is removed.
  */
 export function GuestScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -41,89 +63,163 @@ export function GuestScreen() {
   const groupId = guest?.groupId;
   const role = useAsync(async () => (groupId ? getMyGroupRole(groupId) : null), [groupId]);
   const members = useAsync(async () => (groupId ? listGroupMembers(groupId) : []), [groupId]);
+  const sessions = useAsync(() => listGuestSessions(id), [id]);
+  const [merging, setMerging] = useState(false);
 
   if (!guests.data) return guests.error ? <ErrorView onRetry={guests.reload} /> : <Loading />;
   if (!guest) return <ErrorView message="This guest has been merged into an account or removed." />;
   const g = guest;
   const canMerge = role.data === 'owner' || role.data === 'admin';
   const tone = moneyTone(g.resultCents);
+  const money = (c: number) => formatMoney(c, g.currency, { sign: true });
+  const list = sessions.data ?? [];
 
-  function merge() {
-    const people = members.data ?? [];
-    if (people.length === 0) return;
-    const options = [...people.map((m) => `${m.displayName} (@${m.username})`), 'Cancel'];
-    ActionSheetIOS.showActionSheetWithOptions(
-      {
-        title: `Merge ${g.displayName} into…`,
-        message: `Pick ${g.displayName}'s account. Everyone in ${g.groupName} is listed; ask them to join with the invite code if they're not here yet.`,
-        options,
-        cancelButtonIndex: people.length,
-      },
-      (i) => {
-        const person = people[i];
-        if (!person) return;
-        Alert.alert(
-          `Merge into ${person.displayName}?`,
-          `${g.displayName}'s ${g.sessionsPlayed === 1 ? 'session' : `${g.sessionsPlayed} sessions`} and results move to ${person.displayName}'s account, and the guest is removed. This can't be undone.`,
-          [
-            { text: 'Cancel', style: 'cancel' },
-            {
-              text: 'Merge',
-              style: 'destructive',
-              onPress: async () => {
-                try {
-                  await mergeGuest(g.id, person.userId);
-                  router.replace(`/user/${person.userId}`);
-                } catch (e) {
-                  const err = toApiError(e);
-                  Alert.alert("Couldn't merge", mergeErrorMessage(err.code, err.detail, g.displayName, person.displayName));
-                }
-              },
-            },
-          ],
-        );
-      },
+  function confirmMerge(person: GroupMember) {
+    Alert.alert(
+      `Merge into ${person.displayName}?`,
+      `${g.displayName}'s ${g.sessionsPlayed === 1 ? 'session' : `${g.sessionsPlayed} sessions`} and results move to ${person.displayName}'s account, and the guest is removed. This can't be undone.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Merge',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await mergeGuest(g.id, person.userId);
+              setMerging(false);
+              router.replace(`/user/${person.userId}`);
+            } catch (e) {
+              const err = toApiError(e);
+              Alert.alert("Couldn't merge", mergeErrorMessage(err.code, err.detail, g.displayName, person.displayName));
+            }
+          },
+        },
+      ],
     );
+  }
+
+  function showMenu() {
+    ActionSheetIOS.showActionSheetWithOptions({ options: ['Merge into an account', 'Cancel'], cancelButtonIndex: 1 }, (i) => {
+      if (i === 0) setMerging(true);
+    });
   }
 
   return (
     <Screen scroll>
-      <Stack.Screen options={{ title: g.displayName }} />
-      <View style={styles.top}>
-        <Avatar name={g.displayName} size={72} />
-        <View style={styles.topText}>
-          <Text style={styles.name}>{g.displayName}</Text>
-          <Text style={styles.sub}>{`Guest in ${g.groupName}`}</Text>
+      <Stack.Screen
+        options={{
+          title: g.displayName,
+          headerRight: canMerge ? () => <IconButton symbol="ellipsis" fallback="•••" label="Guest options" onPress={showMenu} size={20} /> : () => null,
+        }}
+      />
+      <Card>
+        <View style={styles.top}>
+          <Avatar name={g.displayName} size={64} />
+          <View style={styles.topText}>
+            <View style={styles.nameLine}>
+              <Text style={styles.name}>{g.displayName}</Text>
+              <Badge title="Guest" tone="muted" />
+            </View>
+            <Text style={styles.sub}>{`${g.groupName} · no account yet`}</Text>
+          </View>
         </View>
-      </View>
-      <View style={styles.card}>
-        <Text style={styles.label}>Sessions</Text>
-        <Text style={styles.value}>{String(g.sessionsPlayed)}</Text>
-        <Text style={styles.label}>Net</Text>
-        <Text style={[styles.value, tone && { color: colors[tone] }]}>{formatMoney(g.resultCents, g.currency, { sign: true })}</Text>
-      </View>
-      <Body muted>
-        {"Guests don't have an account. The host adds them to a session and enters their buy-ins and cash-out. If they make an account and join the group, their stats can be merged into it."}
-      </Body>
-      {canMerge ? <Button title="Merge into an account" onPress={merge} /> : null}
-      {!canMerge && role.data ? <Body muted>The group owner or an admin can merge this guest into an account.</Body> : null}
+        <Text style={styles.label}>Net in this group</Text>
+        <Text style={[styles.net, tone && { color: colors[tone] }]}>{money(g.resultCents)}</Text>
+        {sessions.data ? <ScoreBoard rows={guestBoard(list, money)} /> : <SkeletonBlock width="100%" height={120} />}
+        <View style={styles.compare}>
+          <Button
+            title="Compare with me"
+            variant="secondary"
+            onPress={() => router.push({ pathname: '/rival/[id]', params: { id: g.id, guest: '1' } })}
+          />
+        </View>
+      </Card>
+      {list.length > 0 ? (
+        <>
+          <View style={styles.sectionLine}>
+            <SectionTitle>Sessions</SectionTitle>
+            <Text style={styles.count}>{String(list.length)}</Text>
+          </View>
+          <View style={styles.list}>
+            {list.map((x, i) => (
+              <Pressable
+                key={x.sessionId}
+                accessibilityRole="button"
+                accessibilityLabel={`Open ${x.title}`}
+                onPress={() => router.push(`/session/${x.sessionId}`)}
+                style={({ pressed }) => [styles.session, i > 0 && styles.divider, pressed && styles.pressed]}
+              >
+                <View style={styles.flex}>
+                  <Text style={styles.sessionTitle}>{x.title}</Text>
+                  <Text style={styles.sub}>{shortDate(Date.parse(x.endedAt), true)}</Text>
+                </View>
+                <Text style={[styles.result, moneyTone(x.resultCents) && { color: colors[moneyTone(x.resultCents)!] }]}>{money(x.resultCents)}</Text>
+                <Text style={styles.chev}>›</Text>
+              </Pressable>
+            ))}
+          </View>
+        </>
+      ) : null}
+      {merging ? (
+        <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setMerging(false)}>
+          <SafeAreaView style={styles.sheet} edges={['bottom']}>
+            <Text style={styles.sheetTitle} accessibilityRole="header">{`Merge ${g.displayName} into…`}</Text>
+            <Text style={[styles.sub, styles.sheetSub]}>
+              {`${g.sessionsPlayed === 1 ? '1 session moves' : `${g.sessionsPlayed} sessions move`} to their account.`}
+            </Text>
+            <ScrollView contentContainerStyle={styles.sheetBody}>
+              <View style={styles.list}>
+                {(members.data ?? []).map((m, i) => (
+                  <View key={m.userId} style={[styles.member, i > 0 && styles.divider]}>
+                    <Avatar name={m.displayName} path={m.avatarUrl} size={38} />
+                    <View style={styles.flex}>
+                      <Text style={styles.sessionTitle}>{m.displayName}</Text>
+                      <Text style={styles.sub}>{`@${m.username}`}</Text>
+                    </View>
+                    <Pill title="Merge" label={`Merge into ${m.displayName}`} onPress={() => confirmMerge(m)} />
+                  </View>
+                ))}
+              </View>
+            </ScrollView>
+            <View style={styles.sheetFooter}>
+              <Button title="Cancel" variant="secondary" onPress={() => setMerging(false)} />
+            </View>
+          </SafeAreaView>
+        </Modal>
+      ) : null}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  top: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  top: { flexDirection: 'row', alignItems: 'center', gap: space.md, marginBottom: space.sm },
   topText: { flex: 1, gap: 2 },
-  name: { color: colors.text, fontSize: 24, fontWeight: '800' },
-  sub: { color: colors.muted, fontSize: 15 },
-  card: {
-    gap: 2,
-    padding: space.md,
+  nameLine: { flexDirection: 'row', alignItems: 'center', gap: space.sm, flexWrap: 'wrap' },
+  name: { color: colors.text, fontSize: 22, fontWeight: '800' },
+  sub: { color: colors.muted, fontSize: 13 },
+  label: { color: colors.muted, fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.6 },
+  net: { color: colors.text, fontSize: 40, fontWeight: '800', fontVariant: ['tabular-nums'], marginBottom: space.sm },
+  compare: { marginTop: space.sm },
+  sectionLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  count: { color: colors.muted, fontSize: 13 },
+  list: {
+    paddingHorizontal: space.md,
     borderRadius: radius.md,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
   },
-  label: { color: colors.muted, fontSize: 13, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.8 },
-  value: { color: colors.text, fontSize: 20, fontWeight: '700', marginBottom: space.sm },
+  session: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: space.sm + 4 },
+  member: { flexDirection: 'row', alignItems: 'center', gap: space.sm + 4, paddingVertical: space.sm + 2 },
+  divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  flex: { flex: 1, gap: 2 },
+  sessionTitle: { color: colors.text, fontSize: 16, fontWeight: '600' },
+  result: { color: colors.text, fontSize: 15, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  chev: { color: colors.muted, fontSize: 20 },
+  pressed: { opacity: 0.6 },
+  sheet: { flex: 1, backgroundColor: colors.background },
+  sheetTitle: { color: colors.text, fontSize: 22, fontWeight: '800', paddingHorizontal: space.md, paddingTop: space.md },
+  sheetSub: { paddingHorizontal: space.md, paddingTop: 2, paddingBottom: space.sm },
+  sheetBody: { padding: space.md },
+  sheetFooter: { padding: space.md },
 });
