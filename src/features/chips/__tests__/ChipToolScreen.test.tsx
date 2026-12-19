@@ -6,7 +6,14 @@ import { ActionSheetIOS } from 'react-native';
 
 // The header's gold + renders in place, so tests can press it.
 jest.mock('expo-router', () => ({
-  Stack: { Screen: ({ options }: { options?: { headerRight?: () => React.ReactNode } }) => options?.headerRight?.() ?? null },
+  Stack: {
+    Screen: ({ options }: { options?: { headerLeft?: () => React.ReactNode; headerRight?: () => React.ReactNode } }) => (
+      <>
+        {options?.headerLeft?.()}
+        {options?.headerRight?.()}
+      </>
+    ),
+  },
 }));
 jest.mock('../../../api/people', () => ({ listFriends: jest.fn().mockResolvedValue([]) }));
 jest.mock('../../../api/chipStacks', () => ({
@@ -47,8 +54,10 @@ test('saved stacks are listed, and a new one can be saved', async () => {
   await fireEvent.press(screen.getByRole('button', { name: 'Add a chip colour' }));
   await fireEvent.changeText(screen.getByLabelText('White value'), '1');
   await fireEvent.changeText(screen.getByLabelText('In standard stack'), '20');
-  expect(screen.getByText('Standard stack: 20.00')).toBeTruthy();
-  await fireEvent.press(screen.getByRole('button', { name: 'Save stack' }));
+  expect(screen.getAllByText('Standard 20.00').length).toBeGreaterThan(0);
+  expect(screen.getByText('Standard stack')).toBeTruthy();
+  expect(screen.getByText('Big game')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
   await waitFor(() => expect(saveChipStack).toHaveBeenCalledWith(null, 'Big game', [{ color: 'white', valueCents: 100, standardCount: 20 }]));
 });
 
@@ -95,3 +104,15 @@ function chooseFromSheet(label: string) {
     .spyOn(ActionSheetIOS, 'showActionSheetWithOptions')
     .mockImplementationOnce((o, cb) => cb((o.options as string[]).indexOf(label)));
 }
+
+test('editing a stack shows a live preview, and Cancel goes back', async () => {
+  await render(<ChipToolScreen />);
+  await fireEvent.press(await screen.findByRole('button', { name: 'Edit $20 buy-in' }));
+  expect(screen.getByText('Preview')).toBeTruthy();
+  expect(screen.getByText('Standard stack')).toBeTruthy();
+  expect(screen.getByText('20.00')).toBeTruthy();
+  await fireEvent.changeText(screen.getByLabelText('Stack name'), 'Twenty');
+  expect(screen.getByText('Twenty')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+  expect(await screen.findByText('$20 buy-in')).toBeTruthy();
+});

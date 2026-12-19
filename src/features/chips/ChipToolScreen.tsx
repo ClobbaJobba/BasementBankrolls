@@ -1,6 +1,6 @@
 import { Stack } from 'expo-router';
 import { useState } from 'react';
-import { Alert, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import {
   addSharedChipStack,
@@ -19,9 +19,10 @@ import { useAsync } from '../../lib/useAsync';
 import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
 import { Card, SectionTitle } from '../../ui/Card';
-import { CreatedByTag } from '../../ui/CreatedByTag';
 import { EmptyState } from '../../ui/EmptyState';
+import { FormGroup } from '../../ui/FormGroup';
 import { HeaderAddButton } from '../../ui/HeaderAddButton';
+import { HeaderTextButton } from '../../ui/HeaderTextButton';
 import { IconButton } from '../../ui/IconButton';
 import { Screen } from '../../ui/Screen';
 import { ShareInbox } from '../../ui/ShareInbox';
@@ -92,7 +93,7 @@ export function ChipToolScreen() {
   if (sharing) {
     return (
       <>
-        <Stack.Screen options={{ headerRight: () => null }} />
+        <Stack.Screen options={{ headerLeft: undefined, headerRight: () => null }} />
         <ShareWithFriends
           title={`Share ${sharing.name}`}
           intro="Friends you pick can add this chip stack to their own stacks. It shows who created it."
@@ -130,7 +131,7 @@ export function ChipToolScreen() {
 
   const header = (
     <Stack.Screen
-      options={{ title: 'Chip Denominations', headerRight: () => <HeaderAddButton label="Save a new stack" onPress={() => setEditing('new')} /> }}
+      options={{ title: 'Chip Denominations', headerLeft: undefined, headerRight: () => <HeaderAddButton label="Save a new stack" onPress={() => setEditing('new')} /> }}
     />
   );
 
@@ -243,22 +244,53 @@ function ChipStackForm({ stack, onShare, onDone }: { stack: ChipStack | null; on
     ]);
   }
 
+  const preview: ChipStack = { id: stack?.id ?? 'new', name: name.trim() || 'New stack', chips: parsed.ok ? parsed.chips : [], createdByName: stack?.createdByName ?? null };
+
   return (
     <Screen scroll>
-      <Stack.Screen options={{ title: stack ? 'Edit stack' : 'New stack', headerRight: () => null }} />
-      {stack ? <CreatedByTag name={stack.createdByName} /> : null}
-      <TextField label="Stack name" value={name} onChangeText={setName} placeholder="$20 buy-in" error={problem?.field === 'name' ? problem.text : null} />
-      <Text style={styles.muted}>
-        {stackCents === undefined
-          ? 'Set what each colour is worth, and how many of each a standard buy-in gets.'
-          : `Standard stack: ${formatAmount(stackCents)}`}
-      </Text>
-      <ChipRowsEditor rows={rows} onChange={setRows} errorFor={(i) => (problem?.field === `chip:${i}` ? problem.text : null)} />
+      <Stack.Screen
+        options={{
+          title: stack ? 'Edit stack' : 'New stack',
+          headerLeft: () => <HeaderTextButton title="Cancel" onPress={() => void onDone()} />,
+          headerRight: () => <HeaderTextButton title="Save" bold busy={busy} onPress={() => void save()} />,
+        }}
+      />
+      <Card>
+        <Text style={styles.label}>Preview</Text>
+        <View style={styles.nameLine}>
+          <Text style={styles.name} numberOfLines={1}>
+            {preview.name}
+          </Text>
+          <Badge title={stackBadge(preview.chips)} tone={stackCents === undefined ? 'muted' : 'gold'} />
+        </View>
+        <Text style={styles.detail}>
+          {stack?.createdByName ? `${colourCount(preview.chips)} · created by ${stack.createdByName}` : colourCount(preview.chips)}
+        </Text>
+        {preview.chips.length > 0 ? (
+          <View style={styles.strip}>
+            <ChipStackView chips={preview.chips} spread />
+          </View>
+        ) : null}
+      </Card>
+      <FormGroup>
+        <TextField variant="row" label="Stack name" value={name} onChangeText={setName} placeholder="$20 buy-in" error={problem?.field === 'name' ? problem.text : null} />
+      </FormGroup>
+      <SectionTitle>Chips</SectionTitle>
+      <ChipRowsEditor
+        rows={rows}
+        onChange={setRows}
+        errorFor={(i) => (problem?.field === `chip:${i}` ? problem.text : null)}
+        formatTotal={formatAmount}
+      />
       {problem?.field === 'rows' ? <Text style={styles.error}>{problem.text}</Text> : null}
-      <Button title="Save stack" onPress={save} busy={busy} />
+      <Text style={styles.muted}>Set what each colour is worth, and how many of each a standard buy-in gets.</Text>
       {onShare ? <Button title="Share with friends" variant="secondary" onPress={onShare} /> : null}
-      {stack ? <Button title="Delete stack" variant="danger" onPress={remove} /> : null}
-      <Button title="Cancel" variant="secondary" onPress={() => void onDone()} />
+      {stack ? (
+        <Pressable accessibilityRole="button" accessibilityLabel="Delete stack" onPress={remove} style={styles.delete} hitSlop={8}>
+          <Text style={styles.deleteText}>Delete stack</Text>
+          <Text style={styles.muted}>Sessions that use these chips keep them.</Text>
+        </Pressable>
+      ) : null}
     </Screen>
   );
 }
@@ -272,5 +304,8 @@ const styles = StyleSheet.create({
   name: { color: colors.text, fontSize: 17, fontWeight: '700', flexShrink: 1 },
   detail: { color: colors.muted, fontSize: 14 },
   sectionLine: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginTop: space.xs },
+  label: { color: colors.muted, fontSize: 12, fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase' },
+  delete: { alignItems: 'center', gap: 2, paddingVertical: space.sm },
+  deleteText: { color: colors.loss, fontSize: 16, fontWeight: '700' },
   strip: { borderRadius: radius.sm, backgroundColor: colors.background, paddingVertical: space.sm + 4, paddingHorizontal: space.sm },
 });
