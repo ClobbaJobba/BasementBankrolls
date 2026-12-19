@@ -10,6 +10,7 @@ import { flipResult } from './results';
 export const flipsGame: GameModule = {
   key: 'flips',
   label: 'Flips',
+  icon: '🪙',
   isSideGame: false,
   liveSessions: false,
   load: loadFlipLog,

@@ -5,12 +5,12 @@ import {
   useLocalSearchParams,
 } from "expo-router";
 import { useCallback, useState } from "react";
-import { ActionSheetIOS, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 
 import { getGroup, listGroupMembers, listJoinRequests } from "../../api/groups";
 import { listGroupSessions } from "../../api/sessions";
 import { getMyResults } from "../../api/stats";
-import { getGame, loggedGames } from "../../games/registry";
+import { getGame } from "../../games/registry";
 import { useAuth } from "../../lib/auth";
 import { formatMoney } from "../../lib/money";
 import { sessionTitle } from "../../lib/sessionTitle";
@@ -39,23 +39,6 @@ const groupTabName: Record<GroupTab, string> = { leaderboard: "Leaderboard", ses
 
 /** Recent sessions show this many at a time. */
 export const SESSIONS_PAGE = 5;
-
-/** What "Start a game" offers: a live session, then each game that's logged afterwards. */
-export function startGameOptions(): {
-  title: string;
-  route: (groupId: string) => string;
-}[] {
-  return [
-    {
-      title: "Start a live session",
-      route: (id) => `/group/${id}/new-session`,
-    },
-    ...loggedGames().map((g) => ({
-      title: g.logEntry?.buttonTitle ?? `Log ${g.label}`,
-      route: (id: string) => `/group/${id}/log/${g.key}`,
-    })),
-  ];
-}
 
 /**
  * The hero card's main button: "Start a game" normally, but while the group has a live
@@ -112,17 +95,7 @@ export function GroupScreen() {
     sessionTitle(s, s.presetName ?? group.name);
 
   function startGame() {
-    const options = startGameOptions();
-    ActionSheetIOS.showActionSheetWithOptions(
-      {
-        title: "Start a game",
-        options: [...options.map((o) => o.title), "Cancel"],
-        cancelButtonIndex: options.length,
-      },
-      (i) => {
-        if (i < options.length) router.push(options[i].route(group.id));
-      },
-    );
+    router.push(`/group/${group.id}/start`);
   }
 
   const primary = primaryGameAction(liveSessions.map((s) => s.id));

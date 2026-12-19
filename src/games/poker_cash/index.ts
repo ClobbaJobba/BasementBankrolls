@@ -8,6 +8,7 @@ import { summarizePoker } from './summary';
 export const pokerCashGame: GameModule = {
   key: 'poker_cash',
   label: 'Poker',
+  icon: '♠',
   isSideGame: false,
   load: loadBuyIns,
   realtimeTables: ['buy_ins'],
