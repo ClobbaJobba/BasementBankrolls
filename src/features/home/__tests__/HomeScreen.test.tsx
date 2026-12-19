@@ -49,11 +49,9 @@ test('a live session gets a hero card with its clock', async () => {
   expect(mockPush).toHaveBeenCalledWith('/session/s1');
 });
 
-test('the + asks whether to create or join', () => {
-  const sheet = jest.spyOn(ActionSheetIOS, 'showActionSheetWithOptions').mockImplementation((_o, cb) => cb(0));
+test('the + opens Add a group', () => {
   addGroup();
   expect(mockPush).toHaveBeenCalledWith('/group/new');
-  sheet.mockRestore();
 });
 
 test('a group with a session going shows LIVE', async () => {
@@ -75,18 +73,3 @@ test('invite codes ignore case, spaces and dashes, and must be 6 characters', ()
   expect(cleanInviteCode('ABC')).toBeNull();
 });
 
-test('joining with a code sends a request', async () => {
-  const { requestToJoin } = jest.requireMock('../../../api/groups') as { requestToJoin: jest.Mock };
-  requestToJoin.mockResolvedValue({ groupId: 'g2', groupName: 'Sunday', status: 'requested' });
-  const prompt = jest.spyOn(Alert, 'prompt').mockImplementation(() => undefined);
-  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
-  const sheet = jest.spyOn(ActionSheetIOS, 'showActionSheetWithOptions').mockImplementation((_o, cb) => cb(1));
-  addGroup();
-  sheet.mockRestore();
-  const buttons = prompt.mock.calls[0][2] as { text: string; onPress?: (v: string) => void }[];
-  buttons.find((b) => b.text === 'Join')?.onPress?.('k7qm3p');
-  await waitFor(() => expect(alert).toHaveBeenCalledWith('Request sent', expect.stringContaining('Sunday')));
-  expect(requestToJoin).toHaveBeenCalledWith('K7QM3P');
-  prompt.mockRestore();
-  alert.mockRestore();
-});

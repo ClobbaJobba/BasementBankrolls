@@ -1,32 +1,82 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { ActionSheetIOS } from 'react-native';
 import { router } from 'expo-router';
 
-import { NewGroupScreen } from '../NewGroupScreen';
-import { createGroup } from '../../../api/groups';
+import { NewGroupScreen, typedCode } from '../NewGroupScreen';
+import { createGroup, requestToJoin, setGroupDescription, updateGroupSettings } from '../../../api/groups';
 
-jest.mock('expo-router', () => ({ router: { replace: jest.fn(), push: jest.fn() } }));
-jest.mock('../../../api/groups', () => ({ createGroup: jest.fn() }));
+jest.mock('expo-router', () => ({
+  router: { replace: jest.fn(), push: jest.fn(), back: jest.fn() },
+  // Renders the header's buttons, so tests can press them.
+  Stack: {
+    Screen: ({ options }: { options?: { headerRight?: () => unknown } }) => (options?.headerRight ? options.headerRight() : null),
+  },
+}));
+jest.mock('expo-image', () => ({ Image: () => null }));
+jest.mock('../../../ui/Avatar', () => ({ Avatar: () => null }));
+jest.mock('../../../api/avatars', () => ({ pickAvatar: jest.fn(), setGroupPicture: jest.fn() }));
+jest.mock('../../../api/groups', () => ({
+  ...jest.requireActual('../../../api/groups'),
+  createGroup: jest.fn(),
+  requestToJoin: jest.fn(),
+  setGroupDescription: jest.fn(),
+  updateGroupSettings: jest.fn(),
+}));
+jest.mock('../../../lib/supabase', () => ({ supabase: {} }));
 
 const create = createGroup as jest.Mock;
 
 beforeEach(() => {
-  create.mockReset();
-  (router.replace as jest.Mock).mockReset();
+  jest.clearAllMocks();
+  (setGroupDescription as jest.Mock).mockResolvedValue(undefined);
+  (updateGroupSettings as jest.Mock).mockResolvedValue(undefined);
 });
 
-test('asks for a name before creating', async () => {
+test('Create stays off until there is a name', async () => {
   await render(<NewGroupScreen />);
-  await fireEvent.press(screen.getByRole('button', { name: 'Create group' }));
-  expect(await screen.findByText('Give the group a name (up to 60 characters).')).toBeTruthy();
+  expect(screen.getByText('Your group')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Create' }));
   expect(create).not.toHaveBeenCalled();
 });
 
-test('creates the group in the chosen currency and opens it', async () => {
+test('creates the group with its description, currency and starters, and opens it', async () => {
   create.mockResolvedValue({ id: 'g1' });
+  jest.spyOn(ActionSheetIOS, 'showActionSheetWithOptions').mockImplementation((o, cb) => cb(o.options.indexOf('CAD')));
   await render(<NewGroupScreen />);
-  await fireEvent.changeText(screen.getByLabelText('Group name'), ' Friday Night ');
-  await fireEvent.press(screen.getByRole('radio', { name: 'CAD' }));
-  await fireEvent.press(screen.getByRole('button', { name: 'Create group' }));
+  await fireEvent.changeText(screen.getByLabelText('Name'), ' Friday Night ');
+  await fireEvent.changeText(screen.getByLabelText('Description'), 'Low stakes');
+  await fireEvent.press(screen.getByRole('button', { name: 'Currency: USD' }));
+  await fireEvent.press(screen.getByRole('tab', { name: 'Owner and admins' }));
+  expect(screen.getByText('Friday Night')).toBeTruthy();
+  expect(screen.getByText('Just you · CAD')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Create' }));
   await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/group/g1'));
   expect(create).toHaveBeenCalledWith('Friday Night', 'CAD');
+  expect(setGroupDescription).toHaveBeenCalledWith('g1', 'Low stakes');
+  expect(updateGroupSettings).toHaveBeenCalledWith('g1', { name: 'Friday Night', currency: 'CAD', sessionStarters: 'admins' });
+});
+
+test('joining with a code sends a request and says so', async () => {
+  (requestToJoin as jest.Mock).mockResolvedValue({ groupId: 'g2', groupName: 'Sunday', status: 'requested' });
+  await render(<NewGroupScreen />);
+  await fireEvent.press(screen.getByRole('tab', { name: 'Join' }));
+  await fireEvent.changeText(screen.getByLabelText('Invite code'), 'k7q-m3p');
+  expect(screen.getByText('P')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Join' }));
+  expect(await screen.findByText('Request sent')).toBeTruthy();
+  expect(screen.getByText('Sunday')).toBeTruthy();
+  expect(requestToJoin).toHaveBeenCalledWith('K7QM3P');
+});
+
+test('a code for a group you are in opens it', async () => {
+  (requestToJoin as jest.Mock).mockResolvedValue({ groupId: 'g2', groupName: 'Sunday', status: 'member' });
+  await render(<NewGroupScreen />);
+  await fireEvent.press(screen.getByRole('tab', { name: 'Join' }));
+  await fireEvent.changeText(screen.getByLabelText('Invite code'), 'K7QM3P');
+  await fireEvent.press(screen.getByRole('button', { name: 'Join' }));
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/group/g2'));
+});
+
+test('code boxes take letters and digits only, six at most', () => {
+  expect(typedCode(' k7q-m3p9 ')).toBe('K7QM3P');
 });

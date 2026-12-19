@@ -22,54 +22,9 @@ export function peopleCount(n: number): string {
   return `${n} ${n === 1 ? "person" : "people"}`;
 }
 
-/** Asks for a group's invite code, then sends a request to join (or opens it, if you're in). */
-export function promptJoinGroup(problem?: string) {
-  Alert.prompt(
-    "Join a group",
-    problem ??
-      "Enter the 6-character invite code from the group's owner or admin.",
-    [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Join",
-        onPress: (text?: string) => {
-          const code = cleanInviteCode(text ?? "");
-          if (!code) {
-            promptJoinGroup(
-              "Invite codes are 6 letters and numbers, like K7QM3P.",
-            );
-            return;
-          }
-          requestToJoin(code).then(
-            (r) => {
-              if (r.status === "member") router.push(`/group/${r.groupId}`);
-              else
-                Alert.alert(
-                  "Request sent",
-                  `You've asked to join ${r.groupName}. It shows up here once an owner or admin approves.`,
-                );
-            },
-            (e: unknown) =>
-              Alert.alert("Couldn't join", groupErrorText(toApiError(e).code)),
-          );
-        },
-      },
-    ],
-    "plain-text",
-    "",
-    "default",
-  );
-}
-
-/** The gold + on the Groups tab: create a group, or join one with an invite code. */
+/** The gold + on the Groups tab: opens Add a group, to create a group or join one with an invite code. */
 export function addGroup() {
-  ActionSheetIOS.showActionSheetWithOptions(
-    { title: "Add a group", options: ["Create a group", "Join with an invite code", "Cancel"], cancelButtonIndex: 2 },
-    (i) => {
-      if (i === 0) router.push("/group/new");
-      else if (i === 1) promptJoinGroup();
-    },
-  );
+  router.push("/group/new");
 }
 
 /** Your all-time net in each group, in that group's currency (only finished sessions count). */

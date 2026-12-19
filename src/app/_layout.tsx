@@ -40,7 +40,7 @@ function RootNavigator() {
       </Stack.Protected>
       <Stack.Protected guard={!!session && !!profile}>
         <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="group/new" options={{ headerShown: true, title: 'New group', presentation: 'modal' }} />
+        <Stack.Screen name="group/new" options={{ headerShown: true, title: 'Add a group', presentation: 'modal' }} />
         <Stack.Screen name="group/[id]/index" options={{ headerShown: true, title: '' }} />
         <Stack.Screen name="group/[id]/settings" options={{ headerShown: true, title: 'Group settings' }} />
         <Stack.Screen name="group/[id]/members" options={{ headerShown: true, title: 'Members' }} />
