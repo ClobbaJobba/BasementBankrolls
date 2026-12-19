@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { ActionSheetIOS, Alert } from 'react-native';
 
 import type { SessionPlayer } from '../../api/types';
@@ -170,6 +170,54 @@ describe('with chips', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Cash out $11.50' }));
     await waitFor(() => expect(alert).toHaveBeenCalled());
     expect(alert.mock.calls[0][0]).toBe('Cash out $11.50?');
+    alert.mockRestore();
+  });
+
+  test('Zero all clears the standard stack so a custom buy-in is counted from nothing', async () => {
+    const add = jest.requireMock('../poker_cash/api').addBuyIn as jest.Mock;
+    add.mockReset().mockResolvedValue({});
+    await render(<PokerPanel {...chipView('p1')} />);
+    // Not awaited: the press waits for the chip sheet to close.
+    void fireEvent.press(screen.getByRole('button', { name: 'Buy in' }));
+    expect(await screen.findByText('Total $6.00')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Zero all chips' }));
+    expect(screen.getByText('Total $0.00')).toBeTruthy();
+    expect(screen.getByLabelText('White chips').props.defaultValue).toBe('0');
+    await fireEvent.press(screen.getByRole('button', { name: 'More red' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'More red' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Buy in $2.00' }));
+    await waitFor(() => expect(add).toHaveBeenCalledWith('p1', 200));
+  });
+
+  test('a player who busted cashes out with no chips, without typing an amount', async () => {
+    (promptMoney as jest.Mock).mockClear();
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    await render(<PokerPanel {...chipView('p1')} />);
+    void fireEvent.press(screen.getByRole('button', { name: 'Cash out' }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Cash out $0.00' }));
+    await waitFor(() => expect(alert).toHaveBeenCalled());
+    expect(alert.mock.calls[0][0]).toBe('Cash out $0.00?');
+    expect(promptMoney).not.toHaveBeenCalled();
+    alert.mockRestore();
+  });
+
+  test('changing a cash-out starts from the chips counted last time', async () => {
+    (setCashOut as jest.Mock).mockClear();
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    const v = chipView('p2');
+    await render(<PokerPanel {...v} />);
+    void fireEvent.press(screen.getByRole('button', { name: 'Change cash-out' }));
+    await fireEvent.changeText(await screen.findByLabelText('Red chips'), '30');
+    await fireEvent.press(screen.getByRole('button', { name: 'Cash out $30.00' }));
+    await waitFor(() => expect(alert).toHaveBeenCalled());
+    const buttons = alert.mock.calls[0][2] as { text: string; onPress?: () => void }[];
+    buttons.find((b) => b.text === 'Cash out')?.onPress?.();
+    await waitFor(() => expect(setCashOut).toHaveBeenCalledWith('p2', 3000));
+    await waitFor(() => expect(v.refresh).toHaveBeenCalled());
+    await act(async () => {});
+    void fireEvent.press(screen.getByRole('button', { name: 'Change cash-out' }));
+    expect((await screen.findByLabelText('Red chips')).props.defaultValue).toBe('30');
+    expect(screen.getByText('Total $30.00')).toBeTruthy();
     alert.mockRestore();
   });
 

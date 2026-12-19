@@ -1,4 +1,5 @@
 import { router } from "expo-router";
+import { useState } from "react";
 import { ActionSheetIOS, Alert, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { toApiError } from "../../api/rpc";
@@ -18,7 +19,7 @@ import {
   setCashOut,
 } from "./api";
 import { ActivityLog } from "./ActivityLog";
-import { chipsOf, standardCounts, type ChipCounts } from "./chips";
+import { chipsOf, chipTotal, standardCounts, type ChipCounts } from "./chips";
 import { useChipCount } from "./ChipCountSheet";
 import { ChipLegend } from "./ChipLegend";
 import { describePokerSettings, type PokerSettings } from "./settings";
@@ -47,12 +48,18 @@ export function PokerPanel(view: SessionView) {
   const money = (c: number, sign = false) => formatMoney(c, currency, { sign });
   const chips = chipsOf(settings);
   const chipCount = useChipCount();
+  // The chips each player last counted out with on this phone, so "Change cash-out"
+  // starts from that pile instead of from nothing.
+  const [cashOutCounts, setCashOutCounts] = useState<Record<string, ChipCounts>>({});
 
   /**
    * Asks for an amount: a count of each chip colour when the game has chips (starting
    * from `initial`), otherwise the typed-amount prompt. Null if cancelled.
    */
-  async function askAmount(title: string, opts: { message?: string; typed?: number; initial?: ChipCounts; confirm: string }) {
+  async function askAmount(
+    title: string,
+    opts: { message?: string; typed?: number; initial?: ChipCounts; confirm: string; allowZero?: boolean; onCounts?(c: ChipCounts): void },
+  ) {
     if (chips.length > 0) {
       const r = await chipCount.count({
         title,
@@ -61,9 +68,13 @@ export function PokerPanel(view: SessionView) {
         initial: opts.initial,
         confirmLabel: (total) => `${opts.confirm} ${total}`,
         currency,
+        allowZero: opts.allowZero,
       });
       if (r === null) return null;
-      if (r.kind === "cents") return r.cents;
+      if (r.kind === "cents") {
+        opts.onCounts?.(r.counts);
+        return r.cents;
+      }
     }
     return promptMoney(title, opts.message, opts.typed);
   }
@@ -110,16 +121,34 @@ export function PokerPanel(view: SessionView) {
           if (cents !== null) await act(() => addBuyIn(line.player.id, cents));
         };
         const cashOutAction = async () => {
+          const playerId = line.player.id;
+          let counted: ChipCounts | undefined;
           const cents = await askAmount(`Cash out ${line.player.display_name}`, {
             message: chips.length > 0
-              ? `Count each colour. ${potMessage(unaccountedFor(summary), money)}`
+              ? `Count each colour they're leaving with. ${potMessage(unaccountedFor(summary), money)}`
               : potMessage(unaccountedFor(summary), money),
             typed: line.cashOut ?? undefined,
+            // Changing a cash-out starts from the chips counted last time, if they still add up.
+            initial: line.cashOut !== null && chipTotal(chips, cashOutCounts[playerId] ?? {}) === line.cashOut
+              ? cashOutCounts[playerId]
+              : undefined,
             confirm: "Cash out",
+            // A player who busted cashes out with no chips.
+            allowZero: true,
+            onCounts: (c) => {
+              counted = c;
+            },
           });
           if (cents === null) return;
+          const remember = () =>
+            setCashOutCounts((all) => {
+              const next = { ...all };
+              if (counted) next[playerId] = counted;
+              else delete next[playerId];
+              return next;
+            });
           if (!isMe) {
-            await act(() => setCashOut(line.player.id, cents));
+            if (await act(() => setCashOut(line.player.id, cents))) remember();
             return;
           }
           // Your own cash-out: confirm it, then open your note and photos.
@@ -128,7 +157,10 @@ export function PokerPanel(view: SessionView) {
             {
               text: "Cash out",
               onPress: async () => {
-                if (await act(() => setCashOut(line.player.id, cents))) router.push(`/session/${session.id}/wrap-up`);
+                if (await act(() => setCashOut(line.player.id, cents))) {
+                  remember();
+                  router.push(`/session/${session.id}/wrap-up`);
+                }
               },
             },
           ]);

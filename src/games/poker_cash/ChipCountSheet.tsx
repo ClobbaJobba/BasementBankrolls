@@ -18,6 +18,8 @@ export interface ChipCountRequest {
   /** The main button, given the total, e.g. (t) => `Buy in ${t}`. */
   confirmLabel(total: string): string;
   currency: string;
+  /** True when no chips is a real answer, like a player who busted cashing out $0. */
+  allowZero?: boolean;
 }
 
 const clamp = (n: number) => Math.max(0, Math.min(MAX_CHIP_COUNT, Math.floor(n)));
@@ -34,7 +36,18 @@ interface SheetProps extends ChipCountRequest {
  * − and +). The total updates as you go. "Type an amount instead" is there for odd cases,
  * like a player who left with chips that don't match the set.
  */
-export function ChipCountSheet({ visible, title, message, chips, initial, confirmLabel, currency, onFinish, onDismiss }: SheetProps) {
+export function ChipCountSheet({
+  visible,
+  title,
+  message,
+  chips,
+  initial,
+  confirmLabel,
+  currency,
+  allowZero,
+  onFinish,
+  onDismiss,
+}: SheetProps) {
   const [counts, setCounts] = useState<ChipCounts>(() => ({ ...initial }));
   // Bumped when − or + changes a count, so the text box shows the new number.
   const [version, setVersion] = useState(0);
@@ -45,6 +58,12 @@ export function ChipCountSheet({ visible, title, message, chips, initial, confir
     setCounts((c) => ({ ...c, [color]: clamp(n) }));
     if (fromStepper) setVersion((v) => v + 1);
   };
+  /** Every colour back to 0, so a custom pile can be counted up from nothing. */
+  const zeroAll = () => {
+    setCounts(Object.fromEntries(chips.map((c) => [c.color, 0])));
+    setVersion((v) => v + 1);
+  };
+  const anyChips = chips.some((c) => (counts[c.color] ?? 0) > 0);
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => onFinish(null)} onDismiss={onDismiss}>
@@ -54,6 +73,19 @@ export function ChipCountSheet({ visible, title, message, chips, initial, confir
             {title}
           </Text>
           {message ? <Text style={styles.message}>{message}</Text> : null}
+          <View style={styles.toolbar}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Zero all chips"
+              accessibilityState={{ disabled: !anyChips }}
+              disabled={!anyChips}
+              onPress={zeroAll}
+              hitSlop={8}
+              style={({ pressed }) => [styles.zero, !anyChips && styles.disabled, pressed && styles.pressed]}
+            >
+              <Text style={styles.zeroText}>Zero all</Text>
+            </Pressable>
+          </View>
           {chips.map((chip) => {
             const c = chipColor(chip.color);
             const n = counts[chip.color] ?? 0;
@@ -85,7 +117,7 @@ export function ChipCountSheet({ visible, title, message, chips, initial, confir
           <Text style={styles.total} accessibilityLiveRegion="polite">{`Total ${money(total)}`}</Text>
           <Button
             title={confirmLabel(money(total))}
-            disabled={total <= 0}
+            disabled={allowZero ? total < 0 : total <= 0}
             onPress={() => onFinish({ kind: 'cents', cents: total, counts })}
           />
           <Button title="Type an amount instead" variant="secondary" onPress={() => onFinish({ kind: 'manual' })} />
@@ -203,5 +235,15 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
   },
   total: { color: colors.accent, fontSize: 20, fontWeight: '700', textAlign: 'center', fontVariant: ['tabular-nums'] },
+  toolbar: { flexDirection: 'row', justifyContent: 'flex-end', marginBottom: -space.xs },
+  zero: {
+    paddingHorizontal: space.md,
+    paddingVertical: space.xs,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  zeroText: { color: colors.accent, fontSize: 15, fontWeight: '700' },
+  disabled: { opacity: 0.4 },
   pressed: { opacity: 0.6 },
 });
