@@ -9,7 +9,7 @@ import { colors } from '../../ui/theme';
 /** The gold + in the top bar, for the tabs that have a main action. */
 const ACTIONS: Record<string, TopBarAction> = {
   index: { label: 'Add a group', onPress: addGroup },
-  players: { label: 'Find people', onPress: () => router.push('/find-people') },
+  players: { label: 'Find people', onPress: () => router.push('/find') },
   you: { label: 'Add an outside game', onPress: () => router.push('/log/new') },
 };
 

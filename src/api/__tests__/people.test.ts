@@ -55,3 +55,10 @@ test('suggested people come with the group you share and games together', async 
   expect(await listSuggestedPeople(5)).toEqual([{ id: 'u3', username: 'sam', displayName: 'Sam', avatarPath: null, groupName: 'Friday', sessionsTogether: 6 }]);
   expect(rpc).toHaveBeenCalledWith('suggested_people', { p_limit: 5 });
 });
+
+test('suggestion reasons name up to two friends in common, else the group', () => {
+  const { suggestionReason } = jest.requireActual('../people') as typeof import('../people');
+  expect(suggestionReason({ mutualCount: 3, mutualNames: ['Ryan', 'Jess'], groupName: null })).toBe('Friends with Ryan, Jess and 1 more');
+  expect(suggestionReason({ mutualCount: 1, mutualNames: ['Sam'], groupName: 'Friday' })).toBe('Friends with Sam');
+  expect(suggestionReason({ mutualCount: 0, mutualNames: [], groupName: 'Friday' })).toBe('Plays in Friday');
+});
