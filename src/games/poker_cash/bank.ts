@@ -1,4 +1,5 @@
 import type { BuyIn } from '../../api/types';
+import type { PlayerTab } from './data';
 import type { PokerPlayerLine, PokerSummary } from './summary';
 
 /** How a buy-in was paid: into the cash box, by a payment app, or not yet. */
@@ -48,6 +49,8 @@ export interface Bank {
   unmarkedIn: number;
   /** The payouts nobody marked. */
   unmarkedOut: number;
+  /** Taken off tonight's payouts for debts from past games. */
+  olderDebts: number;
   /** Starting cash, plus cash in, minus cash out. Null until the starting cash is set. */
   inBox: number | null;
   /** Who still owes, after any cash-out. */
@@ -55,7 +58,7 @@ export interface Bank {
 }
 
 /** What came in and went out each way so far, and what should be in the cash box right now. */
-export function bankNow(summary: PokerSummary, floatCents: number | null, appPayouts: Record<string, number> = {}): Bank {
+export function bankNow(summary: PokerSummary, floatCents: number | null, appPayouts: Record<string, number> = {}, tabs: Record<string, PlayerTab> = {}): Bank {
   const buyIns = summary.lines.flatMap((l) => l.buyIns);
   const paidIn = (by: PaidBy | null) => total(buyIns.filter((b) => paidByOf(b) === by));
   const unmarkedIn = paidIn(null);
@@ -65,10 +68,15 @@ export function bankNow(summary: PokerSummary, floatCents: number | null, appPay
     owed: { by: 'owed', inCents: paidIn('owed'), outCents: 0 },
   };
   let unmarkedOut = 0;
+  let olderDebts = 0;
   const owes: Bank['owes'] = [];
   for (const line of summary.lines) {
     const owed = owedOn(line.buyIns);
-    const { pay, stillOwes } = cashOutWithDebt(line.cashOut ?? 0, owed);
+    const { pay: due, stillOwes } = cashOutWithDebt(line.cashOut ?? 0, owed);
+    // What went to past games stays in the box.
+    const taken = Math.min(tabs[line.player.id]?.taken ?? 0, due);
+    const pay = due - taken;
+    olderDebts += taken;
     // The cash-out may have been corrected since, so never more by app than there is to pay.
     const byApp = Math.min(appPayouts[line.player.id] ?? 0, pay);
     flows.app.outCents += byApp;
@@ -81,6 +89,7 @@ export function bankNow(summary: PokerSummary, floatCents: number | null, appPay
     flows,
     unmarkedIn,
     unmarkedOut,
+    olderDebts,
     inBox: floatCents === null ? null : floatCents + flows.cash.inCents - flows.cash.outCents,
     owes,
   };
@@ -88,4 +97,9 @@ export function bankNow(summary: PokerSummary, floatCents: number | null, appPay
 
 function total(buyIns: BuyIn[]): number {
   return buyIns.reduce((sum, b) => sum + b.amount_cents, 0);
+}
+
+/** How much more a player may owe the host: their limit, less past games and what they owe tonight. Can be below zero. */
+export function creditLeft(line: PokerPlayerLine, tab: PlayerTab): number {
+  return tab.limit - tab.past - cashOutWithDebt(line.cashOut ?? 0, owedOn(line.buyIns)).stillOwes;
 }

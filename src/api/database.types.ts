@@ -107,6 +107,114 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"credit_limits": {
+                  Row: {
+                    "group_id": string,"guest_id": string | null,"host_id": string,"id": string,"limit_cents": number,"updated_at": string,"user_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "group_id": string,"guest_id"?: string | null,"host_id": string,"id"?: string,"limit_cents": number,"updated_at"?: string,"user_id"?: string | null
+                  }
+                  Update: {
+                    "group_id"?: string,"guest_id"?: string | null,"host_id"?: string,"id"?: string,"limit_cents"?: number,"updated_at"?: string,"user_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "credit_limits_group_id_fkey"
+      columns: ["group_id"]
+isOneToOne: false
+      referencedRelation: "groups"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "credit_limits_guest_id_fkey"
+      columns: ["guest_id"]
+isOneToOne: false
+      referencedRelation: "group_guests"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "credit_limits_host_id_fkey"
+      columns: ["host_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "credit_limits_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"debt_payments": {
+                  Row: {
+                    "amount_cents": number,"batch_id": string,"confirmed": boolean,"created_at": string,"created_by": string | null,"debt_id": string,"id": string,"method": string,"payout_player_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "amount_cents": number,"batch_id": string,"confirmed": boolean,"created_at"?: string,"created_by"?: string | null,"debt_id": string,"id"?: string,"method": string,"payout_player_id"?: string | null
+                  }
+                  Update: {
+                    "amount_cents"?: number,"batch_id"?: string,"confirmed"?: boolean,"created_at"?: string,"created_by"?: string | null,"debt_id"?: string,"id"?: string,"method"?: string,"payout_player_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "debt_payments_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "debt_payments_debt_id_fkey"
+      columns: ["debt_id"]
+isOneToOne: false
+      referencedRelation: "debts"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "debt_payments_payout_player_id_fkey"
+      columns: ["payout_player_id"]
+isOneToOne: false
+      referencedRelation: "session_players"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"debts": {
+                  Row: {
+                    "amount_cents": number,"created_at": string,"creditor_player_id": string | null,"debtor_player_id": string,"host_id": string | null,"id": string,"kind": string,"reminded_at": string | null,"session_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "amount_cents": number,"created_at"?: string,"creditor_player_id"?: string | null,"debtor_player_id": string,"host_id"?: string | null,"id"?: string,"kind": string,"reminded_at"?: string | null,"session_id": string
+                  }
+                  Update: {
+                    "amount_cents"?: number,"created_at"?: string,"creditor_player_id"?: string | null,"debtor_player_id"?: string,"host_id"?: string | null,"id"?: string,"kind"?: string,"reminded_at"?: string | null,"session_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "debts_creditor_player_id_fkey"
+      columns: ["creditor_player_id"]
+isOneToOne: false
+      referencedRelation: "session_players"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "debts_debtor_player_id_fkey"
+      columns: ["debtor_player_id"]
+isOneToOne: false
+      referencedRelation: "session_players"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "debts_host_id_fkey"
+      columns: ["host_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "debts_session_id_fkey"
+      columns: ["session_id"]
+isOneToOne: false
+      referencedRelation: "sessions"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"buy_ins": {
                   Row: {
                     "amount_cents": number,"approved": boolean,"approved_by": string | null,"chip_counts": Json | null,"created_at": string,"entered_by": string | null,"id": string,"player_id": string,"session_id": string
@@ -745,14 +853,14 @@ isOneToOne: false
                   ]
                 },"sessions": {
                   Row: {
-                    "created_at": string,"created_by": string | null,"ended_at": string | null,"game_kind": string,"group_id": string,"id": string,"money_mode": string,"name": string | null,"owner_id": string | null,"preset_id": string | null,"settings": NonNullable<Json>,"started_at": string,"status": string
+                    "created_at": string,"created_by": string | null,"ended_at": string | null,"game_kind": string,"group_id": string,"id": string,"money_mode": string,"name": string | null,"owner_id": string | null,"preset_id": string | null,"settings": NonNullable<Json>,"started_at": string,"status": string,"tracks_debts": boolean
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"created_by"?: string | null,"ended_at"?: string | null,"game_kind"?: string,"group_id": string,"id"?: string,"money_mode"?: string,"name"?: string | null,"owner_id"?: string | null,"preset_id"?: string | null,"settings"?: NonNullable<Json>,"started_at"?: string,"status"?: string
+                    "created_at"?: string,"created_by"?: string | null,"ended_at"?: string | null,"game_kind"?: string,"group_id": string,"id"?: string,"money_mode"?: string,"name"?: string | null,"owner_id"?: string | null,"preset_id"?: string | null,"settings"?: NonNullable<Json>,"started_at"?: string,"status"?: string,"tracks_debts"?: boolean
                   }
                   Update: {
-                    "created_at"?: string,"created_by"?: string | null,"ended_at"?: string | null,"game_kind"?: string,"group_id"?: string,"id"?: string,"money_mode"?: string,"name"?: string | null,"owner_id"?: string | null,"preset_id"?: string | null,"settings"?: NonNullable<Json>,"started_at"?: string,"status"?: string
+                    "created_at"?: string,"created_by"?: string | null,"ended_at"?: string | null,"game_kind"?: string,"group_id"?: string,"id"?: string,"money_mode"?: string,"name"?: string | null,"owner_id"?: string | null,"preset_id"?: string | null,"settings"?: NonNullable<Json>,"started_at"?: string,"status"?: string,"tracks_debts"?: boolean
                   }
                   Relationships: [
                     {
@@ -1153,7 +1261,7 @@ isOneToOne: false
 "preset_id": string | null,
 "settings": NonNullable<Json>,
 "started_at": string,
-"status": string
+"status": string,"tracks_debts": boolean
             }
                           SetofOptions: {
         from: "*"
@@ -1285,7 +1393,7 @@ isOneToOne: false
 "preset_id": string | null,
 "settings": NonNullable<Json>,
 "started_at": string,
-"status": string
+"status": string,"tracks_debts": boolean
             }
                           SetofOptions: {
         from: "*"
@@ -1433,6 +1541,31 @@ isOneToOne: false
 "set_session_payments":
 { Args: { "p_payments": string[],"p_session": string }; Returns: undefined
                            },
+"answer_debt_payment":
+{ Args: { "p_batch": string,"p_yes": boolean }; Returns: undefined
+                           },
+"list_debts":
+{ Args: { "p_group"?: string }; Returns: {
+              "id": string,"group_id": string,"group_name": string,"currency": string,"session_id": string,"session_title": string,"ended_at": string,"kind": string,"debtor_key": string,"debtor_user": string | null,"debtor_guest": string | null,"debtor_name": string,"creditor_key": string,"creditor_user": string | null,"creditor_name": string,"amount_cents": number,"left_cents": number,"reminded_at": string | null,"mine": boolean,"can_close": boolean,"payments": Json
+            }[]
+                           },
+"pay_debt":
+{ Args: { "p_amount_cents": number,"p_debt": string,"p_method": string }; Returns: undefined
+                           },
+"remind_debt":
+{ Args: { "p_debt": string }; Returns: undefined
+                           },
+"session_tabs":
+{ Args: { "p_session": string }; Returns: {
+              "player_id": string,"limit_cents": number,"past_cents": number,"taken_cents": number
+            }[]
+                           },
+"set_credit_limit":
+{ Args: { "p_group": string,"p_guest"?: string,"p_limit_cents": number,"p_user"?: string }; Returns: undefined
+                           },
+"take_from_payout":
+{ Args: { "p_amount_cents": number,"p_player": string }; Returns: undefined
+                           },
 "set_cash_out_paid":
 { Args: { "p_app_cents": number | null,"p_player": string }; Returns: undefined
                            },
@@ -1459,7 +1592,7 @@ isOneToOne: false
 "preset_id": string | null,
 "settings": NonNullable<Json>,
 "started_at": string,
-"status": string
+"status": string,"tracks_debts": boolean
             }
                           SetofOptions: {
         from: "*"
@@ -1481,7 +1614,7 @@ isOneToOne: false
 "preset_id": string | null,
 "settings": NonNullable<Json>,
 "started_at": string,
-"status": string
+"status": string,"tracks_debts": boolean
             }
                           SetofOptions: {
         from: "*"

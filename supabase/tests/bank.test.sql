@@ -31,6 +31,7 @@ create function pg_temp.seat(p text) returns uuid language sql security definer 
 
 select pg_temp.act_as('a');
 select public.start_session('10000000-0000-0000-0000-000000000001', p_settings => '{"payments": ["cash", "app", "owed"]}', p_playing => false);
+select public.set_credit_limit('10000000-0000-0000-0000-000000000001', 100000, pg_temp.uid('c'));
 select pg_temp.act_as('b'); select public.join_session(pg_temp.sid());
 select pg_temp.act_as('c'); select public.join_session(pg_temp.sid());
 

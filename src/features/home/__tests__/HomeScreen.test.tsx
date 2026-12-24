@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import { cleanInviteCode } from '../../../api/groups';
+import { testDebt } from '../../debts/testDebt';
 import { addGroup, clockSince, HomeScreen, peopleCount } from '../HomeScreen';
 
 const mockPush = jest.fn();
@@ -14,6 +15,12 @@ jest.mock('../../../api/sessions', () => ({
   loadSession: () => Promise.resolve(mockSession),
 }));
 jest.mock('../../../lib/auth', () => ({ useAuth: () => ({ profile: { id: 'me' } }) }));
+let mockDebts: unknown[] = [];
+const mockAnswer = jest.fn((..._args: unknown[]) => Promise.resolve());
+jest.mock('../../../api/debts', () => ({
+  listDebts: () => Promise.resolve(mockDebts),
+  answerDebtPayment: (...args: unknown[]) => mockAnswer(...args),
+}));
 let mockRequests: unknown[] = [];
 const mockApprove = jest.fn((..._args: string[]) => Promise.resolve());
 jest.mock('../../../api/stats', () => ({
@@ -26,6 +33,7 @@ jest.mock('../../../api/stats', () => ({
 }));
 beforeEach(() => {
   mockLive = null;
+  mockDebts = [];
   mockRequests = [];
   mockSession = { session: { owner_id: 'sam', game_kind: 'poker_cash' }, players: [], gameData: {}, cohosts: [] };
   mockPush.mockClear();
@@ -115,4 +123,15 @@ test('the host sees how many numbers wait at their table; a player does not', as
   await render(<HomeScreen />);
   await screen.findByRole('button', { name: 'Back to the table' });
   expect(screen.queryByText(/to approve/)).toBeNull();
+});
+
+test('Games shows a debt that needs paying, and a payment to confirm', async () => {
+  mockDebts = [
+    testDebt({ debtorKey: 'me', debtorUser: 'me', debtorName: 'Me', mine: true, canClose: false }),
+    testDebt({ id: 'd2', creditorKey: 'me', creditorUser: 'me', creditorName: 'Me', payments: [{ batch: 'b1', cents: 1500, method: 'cash', confirmed: false, at: '2026-12-12T00:00:00Z' }] }),
+  ];
+  await render(<HomeScreen />);
+  expect(await screen.findByText('You owe Sam $40.00')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Confirm: Carol says they paid you $15.00' }));
+  await waitFor(() => expect(mockAnswer).toHaveBeenCalledWith('b1', true));
 });

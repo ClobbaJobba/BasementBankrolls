@@ -85,6 +85,7 @@ export function ManageScreen() {
           detail={group.session_starters === 'admins' ? 'Owner and admins' : 'Any member'}
           onPress={open('settings')}
         />
+        <ManageRow title="Debts and credit" detail="Who owes you, and how much credit you give" onPress={open('debts')} />
       </FormGroup>
 
       <SectionTitle>Group</SectionTitle>

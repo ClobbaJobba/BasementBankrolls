@@ -58,6 +58,8 @@ function RootNavigator() {
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="join/[code]" />
         <Stack.Screen name="group/[id]/history" options={{ headerShown: true, title: 'History' }} />
+        <Stack.Screen name="group/[id]/debts" options={{ headerShown: true, title: 'Debts and credit' }} />
+        <Stack.Screen name="group/[id]/debt" options={{ headerShown: true, title: '' }} />
         <Stack.Screen name="group/new" options={{ headerShown: true, title: 'Add a group', presentation: 'modal' }} />
         <Stack.Screen name="group/[id]/index" options={{ headerShown: true, title: '' }} />
         <Stack.Screen name="group/[id]/manage" options={{ headerShown: true, title: 'Manage' }} />

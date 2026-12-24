@@ -37,6 +37,7 @@ select ok(not private.valid_settings_poker_cash('{"payments": ["iou"]}'), 'only 
 
 select pg_temp.act_as('a');
 select public.start_session('10000000-0000-0000-0000-000000000001', p_settings => '{"payments": ["cash", "owed"]}', p_playing => false);
+select public.set_credit_limit('10000000-0000-0000-0000-000000000001', 100000, pg_temp.uid('c'));
 select pg_temp.act_as('b'); select public.join_session(pg_temp.sid());
 select pg_temp.act_as('c'); select public.join_session(pg_temp.sid());
 select throws_ok($$ select public.add_buy_in(pg_temp.seat('c'), 2000, p_paid_by => 'app') $$, 'P0001', 'payment_not_accepted', 'a buy-in by app is refused');

@@ -44,6 +44,13 @@ test('a payout by app, or part of one, stays out of the box', () => {
   expect(bank).toMatchObject({ unmarkedOut: 0, inBox: 7500 });
 });
 
+test('what came off a payout for past games stays in the box', () => {
+  const summary = summarizePoker([player('a', 5000)], [buyIn('1', 'a', 5000, 'cash')]);
+  const bank = bankNow(summary, 0, {}, { a: { limit: 0, past: 0, taken: 2000 } });
+  expect(bank).toMatchObject({ olderDebts: 2000, inBox: 2000 });
+  expect(bank.flows.cash.outCents).toBe(3000);
+});
+
 test('credit is off unless the host turns it on, and never carries over', () => {
   expect(acceptedPayments({})).toEqual(['cash', 'app']);
   expect(acceptedPayments({ payments: ['owed', 'cash'] })).toEqual(['cash', 'owed']);

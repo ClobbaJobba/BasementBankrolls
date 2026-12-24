@@ -17,6 +17,7 @@ export function CloseTableSheet({
   lines,
   currency,
   lockedId,
+  past = {},
   payouts,
   onSave,
   onClose,
@@ -25,6 +26,8 @@ export function CloseTableSheet({
   currency: string;
   /** A co-host's own seat, once approved: only the host can change it. */
   lockedId?: string | null;
+  /** What each player owes the host from past games. */
+  past?: Record<string, number>;
   /** For a bank: the ways it pays out, what's marked so far (the part by app), and whose payout you can't mark. */
   payouts?: { payable: readonly PaidBy[]; marked: Record<string, number>; skipId?: string | null } | null;
   /** Saves everyone counted, and how much of each payout goes by app; false if it failed (after saying why). */
@@ -74,6 +77,7 @@ export function CloseTableSheet({
                     <Text style={styles.detail}>
                       {`In for ${money(l.buyInTotal)}`}
                       {owed > 0 ? ` · owes ${money(owed)}` : ''}
+                      {past[player.id] > 0 ? ` · ${money(past[player.id])} from past games` : ''}
                     </Text>
                     {debt ? (
                       <Text style={styles.debt}>{debt.stillOwes > 0 ? `Still owes ${money(debt.stillOwes)}` : `Pay ${money(debt.pay)}`}</Text>

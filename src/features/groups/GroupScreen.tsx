@@ -3,11 +3,13 @@ import {
   Stack,
   useFocusEffect,
   useLocalSearchParams,
+  type Href,
 } from "expo-router";
 import { useCallback, useState } from "react";
 import { ActionSheetIOS, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { listGuestClaims } from "../../api/claims";
+import { listDebts } from "../../api/debts";
 import { getGroup, listGroupMembers, listJoinRequests } from "../../api/groups";
 import { listMyGuests } from "../../api/guests";
 import { listGroupSessions } from "../../api/sessions";
@@ -72,7 +74,7 @@ export function GroupScreen() {
   const [sessionCount, setSessionCount] = useState(SESSIONS_PAGE);
   const [tab, setTab] = useState<GroupTab>("leaderboard");
   const state = useAsync(async () => {
-    const [group, members, sessions, requests, mine, guests, claims] = await Promise.all([
+    const [group, members, sessions, requests, mine, guests, claims, debts] = await Promise.all([
       getGroup(id),
       listGroupMembers(id),
       listGroupSessions(id),
@@ -82,8 +84,9 @@ export function GroupScreen() {
       // Extras: the page works without them.
       listMyGuests().catch(() => []),
       listGuestClaims(id).catch(() => []),
+      listDebts(id).catch(() => []),
     ]);
-    return { group, members, sessions, requests, mine, guests: guests.filter((g) => g.groupId === id && g.sessionsPlayed > 0), claims };
+    return { group, members, sessions, requests, mine, guests: guests.filter((g) => g.groupId === id && g.sessionsPlayed > 0), claims, debts };
   }, [id]);
 
   useFocusEffect(
@@ -96,7 +99,7 @@ export function GroupScreen() {
   if (state.loading && !state.data) return <Loading />;
   if (!state.data) return <ErrorView onRetry={state.reload} />;
 
-  const { group, members, sessions, requests, guests, claims } = state.data;
+  const { group, members, sessions, requests, guests, claims, debts } = state.data;
   const myRole = members.find((m) => m.userId === profile?.id)?.role;
   const canManage = myRole === "owner" || myRole === "admin";
   const liveSessions = sessions.filter((s) => s.status === "live");
@@ -109,9 +112,10 @@ export function GroupScreen() {
   }
 
   function showMenu() {
-    ActionSheetIOS.showActionSheetWithOptions({ options: ["Presets and chips", "Group settings", "Cancel"], cancelButtonIndex: 2 }, (i) => {
+    ActionSheetIOS.showActionSheetWithOptions({ options: ["Presets and chips", "Group settings", "Debts and credit", "Cancel"], cancelButtonIndex: 3 }, (i) => {
       if (i === 0) router.push(`/group/${group.id}/presets`);
       if (i === 1) router.push(`/group/${group.id}/settings`);
+      if (i === 2) router.push(`/group/${group.id}/debts` as Href);
     });
   }
 
@@ -128,15 +132,22 @@ export function GroupScreen() {
   // Owners and admins merge a guest themselves, from the guest's page.
   const canClaim = !!myRole && !canManage && (!!myClaim || (state.data.mine !== null && mySessions === 0 && guests.length > 0));
   const last = pastSessions[0];
-  const board: { label: string; value: string; color?: string; onPress?: () => void }[] = [
+  const owed = (list: typeof debts) => list.reduce((sum, d) => sum + d.leftCents, 0);
+  const iOwe = owed(debts.filter((d) => d.mine));
+  const owedToMe = owed(debts.filter((d) => d.creditorUser === profile?.id));
+  const openDebts = () => router.push(`/group/${group.id}/debts` as Href);
+  const board: { label: string; value: string; color?: string; hint?: string; onPress?: () => void }[] = [
     {
       label: "Your sessions",
       value: mySessions > 0 ? `${mySessions} ›` : "0",
+      hint: "Your history here",
       onPress: mySessions > 0 ? () => router.push(`/group/${group.id}/history?user=${profile?.id}`) : undefined,
     },
     ...(mySessions > 0
       ? [{ label: "Your net", value: formatMoney(myNet, group.currency, { sign: true }), color: myNet > 0 ? colors.win : myNet < 0 ? colors.loss : undefined }]
       : []),
+    ...(iOwe > 0 ? [{ label: "You owe", value: `${formatMoney(iOwe, group.currency)} ›`, color: colors.accent, hint: "What you owe here", onPress: openDebts }] : []),
+    ...(owedToMe > 0 ? [{ label: "You're owed", value: `${formatMoney(owedToMe, group.currency)} ›`, hint: "What you're owed here", onPress: openDebts }] : []),
     {
       label: "Last game",
       value: last?.ended_at ? new Date(last.ended_at).toLocaleDateString([], { month: "short", day: "numeric" }) : "None yet",
@@ -182,7 +193,7 @@ export function GroupScreen() {
             <Pressable
               key={r.label}
               accessibilityRole={r.onPress ? "button" : undefined}
-              accessibilityLabel={r.onPress ? "Your history here" : undefined}
+              accessibilityLabel={r.onPress ? r.hint : undefined}
               disabled={!r.onPress}
               onPress={r.onPress}
               style={[styles.boardRow, i > 0 && styles.divider]}

@@ -9,17 +9,21 @@ import { ScoreBoard } from '../../ui/ScoreBoard';
 import { colors, radius, space } from '../../ui/theme';
 import { PaymentPicker } from './PaymentPicker';
 import { bankNow, PAID_BY, paidByLabel, type PaidBy } from './bank';
+import type { PlayerTab } from './data';
 import type { PokerSummary } from './summary';
 
 /**
  * The bank, for whoever runs the session and nobody else: what was bought in and paid out
- * each way (cash, payment app, owed), what it started with, what should be in the box right now, and who owes. It never goes on a
- * shared picture or a post.
+ * each way (cash, payment app, owed), what it started with, what should be in the box right
+ * now, and who owes. It never goes on a shared picture or a post.
  */
 export function BankCard({
   summary,
   floatCents,
   appPayouts,
+  tabs,
+  ended = false,
+  onOpenDebts,
   accepted,
   onSetAccepted,
   currency,
@@ -29,6 +33,12 @@ export function BankCard({
   floatCents: number | null;
   /** How much of each payout went by app, by player. */
   appPayouts: Record<string, number>;
+  /** Each player's running tab with the host. */
+  tabs: Record<string, PlayerTab>;
+  /** The night is over, so what's owed has moved to the group's debts. */
+  ended?: boolean;
+  /** Opens the group's debts and credit limits. Left out for a co-host, whose own page that isn't. */
+  onOpenDebts?(): void;
   /** The ways of paying this session accepts. */
   accepted: readonly PaidBy[];
   /** Changes what's accepted. Left out when it can't be changed (a co-host, or once it's over). */
@@ -38,7 +48,7 @@ export function BankCard({
   onSetFloat(cents: number | null): Promise<unknown>;
 }) {
   const [saving, setSaving] = useState(false);
-  const bank = bankNow(summary, floatCents, appPayouts);
+  const bank = bankNow(summary, floatCents, appPayouts, tabs);
   // One the host doesn't accept still shows if money moved that way, so the columns add up.
   const flows = PAID_BY.map((p) => bank.flows[p]).filter((f) => accepted.includes(f.by) || f.inCents > 0 || f.outCents > 0);
   const unmarked = bank.unmarkedIn + bank.unmarkedOut;
@@ -90,7 +100,8 @@ export function BankCard({
         <ScoreBoard
           rows={[
             ...(floatCents !== null ? [{ label: 'Started with', value: money(floatCents) }] : []),
-            ...bank.owes.map((o) => ({ label: `${o.line.player.display_name} owes`, value: money(o.cents), tone: 'gold' as const })),
+            ...bank.owes.map((o) => ({ label: `${o.line.player.display_name} ${ended ? 'left owing' : 'owes'}`, value: money(o.cents), tone: 'gold' as const })),
+            ...(bank.olderDebts > 0 ? [{ label: 'Kept for older debts', value: money(bank.olderDebts) }] : []),
           ]}
         />
         {bank.flows.owed.outCents > 0 ? <Text style={styles.note}>For Owes it, paid out is what was taken off cash-outs.</Text> : null}
@@ -107,6 +118,9 @@ export function BankCard({
               }}
             />
           </>
+        ) : null}
+        {onOpenDebts && (ended ? bank.owes.length > 0 : accepted.includes('owed')) ? (
+          <Pill title={ended ? 'See debts' : 'Credit limits and debts'} onPress={onOpenDebts} />
         ) : null}
         <Text style={styles.note}>Only the host and co-hosts see this.</Text>
       </View>
