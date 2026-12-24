@@ -4,7 +4,7 @@ import type { GameModule } from '../types';
 import { loadBuyIns } from './api';
 import { PokerPanel } from './PokerPanel';
 import { describePokerSettings, type PokerSettings } from './settings';
-import { summarizePoker } from './summary';
+import { pendingApprovals, summarizePoker } from './summary';
 
 export const pokerCashGame: GameModule = {
   key: 'poker_cash',
@@ -19,6 +19,8 @@ export const pokerCashGame: GameModule = {
     const summary = summarizePoker(players, (gameData.poker_cash as BuyIn[] | undefined) ?? []);
     return Object.fromEntries(summary.lines.map((l) => [l.player.id, l.result]));
   },
+  waitingOnHost: ({ session, players, gameData }) =>
+    pendingApprovals(summarizePoker(players, (gameData.poker_cash as BuyIn[] | undefined) ?? []), session.owner_id).length,
   detailLine: (detail, currency) => {
     const out = detail.cashOutCents === null || detail.cashOutCents === undefined ? '–' : formatMoney(detail.cashOutCents, currency);
     return `In ${formatMoney(detail.buyInCents ?? 0, currency)} · out ${out}`;

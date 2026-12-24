@@ -42,8 +42,8 @@ export function monthSections(posts: FeedPost[], userId: string): MonthSection[]
   return sections;
 }
 
-/** "+$185.00 · 6 logs", or just "6 logs" when the month mixes currencies. */
+/** "+$185.00 · 6 games", or just "6 games" when the month mixes currencies. */
 export function monthSummary(s: MonthSection): string {
-  const count = `${s.count} ${s.count === 1 ? 'log' : 'logs'}`;
+  const count = `${s.count} ${s.count === 1 ? 'game' : 'games'}`;
   return s.netCents === null || s.currency === null ? count : `${formatMoney(s.netCents, s.currency, { sign: true })} · ${count}`;
 }

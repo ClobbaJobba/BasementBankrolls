@@ -68,7 +68,7 @@ export function GroupInviteScreen() {
 
   async function share() {
     await Share.share({
-      message: `Join ${group.name} on Basement Bankrolls: open the Groups tab, tap + then Join, and enter ${group.invite_token}`,
+      message: `Join ${group.name} on Basement Bankrolls: open the Games tab, tap + then Join, and enter ${group.invite_token}`,
     });
   }
 

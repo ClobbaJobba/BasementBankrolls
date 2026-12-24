@@ -1,4 +1,4 @@
-/** The time frames on the Stats tab: the last 7, 30 or 90 days, this year so far, all time, or days you pick. */
+/** The time frames on the You tab: the last 7, 30 or 90 days, this year so far, all time, or days you pick. */
 export type BankrollPeriod = '7d' | '30d' | '90d' | 'ytd' | 'all' | 'custom';
 
 export const BANKROLL_PERIODS: readonly BankrollPeriod[] = ['7d', '30d', '90d', 'ytd', 'all', 'custom'];

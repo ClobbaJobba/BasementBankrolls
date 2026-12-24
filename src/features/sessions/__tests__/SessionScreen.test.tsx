@@ -111,6 +111,7 @@ test('the owner names the session to end it', async () => {
   mockData = sessionData('live');
   end.mockResolvedValue({});
   await render(<SessionScreen />);
+  await fireEvent.press(screen.getByRole('tab', { name: /^Host/ }));
   await fireEvent.press(screen.getByRole('button', { name: 'End session' }));
   expect(promptSpy.mock.calls[0][0]).toBe('Name this session to end it');
   answerPrompt('End session', '  Big Friday ');
@@ -122,6 +123,7 @@ test('the owner names the session to end it', async () => {
 test('a session cannot end without a name', async () => {
   mockData = sessionData('live');
   await render(<SessionScreen />);
+  await fireEvent.press(screen.getByRole('tab', { name: /^Host/ }));
   await fireEvent.press(screen.getByRole('button', { name: 'End session' }));
   answerPrompt('End session', '   ');
   expect(promptSpy).toHaveBeenCalledTimes(2);
@@ -133,6 +135,7 @@ test('a ledger mismatch blocks ending, with no way to end anyway', async () => {
   mockData = sessionData('live');
   end.mockRejectedValueOnce(new ApiError('ledger_mismatch', 'ledger_mismatch', '-500'));
   await render(<SessionScreen />);
+  await fireEvent.press(screen.getByRole('tab', { name: /^Host/ }));
   await fireEvent.press(screen.getByRole('button', { name: 'End session' }));
   answerPrompt('End session', 'Friday');
   await waitFor(() =>
@@ -226,14 +229,14 @@ describe('handing over a session', () => {
     mockRole = 'admin';
     await render(<SessionScreen />);
     await waitFor(async () => expect(await menuOptions()).toContain('Hand over session'));
-    expect(screen.getByText(/run by Carol/)).toBeTruthy();
+    expect(screen.getByText(/hosted by Carol/)).toBeTruthy();
   });
 
   test('a plain member who is not running it sees no handover button', async () => {
     mockData = liveData('u3');
     mockRole = 'member';
     await render(<SessionScreen />);
-    await waitFor(() => expect(screen.getByText(/run by Carol/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/hosted by Carol/)).toBeTruthy());
     expect(await menuOptions()).not.toContain('Hand over session');
   });
 });

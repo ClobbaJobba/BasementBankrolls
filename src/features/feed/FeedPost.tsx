@@ -24,7 +24,7 @@ interface Props {
   onChange(): void;
   /**
    * Tags a player's post as a "Session" (from a group's game) or a "Personal log", so they
-   * read apart like the feed's session recaps. The Logs tab, which only has your own posts, sets it.
+   * read apart like the feed's session recaps. You > Sessions, which only has your own posts, sets it.
    */
   tagKind?: boolean;
 }

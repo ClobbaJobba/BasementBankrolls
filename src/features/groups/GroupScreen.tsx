@@ -5,7 +5,7 @@ import {
   useLocalSearchParams,
 } from "expo-router";
 import { useCallback, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { ActionSheetIOS, StyleSheet, Text, View } from "react-native";
 
 import { getGroup, listGroupMembers, listJoinRequests } from "../../api/groups";
 import { listGroupSessions } from "../../api/sessions";
@@ -21,6 +21,7 @@ import {
 } from "../../lib/time";
 import { useAsync } from "../../lib/useAsync";
 import { Avatar } from "../../ui/Avatar";
+import { Badge } from "../../ui/Badge";
 import { Button } from "../../ui/Button";
 import { Card, Row } from "../../ui/Card";
 import { EmptyState } from "../../ui/EmptyState";
@@ -31,13 +32,13 @@ import { ErrorView, Loading } from "../../ui/StateViews";
 import { colors, radius, space } from "../../ui/theme";
 import { LeaderboardSection } from "../stats/LeaderboardSection";
 import { groupTiers } from "../stats/tiers";
-import { GroupPresetsTab } from "./GroupPresetsTab";
 import { GroupRules } from "./GroupRules";
+import { ManageButton } from "./ManageButton";
 
 /** The tabs under a group's hero card. */
-export const GROUP_TABS = ["leaderboard", "sessions", "presets"] as const;
+export const GROUP_TABS = ["leaderboard", "nights", "rules"] as const;
 export type GroupTab = (typeof GROUP_TABS)[number];
-const groupTabName: Record<GroupTab, string> = { leaderboard: "Leaderboard", sessions: "Sessions", presets: "Presets" };
+const groupTabName: Record<GroupTab, string> = { leaderboard: "Leaderboard", nights: "Nights", rules: "Rules" };
 
 /** Recent sessions show this many at a time. */
 export const SESSIONS_PAGE = 5;
@@ -56,10 +57,11 @@ export function primaryGameAction(liveSessionIds: string[]): {
 }
 
 /**
- * A group's page: the cog (settings) in the header and, for owners and admins, the invite
- * icon under it; any live session; Start a game (or Join live session while one is running)
- * and View members; then three tabs: the leaderboard, recent sessions (five at a time), and
- * the group's presets and chip stacks.
+ * A group's page, the same for everyone in it: the hero card with Start a game (or Join live
+ * session while one is running) and Members; any live session; then three tabs: the
+ * leaderboard, past nights (five at a time) and the group's rules. Owners and admins also get
+ * Manage in the header (with a count of join requests); members get a ••• menu instead, with
+ * the presets and the settings they can look at.
  */
 export function GroupScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -100,6 +102,13 @@ export function GroupScreen() {
     router.push(`/group/${group.id}/start`);
   }
 
+  function showMenu() {
+    ActionSheetIOS.showActionSheetWithOptions({ options: ["Presets and chips", "Group settings", "Cancel"], cancelButtonIndex: 2 }, (i) => {
+      if (i === 0) router.push(`/group/${group.id}/presets`);
+      if (i === 1) router.push(`/group/${group.id}/settings`);
+    });
+  }
+
   const primary = primaryGameAction(liveSessions.map((s) => s.id));
   function onPrimary() {
     if (primary.sessionId) router.push(`/session/${primary.sessionId}`);
@@ -127,25 +136,12 @@ export function GroupScreen() {
         options={{
           title: "",
           headerShown: true,
-          headerRight: () => (
-            <View style={styles.headerIcons}>
-              {canManage ? (
-                <IconButton
-                  symbol="person.badge.plus"
-                  fallback="👤"
-                  label="Invite people and join requests"
-                  badge={requests.length}
-                  onPress={() => router.push(`/group/${group.id}/invite`)}
-                />
-              ) : null}
-              <IconButton
-                symbol="gearshape"
-                fallback="⚙︎"
-                label="Group settings"
-                onPress={() => router.push(`/group/${group.id}/settings`)}
-              />
-            </View>
-          ),
+          headerRight: () =>
+            canManage ? (
+              <ManageButton waiting={requests.length} onPress={() => router.push(`/group/${group.id}/manage`)} />
+            ) : (
+              <IconButton symbol="ellipsis" fallback="•••" label="Group options" onPress={showMenu} size={20} />
+            ),
         }}
       />
       <View style={styles.hero}>
@@ -154,18 +150,20 @@ export function GroupScreen() {
             <Avatar name={group.name} path={group.avatar_url} bucket="group-pictures" size={56} />
           </View>
           <View style={styles.flex}>
-            <Text style={styles.name} accessibilityRole="header">
-              {group.name}
-            </Text>
+            <View style={styles.nameLine}>
+              <Text style={styles.name} accessibilityRole="header">
+                {group.name}
+              </Text>
+              {canManage ? <Badge title={myRole === "owner" ? "Owner" : "Admin"} /> : null}
+            </View>
             <Text style={styles.detail}>{`${members.length} ${members.length === 1 ? "person" : "people"} · ${group.currency}`}</Text>
           </View>
         </View>
         {group.description ? (
           <Text style={styles.description}>{group.description}</Text>
         ) : canManage ? (
-          <Text style={styles.muted}>Add a picture, description and house rules in settings.</Text>
+          <Text style={styles.muted}>Add a picture, description and house rules from Manage.</Text>
         ) : null}
-        <GroupRules houseRules={group.house_rules} bankDifferenceNote={group.bank_difference_note} />
         <View style={styles.board}>
           {board.map((r, i) => (
             <View key={r.label} style={[styles.boardRow, i > 0 && styles.divider]}>
@@ -200,8 +198,19 @@ export function GroupScreen() {
       <SegmentedTabs<GroupTab> label="Group sections" tabs={GROUP_TABS} value={tab} onChange={setTab} format={(t) => groupTabName[t]} />
       {tab === "leaderboard" ? (
         <LeaderboardSection groupId={group.id} currency={group.currency} tiers={groupTiers(group.tiers)} version={pastSessions.length} hideTitle />
-      ) : tab === "presets" ? (
-        <GroupPresetsTab group={group} myId={profile?.id} role={myRole} />
+      ) : tab === "rules" ? (
+        group.house_rules || group.bank_difference_note ? (
+          <View style={styles.hero}>
+            <GroupRules houseRules={group.house_rules} bankDifferenceNote={group.bank_difference_note} />
+          </View>
+        ) : (
+          <EmptyState
+            emoji="📜"
+            title="No house rules yet"
+            text={canManage ? "Write down how your game runs, so everyone knows before they sit down." : "The owner or an admin can write down how this game runs."}
+            action={canManage ? { title: "Add house rules", onPress: () => router.push(`/group/${group.id}/settings`) } : undefined}
+          />
+        )
       ) : (
         <>
           {pastSessions.length === 0 ? (
@@ -227,7 +236,6 @@ export function GroupScreen() {
 }
 
 const styles = StyleSheet.create({
-  headerIcons: { flexDirection: "row", alignItems: "center", gap: space.lg },
   hero: {
     padding: space.md,
     gap: space.sm,
@@ -238,7 +246,8 @@ const styles = StyleSheet.create({
   },
   head: { flexDirection: "row", alignItems: "center", gap: space.md },
   ring: { borderWidth: 2, borderColor: colors.accent, borderRadius: 999, padding: 1 },
-  name: { color: colors.text, fontSize: 20, fontWeight: "800" },
+  nameLine: { flexDirection: "row", alignItems: "center", gap: space.sm, flexWrap: "wrap" },
+  name: { color: colors.text, fontSize: 20, fontWeight: "800", flexShrink: 1 },
   detail: { color: colors.muted, fontSize: 14, marginTop: 2 },
   description: { color: colors.text, fontSize: 15, lineHeight: 21 },
   board: { borderRadius: radius.sm, backgroundColor: colors.background, paddingHorizontal: space.sm + 2, paddingVertical: space.xs },

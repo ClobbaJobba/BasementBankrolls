@@ -1,11 +1,12 @@
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
-import { ActionSheetIOS, Alert, StyleSheet, Text, View } from "react-native";
+import { Alert, StyleSheet, Text, View } from "react-native";
 
-import { cleanInviteCode, listMyGroups, requestToJoin } from "../../api/groups";
+import { approveJoinRequest, listMyGroups, listMyJoinRequests } from "../../api/groups";
 import { toApiError } from "../../api/rpc";
-import { getMyLiveSession } from "../../api/sessions";
+import { gamesForSession, getMyLiveSession, loadSession } from "../../api/sessions";
 import { getMyResults, type MyResultRow } from "../../api/stats";
+import { useAuth } from "../../lib/auth";
 import { formatMoney } from "../../lib/money";
 import { useAsync } from "../../lib/useAsync";
 import { Avatar } from "../../ui/Avatar";
@@ -14,6 +15,7 @@ import { Card } from "../../ui/Card";
 import { EmptyState } from "../../ui/EmptyState";
 import { SkeletonBlock } from "../../ui/Skeleton";
 import { Screen } from "../../ui/Screen";
+import { NeedsYou, type NeedsYouItem } from "./NeedsYou";
 import { colors, radius, space } from "../../ui/theme";
 import { groupErrorText } from "../groups/messages";
 
@@ -22,7 +24,7 @@ export function peopleCount(n: number): string {
   return `${n} ${n === 1 ? "person" : "people"}`;
 }
 
-/** The gold + on the Groups tab: opens Add a group, to create a group or join one with an invite code. */
+/** The gold + on the Games tab: opens Add a group, to create a group or join one with an invite code. */
 export function addGroup() {
   router.push("/group/new");
 }
@@ -49,8 +51,10 @@ export function clockSince(startedAt: Date, now: Date): string {
 const roleBadge: Record<string, string | undefined> = { owner: "Owner", admin: "Admin" };
 
 /**
- * The Groups tab. The gold + in the top bar creates or joins a group. A live session you're
- * in gets a hero card with its running clock. Then each group: picture, name with your role
+ * The Games tab, the same for hosts and players. The gold + in the top bar creates or joins a
+ * group. "Needs you" lists what's waiting on you: people asking to join groups you run, and
+ * numbers to approve in a session you host. A live session you're in gets a hero card with
+ * its running clock. Then each group: picture, name with your role
  * (or LIVE), who's in it, and your all-time net there.
  */
 export function HomeScreen() {
@@ -58,8 +62,16 @@ export function HomeScreen() {
   const liveSession = useAsync(getMyLiveSession, []);
   const results = useAsync(() => getMyResults(), []);
 
+  const { profile } = useAuth();
+  const myId = profile?.id;
+  const requests = useAsync(listMyJoinRequests, []);
+  const toApprove = useAsync(() => countToApprove(myId), [myId]);
+  const [busy, setBusy] = useState<string | null>(null);
+
   useFocusEffect(
     useCallback(() => {
+      void requests.reload();
+      void toApprove.reload();
       void groups.reload();
       void liveSession.reload();
       void results.reload();
@@ -70,8 +82,42 @@ export function HomeScreen() {
   const nets = results.data ? netByGroup(results.data) : null;
   const live = liveSession.data;
 
+  async function approve(groupId: string, userId: string) {
+    setBusy(userId);
+    try {
+      await approveJoinRequest(groupId, userId);
+      await Promise.all([requests.reload(), groups.reload()]);
+    } catch (e) {
+      Alert.alert("Couldn't approve that", groupErrorText(toApiError(e).code));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const waiting = toApprove.data;
+  const needs: NeedsYouItem[] = [
+    ...(waiting
+      ? [
+          {
+            key: "approve",
+            title: `${waiting.count} ${waiting.count === 1 ? "number" : "numbers"} to approve`,
+            detail: `At the table in ${waiting.groupName}`,
+            onPress: () => router.push(`/session/${waiting.sessionId}`),
+          },
+        ]
+      : []),
+    ...(requests.data ?? []).map((r) => ({
+      key: `join:${r.groupId}:${r.userId}`,
+      title: `${r.displayName || r.username} wants to join`,
+      detail: r.groupName,
+      onPress: () => router.push(`/group/${r.groupId}/invite`),
+      action: { title: "Approve", busy: busy === r.userId, onPress: () => void approve(r.groupId, r.userId) },
+    })),
+  ];
+
   return (
     <Screen scroll>
+      <NeedsYou items={needs} />
       {live ? <LiveCard sessionId={live.sessionId} groupName={live.groupName} startedAt={live.startedAt} avatarPath={groups.data?.find((g) => g.id === live.groupId)?.avatar_url} /> : null}
       {!groups.data && !groups.error ? (
         <View style={styles.list} accessible accessibilityLabel="Loading">
@@ -145,6 +191,16 @@ export function HomeScreen() {
       })}
     </Screen>
   );
+}
+
+/** What the live session you host is waiting on you for, or null when it's nothing (or not yours to run). */
+export async function countToApprove(myId: string | undefined): Promise<{ sessionId: string; groupName: string; count: number } | null> {
+  const live = await getMyLiveSession();
+  if (!live || !myId) return null;
+  const data = await loadSession(live.sessionId);
+  if (data.session.owner_id !== myId) return null;
+  const count = gamesForSession(data.session).reduce((n, g) => n + (g.waitingOnHost?.(data) ?? 0), 0);
+  return count > 0 ? { sessionId: live.sessionId, groupName: live.groupName, count } : null;
 }
 
 /** The live session you're in, Stats-hero style: the group, a LIVE badge, and a running clock. */

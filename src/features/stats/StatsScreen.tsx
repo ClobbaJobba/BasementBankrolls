@@ -18,6 +18,7 @@ import { SkeletonCard } from '../../ui/Skeleton';
 import { colors, radius, space } from '../../ui/theme';
 import { Body } from '../../ui/Title';
 import { gameTypeOptions, matchesFilters, PERSONAL, sourceOptions } from '../filters/logFilters';
+import { SessionsView } from '../logs/SessionsView';
 import { BankrollGraphCard } from './BankrollGraphCard';
 import {
   buildLines,
@@ -35,23 +36,22 @@ import {
 } from './bankrollGraph';
 import { BANKROLL_PERIODS, bankrollRange, DEFAULT_PERIOD, periodChip, periodLabel, startOfDay, type BankrollPeriod } from './bankrollRange';
 import { PlayerPicker } from './PlayerPicker';
-import { RivalsSection } from './RivalsSection';
 import { HeroCard, UnlockTrends } from './HeroCard';
 import { summarize, type StatsSummary } from './statsSummary';
 
-export type StatsTab = 'overview' | 'graphs' | 'advanced' | 'rivals';
-const TABS: readonly StatsTab[] = ['overview', 'graphs', 'advanced', 'rivals'];
-const tabLabel: Record<StatsTab, string> = { overview: 'Overview', graphs: 'Graphs', advanced: 'Advanced', rivals: 'Rivals' };
+export type StatsTab = 'overview' | 'sessions' | 'graphs' | 'advanced';
+const TABS: readonly StatsTab[] = ['overview', 'sessions', 'graphs', 'advanced'];
+const tabLabel: Record<StatsTab, string> = { overview: 'Overview', sessions: 'Sessions', graphs: 'Graphs', advanced: 'Advanced' };
 
 /**
- * The Stats tab. One compact bar is pinned at the top: game type, which logs (all, personal or
- * one group) and the time frame (7D, 30D, 90D, YTD, All, Custom). Under it, tabs:
+ * The You tab. Pinned at the top: its sections, then a compact bar with the game type, which
+ * games (all, outside or one group) and the time frame (7D, 30D, 90D, YTD, All, Custom):
  * - Overview: your net big, a sparkline of your running total, and sessions, win rate and hourly.
+ * - Sessions: every game you've played, with its own search and filters (SessionsView).
  * - Graphs: your running bankroll. The Compare line adds up to 10 friends, or one group (everyone
- *   in it, with a Players menu to take people off). The Logs pick narrows the lines unless a group
+ *   in it, with a Players menu to take people off). The Groups pick narrows the lines unless a group
  *   is being compared. Dragging across it locks onto each logged session. Share sits in its corner.
  * - Advanced: average buy-in, win rate, streaks, comeback rate and more, each with an (i).
- * - Rivals: everyone you've played with, counting only shared sessions (time frame and game type).
  */
 export function StatsScreen() {
   const { profile } = useAuth();
@@ -103,7 +103,7 @@ export function StatsScreen() {
   const groupList = groups.data ?? [];
   const sources = source ? [source] : [];
   const summaries = summarize((results.data ?? []).filter((r) => matchesFilters(r, { gameKinds: gameKind ? [gameKind] : [], sources })));
-  const sourceText = source === PERSONAL ? 'Personal logs' : (groupList.find((g) => g.id === source)?.name ?? '');
+  const sourceText = source === PERSONAL ? 'Outside games' : (groupList.find((g) => g.id === source)?.name ?? '');
   const graphGroupName = groupList.find((g) => g.id === graphGroup)?.name ?? '';
   const onGraphGroup = (next: string | null) => {
     if (next !== graphGroup) setHidden(new Set());
@@ -112,7 +112,7 @@ export function StatsScreen() {
   };
 
   // The graph: one currency at a time, over the time frame (All time: from your first session).
-  // A group's graph is already just that group. Otherwise the Logs pick narrows everyone's lines.
+  // A group's graph is already just that group. Otherwise the Groups pick narrows everyone's lines.
   const rows = (series.data ?? []).filter(
     (r) => groupId || !source || (source === PERSONAL ? r.is_personal : !r.is_personal && r.group_id === source),
   );
@@ -140,8 +140,12 @@ export function StatsScreen() {
         : `${periodLabel[period]} (since ${shortDate(start, true)})`;
   const myName = profile?.display_name ?? 'You';
 
+  const sections = <SegmentedTabs<StatsTab> label="Your sections" tabs={TABS} value={tab} onChange={setTab} format={(t) => tabLabel[t]} />;
+  if (tab === 'sessions') return <SessionsView tabs={sections} />;
+
   const header = (
     <View style={styles.bar}>
+      {sections}
       <View style={styles.filters}>
         <Dropdown
           label="Game type"
@@ -153,11 +157,11 @@ export function StatsScreen() {
           onChange={(k) => setGameKind(k[0] ?? null)}
         />
         <Dropdown
-          label="Logs"
-          title="Which logs"
+          label="Groups"
+          title="Which games"
           single
-          allLabel="All logs"
-          emptyText="All logs"
+          allLabel="All groups"
+          emptyText="All groups"
           options={sourceOptions(groupList)}
           selected={sources}
           onChange={(k) => setSource(k[0] ?? null)}
@@ -201,7 +205,6 @@ export function StatsScreen() {
           </View>
         </View>
       ) : null}
-      <SegmentedTabs<StatsTab> label="Stats sections" tabs={TABS} value={tab} onChange={setTab} format={(t) => tabLabel[t]} />
     </View>
   );
 
@@ -213,7 +216,7 @@ export function StatsScreen() {
     name: myName,
     avatarPath: profile?.avatar_url,
     badge: period === 'custom' ? periodText : periodLabel[period],
-    detail: [kindText, sourceText || 'All logs'].join(' · '),
+    detail: [kindText, sourceText || 'All groups'].join(' · '),
   };
 
   return (
@@ -317,8 +320,6 @@ export function StatsScreen() {
           ) : null}
         </>
       ) : null}
-
-      {tab === 'rivals' ? <RivalsSection range={range} rangeKey={key} period={period} gameKind={gameKind} /> : null}
     </Screen>
   );
 }

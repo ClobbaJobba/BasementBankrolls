@@ -24,10 +24,11 @@ import { SegmentedTabs } from '../../ui/SegmentedTabs';
 import { SkeletonBlock } from '../../ui/Skeleton';
 import { colors, radius, space } from '../../ui/theme';
 import { Body } from '../../ui/Title';
+import { RivalsSection } from '../stats/RivalsSection';
 
-export const PLAYER_TABS = ['friends', 'following', 'followers'] as const;
+export const PLAYER_TABS = ['friends', 'rivals', 'following', 'followers'] as const;
 export type PlayersTab = (typeof PLAYER_TABS)[number];
-const tabName: Record<PlayersTab, string> = { friends: 'Friends', following: 'Following', followers: 'Followers' };
+const tabName: Record<PlayersTab, string> = { friends: 'Friends', rivals: 'Rivals', following: 'Following', followers: 'Followers' };
 
 /** Friends follow each other. */
 export const isFriend = (p: MyPerson) => p.iFollow === 'active' && p.followsMe === 'active';
@@ -66,7 +67,8 @@ export function rowButton(p: Pick<MyPerson, 'iFollow' | 'followsMe'>): { title: 
 
 /**
  * The Players tab: the social side. Guests aren't here (they belong to groups). Friends are
- * people who follow each other. Tabs: Friends (with your record together), Following (and
+ * people who follow each other. Tabs: Friends (with your record together), Rivals (who does
+ * better when you're both at the table, guests included), Following (and
  * people from your groups you could follow) and Followers (follow requests pinned at the top).
  * The search box filters the open tab; the gold + finds new people by username.
  */
@@ -133,7 +135,7 @@ export function PlayersScreen() {
           style={styles.input}
         />
       </View>
-      <SegmentedTabs<PlayersTab> label="People" tabs={PLAYER_TABS} value={tab} onChange={setTab} format={(t) => `${tabName[t]} ${counts[t]}`} />
+      <SegmentedTabs<PlayersTab> label="People" tabs={PLAYER_TABS} value={tab} onChange={setTab} format={(t) => (t === 'rivals' ? tabName[t] : `${tabName[t]} ${counts[t]}`)} />
     </>
   );
 
@@ -151,6 +153,14 @@ export function PlayersScreen() {
   const loading = !people.data && !people.error;
   const list = tab === 'friends' ? tabs.friends : tab === 'following' ? tabs.following : tabs.followers;
   const searching = query.trim().length > 0;
+
+  if (tab === 'rivals') {
+    return (
+      <Screen scroll header={header}>
+        <RivalsSection query={query} />
+      </Screen>
+    );
+  }
 
   return (
     <Screen scroll header={header}>

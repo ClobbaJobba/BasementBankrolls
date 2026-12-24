@@ -206,7 +206,7 @@ function Count({ n, label, divider }: { n: number; label: string; divider?: bool
   );
 }
 
-/** Their all-time numbers in one currency: net (and per game type), then the same stats as the Stats tab. */
+/** Their all-time numbers in one currency: net (and per game type), then the same stats as the You tab. */
 function StatsCard({ s, byGame, showCurrency }: { s: StatsSummary; byGame: Record<string, number>; showCurrency: boolean }) {
   const money = (c: number, sign = false) => formatMoney(c, s.currency, { sign });
   const games = Object.entries(byGame);

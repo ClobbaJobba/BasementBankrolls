@@ -20,7 +20,7 @@ export interface HeroWho {
   avatarPath?: string | null;
   /** The time frame, on the gold badge ("All time", "Last 30 days"). */
   badge: string;
-  /** Game type and logs, e.g. "All game types · All logs". */
+  /** Game type and logs, e.g. "All game types · All groups". */
   detail: string;
 }
 

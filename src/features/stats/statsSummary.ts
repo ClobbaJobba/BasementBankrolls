@@ -1,6 +1,6 @@
 import type { MyResultRow } from '../../api/stats';
 
-/** Everything the Stats tab and Account totals show, for one currency. */
+/** Everything the You tab and Account totals show, for one currency. */
 export interface StatsSummary {
   currency: string;
   /** Net up or down, in cents. */

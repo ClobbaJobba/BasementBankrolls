@@ -38,7 +38,7 @@ export function promptGuestName(groupId: string, groupName: string, initial = ''
 /** Picks one of your groups for a new guest (skipping the question when there's only one), then asks for the name. */
 export function addGuestToOneOfMyGroups(groups: { id: string; name: string }[], initial = ''): Promise<string | null> {
   if (groups.length === 0) {
-    Alert.alert('Join a group first', 'Guests are tracked in a group. Create or join one on the Groups tab.');
+    Alert.alert('Join a group first', 'Guests are tracked in a group. Create or join one on the Games tab.');
     return Promise.resolve(null);
   }
   if (groups.length === 1) return promptGuestName(groups[0].id, groups[0].name, initial);

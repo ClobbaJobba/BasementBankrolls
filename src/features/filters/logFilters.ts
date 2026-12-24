@@ -6,7 +6,7 @@ import type { DropdownOption } from '../../ui/Dropdown';
 export const PERSONAL = 'personal';
 
 /**
- * The filters shared by Logs and Stats. Empty lists mean "any". Sources are personal logs
+ * The filters shared by the You tab's sections. Empty lists mean "any". Sources are personal logs
  * and/or groups: a personal log is never in a group, so they share one menu.
  */
 export interface LogFilters {
@@ -41,7 +41,7 @@ export function gameTypeOptions(): DropdownOption[] {
   return allGames().map((g) => ({ key: g.key, label: g.label }));
 }
 
-/** Personal logs, then each of your groups. */
+/** Outside games (personal logs), then each of your groups. */
 export function sourceOptions(groups: { id: string; name: string }[]): DropdownOption[] {
-  return [{ key: PERSONAL, label: 'Personal logs', hint: 'Games you logged outside your groups' }, ...groups.map((g) => ({ key: g.id, label: g.name }))];
+  return [{ key: PERSONAL, label: 'Outside games', hint: 'Games you added yourself, played outside your groups' }, ...groups.map((g) => ({ key: g.id, label: g.name }))];
 }

@@ -1,21 +1,25 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
+import { ActionSheetIOS } from 'react-native';
 
 import { GroupScreen } from '../GroupScreen';
 
 const mockPush = jest.fn();
 jest.mock('expo-router', () => ({
   router: { push: (p: string) => mockPush(p) },
-  Stack: { Screen: () => null },
+  // Draws the header button, so Manage and ••• can be pressed.
+  Stack: { Screen: ({ options }: { options: { headerRight?: () => unknown } }) => options.headerRight?.() ?? null },
   useFocusEffect: () => undefined,
   useLocalSearchParams: () => ({ id: 'g1' }),
 }));
 jest.mock('../../../lib/supabase', () => ({ supabase: {} }));
 jest.mock('../../../lib/auth', () => ({ useAuth: () => ({ profile: { id: 'me' } }) }));
 jest.mock('../../stats/LeaderboardSection', () => ({ LeaderboardSection: () => null }));
+let mockRole = 'owner';
+let mockRules: string | null = null;
 jest.mock('../../../api/groups', () => ({
-  getGroup: () => Promise.resolve({ id: 'g1', name: 'Friday crew', currency: 'USD', description: 'Every other Friday.', avatar_url: null, tiers: null }),
-  listGroupMembers: () => Promise.resolve([{ userId: 'me', role: 'owner' }, { userId: 'sam', role: 'member' }]),
-  listJoinRequests: () => Promise.resolve([]),
+  getGroup: () => Promise.resolve({ id: 'g1', name: 'Friday crew', currency: 'USD', description: 'Every other Friday.', avatar_url: null, tiers: null, house_rules: mockRules }),
+  listGroupMembers: () => Promise.resolve([{ userId: 'me', role: mockRole }, { userId: 'sam', role: 'member' }]),
+  listJoinRequests: () => Promise.resolve([{ userId: 'mo' }]),
 }));
 jest.mock('../../../api/sessions', () => ({ listGroupSessions: () => Promise.resolve([]) }));
 jest.mock('../../../api/stats', () => ({
@@ -26,6 +30,11 @@ jest.mock('../../../api/stats', () => ({
       { session_id: 's3', group_id: 'other', result_cents: 9000 },
     ]),
 }));
+
+beforeEach(() => {
+  mockRole = 'owner';
+  mockRules = null;
+});
 
 test('the hero card shows the group, your sessions and net there, and its buttons', async () => {
   await render(<GroupScreen />);
@@ -38,8 +47,37 @@ test('the hero card shows the group, your sessions and net there, and its button
   expect(mockPush).toHaveBeenCalledWith('/group/g1/members');
 });
 
-test('the Sessions tab has a friendly empty card', async () => {
+test('the Nights tab has a friendly empty card', async () => {
   await render(<GroupScreen />);
-  await fireEvent.press(await screen.findByRole('tab', { name: 'Sessions' }));
+  await fireEvent.press(await screen.findByRole('tab', { name: 'Nights' }));
   expect(screen.getByText('No finished sessions yet')).toBeTruthy();
+});
+
+test('an owner gets Manage, with how many people are waiting to join', async () => {
+  await render(<GroupScreen />);
+  expect(screen.queryByRole('button', { name: 'Group options' })).toBeNull();
+  await fireEvent.press(await screen.findByRole('button', { name: 'Manage group, 1 waiting' }));
+  expect(mockPush).toHaveBeenCalledWith('/group/g1/manage');
+});
+
+test('a member gets no Manage, just a menu with the presets and settings', async () => {
+  mockRole = 'member';
+  const sheet = jest.spyOn(ActionSheetIOS, 'showActionSheetWithOptions').mockImplementation((_o, cb) => cb(0));
+  await render(<GroupScreen />);
+  await fireEvent.press(await screen.findByRole('button', { name: 'Group options' }));
+  expect(screen.queryByRole('button', { name: /Manage group/ })).toBeNull();
+  expect(sheet.mock.calls[0][0].options).toEqual(['Presets and chips', 'Group settings', 'Cancel']);
+  expect(mockPush).toHaveBeenCalledWith('/group/g1/presets');
+  sheet.mockRestore();
+});
+
+test('Rules shows the house rules, or offers to add them if you run the group', async () => {
+  const first = await render(<GroupScreen />);
+  await fireEvent.press(await screen.findByRole('tab', { name: 'Rules' }));
+  expect(screen.getByRole('button', { name: 'Add house rules' })).toBeTruthy();
+  await first.unmount();
+  mockRules = 'No rebuys after midnight.';
+  await render(<GroupScreen />);
+  await fireEvent.press(await screen.findByRole('tab', { name: 'Rules' }));
+  expect(screen.getByText('No rebuys after midnight.')).toBeTruthy();
 });

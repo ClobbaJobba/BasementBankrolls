@@ -93,6 +93,20 @@ export async function listGroupSessions(groupId: string, limit = 30): Promise<Gr
   }));
 }
 
+/** Which of these sessions you ran live. Logged games (flips) have no host, so they're left out. */
+export async function sessionsIHosted(userId: string, sessionIds: string[]): Promise<string[]> {
+  if (sessionIds.length === 0) return [];
+  const rows = unwrap(
+    await supabase
+      .from('sessions')
+      .select('id')
+      .in('id', sessionIds)
+      .eq('owner_id', userId)
+      .in('game_kind', liveGames().map((g) => g.key)),
+  );
+  return rows.map((r) => r.id);
+}
+
 /** What the group's most recent session was played with, for "Same as last time". */
 export interface LastSetup {
   gameKind: string;

@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
-import { LogsScreen, searchFilters } from '../LogsScreen';
+import { SessionsView, searchFilters } from '../SessionsView';
 
 const mockPush = jest.fn();
 jest.mock('expo-router', () => ({ router: { push: (p: string) => mockPush(p) } }));
@@ -11,17 +11,17 @@ jest.mock('../../../api/groups', () => ({ listMyGroups: () => Promise.resolve([]
 const mockFeedList = jest.fn((_props: unknown) => null);
 jest.mock('../../feed/FeedList', () => ({ FeedList: (props: unknown) => mockFeedList(props) }));
 
-test('your logs by month, with search pinned at the top', async () => {
-  await render(<LogsScreen />);
+test('your games by month, with search pinned at the top', async () => {
+  await render(<SessionsView />);
   expect(mockFeedList).toHaveBeenLastCalledWith(expect.objectContaining({ view: 'people', userId: 'me', months: true, filters: {} }));
-  // Nothing narrowed: the empty card offers New entry.
+  // Nothing narrowed: the empty card offers to add an outside game.
   const props = mockFeedList.mock.lastCall?.[0] as { empty?: { action?: { onPress(): void } } };
   props.empty?.action?.onPress();
   expect(mockPush).toHaveBeenCalledWith('/log/new');
-  expect(screen.getByLabelText('Search your logs')).toBeTruthy();
+  expect(screen.getByLabelText('Search your games')).toBeTruthy();
   await fireEvent.press(screen.getByRole('button', { name: 'Search between dates' }));
   expect(screen.getByText('to')).toBeTruthy();
-  // Searching by date narrows the list, so an empty result is the plain "No logs match."
+  // Searching by date narrows the list, so an empty result is the plain "No games match."
   expect(mockFeedList).toHaveBeenLastCalledWith(expect.objectContaining({ empty: undefined }));
 });
 

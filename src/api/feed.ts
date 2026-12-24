@@ -73,7 +73,7 @@ export interface OtherPlayer {
  */
 export type FeedView = 'sessions' | 'people' | 'all';
 
-/** Filters for the Logs tab. Empty lists mean "any". */
+/** Filters for You > Sessions. Empty lists mean "any". */
 export interface FeedFilters {
   gameKinds?: string[];
   /** Personal logs (outside groups). With groupIds, either matches; with neither, everything. */
@@ -88,7 +88,7 @@ export interface FeedFilters {
 
 /**
  * Newest first. Pass the last post's sortAt as `before` to load the next page, and a
- * `userId` to see only that person's posts, newest made first (the Logs tab passes your own).
+ * `userId` to see only that person's posts, newest made first (You > Sessions passes your own).
  */
 export async function getFeed(
   opts: { view?: FeedView; before?: string; limit?: number; userId?: string; filters?: FeedFilters } = {},

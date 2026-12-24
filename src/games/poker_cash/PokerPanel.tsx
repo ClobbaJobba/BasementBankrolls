@@ -11,6 +11,7 @@ import { SectionTitle } from "../../ui/Card";
 import { promptMoney } from "../../ui/promptMoney";
 import { ProfileLink } from "../../ui/ProfileLink";
 import { ScoreBoard, type ScoreBoardRow } from "../../ui/ScoreBoard";
+import { Pill } from "../../ui/Pill";
 import { SegmentedTabs } from "../../ui/SegmentedTabs";
 import { colors, radius, space } from "../../ui/theme";
 import type { SessionView } from "../types";
@@ -26,10 +27,12 @@ import { addCounts, chipLedger, chipsOf, countsOf, describeCounts, standardCount
 import { ChipLedgerCard } from "./ChipLedgerCard";
 import { useChipCount } from "./ChipCountSheet";
 import { buyInLimit, describePokerSettings, type PokerSettings } from "./settings";
-import { summarizePoker, unaccountedFor, type PokerPlayerLine, type PokerSummary } from "./summary";
+import { pendingApprovals, summarizePoker, unaccountedFor, type PendingApproval, type PokerPlayerLine, type PokerSummary } from "./summary";
 
-const PANEL_TABS = ["table", "pot", "activity"] as const;
-type PanelTab = (typeof PANEL_TABS)[number];
+type PanelTab = "table" | "pot" | "activity" | "host";
+const PLAYER_TABS: readonly PanelTab[] = ["table", "pot", "activity"];
+/** Whoever runs a live session gets one more tab, for everything only they can do. */
+const HOST_TABS: readonly PanelTab[] = [...PLAYER_TABS, "host"];
 
 /** "1 buy-in", "3 buy-ins". */
 function plural(n: number, word: string): string {
@@ -71,7 +74,12 @@ export function PokerPanel(view: SessionView) {
   const money = (c: number, sign = false) => formatMoney(c, currency, { sign });
   const chips = chipsOf(settings);
   const chipCount = useChipCount();
-  const [tab, setTab] = useState<PanelTab>("table");
+  const hosting = isOwner && live;
+  // A host who isn't playing has nothing on the table to look at first, so they start on Host.
+  const [picked, setTab] = useState<PanelTab>(hosting && !me ? "host" : "table");
+  // The Host tab goes away when the session ends or is handed over.
+  const tab = picked === "host" && !hosting ? "table" : picked;
+  const [approving, setApproving] = useState<string | null>(null);
   // Chips by colour: what went in with counted buy-ins against what came out.
   const ledger = chips.length > 0 ? chipLedger(chips, buyIns, players) : null;
 
@@ -244,9 +252,8 @@ export function PokerPanel(view: SessionView) {
   const playing = summary.lines.filter((l) => l.cashOut === null).length;
   const cashedOut = summary.lines.reduce((sum, l) => sum + (l.cashOut ?? 0), 0);
   // What's waiting on the host across the table, e.g. "Ryan's buy-in · Ethan's cash-out".
-  const waitingOnHost = isOwner
-    ? seats.filter((s) => !s.isMe && s.waiting.length > 0).flatMap((s) => s.waiting.map((w) => `${s.line.player.display_name}'s ${w.replace(/^\$[\d,.]+ /, "")}`))
-    : [];
+  const approvals = isOwner ? pendingApprovals(summary, session.owner_id) : [];
+  const waitingOnHost = approvals.map((a) => `${a.line.player.display_name}'s ${a.kind === "buy_in" ? "buy-in" : "cash-out"}`);
   const board: ScoreBoardRow[] = [
     { label: "Pot", value: money(summary.pot), tone: "gold" },
     ...(live ? [{ label: "Playing", value: `${playing} of ${summary.lines.length}` }] : []),
@@ -294,11 +301,16 @@ export function PokerPanel(view: SessionView) {
           </>
         ) : null}
       </View>
-      {waitingOnHost.length > 0 ? (
-        <View style={styles.waiting} accessible accessibilityLabel={`Waiting on you: ${waitingOnHost.join(", ")}`}>
+      {waitingOnHost.length > 0 && tab !== "host" ? (
+        <Pressable
+          accessibilityRole={hosting ? "button" : undefined}
+          accessibilityLabel={`Waiting on you: ${waitingOnHost.join(", ")}`}
+          onPress={hosting ? () => setTab("host") : undefined}
+          style={({ pressed }) => [styles.waiting, pressed && hosting && styles.pressed]}
+        >
           <Text style={styles.waitingTitle}>{`Waiting on you · ${waitingOnHost.length}`}</Text>
           <Text style={styles.detail}>{waitingOnHost.join(" · ")}</Text>
-        </View>
+        </Pressable>
       ) : null}
       {summary.difference !== null && summary.difference !== 0 ? (
         <View style={styles.alert}>
@@ -309,10 +321,10 @@ export function PokerPanel(view: SessionView) {
       ) : null}
       <SegmentedTabs<PanelTab>
         label="Session sections"
-        tabs={PANEL_TABS}
+        tabs={hosting ? HOST_TABS : PLAYER_TABS}
         value={tab}
         onChange={setTab}
-        format={(t) => (t === "table" ? `Table ${summary.lines.length}` : t === "pot" ? "Pot" : "Activity")}
+        format={(t) => (t === "table" ? `Table ${summary.lines.length}` : t === "pot" ? "Pot" : t === "activity" ? "Activity" : approvals.length > 0 ? `Host ${approvals.length}` : "Host")}
       />
       {tab === "table" ? (
         <>
@@ -343,11 +355,55 @@ export function PokerPanel(view: SessionView) {
           </View>
           {ledger ? <ChipLedgerCard ledger={ledger} allCashedOut={summary.allCashedOut} /> : null}
         </>
+      ) : tab === "host" ? (
+        <>
+          <SectionTitle>{approvals.length > 0 ? `To approve · ${approvals.length}` : "To approve"}</SectionTitle>
+          <View style={styles.card}>
+            {approvals.length === 0 ? <Text style={styles.nothing}>Nothing waiting. New buy-ins and cash-outs show up here.</Text> : null}
+            {approvals.map((a, i) => renderApproval(a, i === 0))}
+          </View>
+          {view.hostTools}
+        </>
       ) : (
         <ActivityLog players={players} buyIns={buyIns} currency={currency} startedAt={session.started_at} myPlayerId={me?.id} full />
       )}
     </View>
   );
+
+  /** One number waiting on the host. A buy-in can be declined; a wrong cash-out is changed from the seat's menu. */
+  function renderApproval(a: PendingApproval, first: boolean) {
+    const { player } = a.line;
+    const key = `${player.id}:${a.kind}`;
+    const what = a.kind === "buy_in" ? "buy-in" : "cash-out";
+    const approve = async () => {
+      setApproving(key);
+      await act(() => (a.kind === "buy_in" ? approveBuyIns(player.id) : approveCashOut(player.id)));
+      setApproving(null);
+    };
+    const decline = () =>
+      Alert.alert(`Decline ${player.display_name}'s buy-in?`, `${money(a.cents)} comes off the table. They can send it again.`, [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Decline",
+          style: "destructive",
+          onPress: () =>
+            void act(async () => {
+              for (const b of a.line.buyIns.filter((x) => !x.approved)) await removeBuyIn(b.id);
+            }),
+        },
+      ]);
+    return (
+      <View key={key} style={[styles.seat, !first && styles.divider]}>
+        <Avatar name={player.display_name} size={38} />
+        <View style={styles.flex}>
+          <Text style={styles.name}>{player.display_name}</Text>
+          <Text style={styles.detail}>{`${money(a.cents)} ${what}`}</Text>
+        </View>
+        {a.kind === "buy_in" ? <Pill title="Decline" onPress={decline} label={`Decline ${player.display_name}'s buy-in`} /> : null}
+        <Pill title="Approve" primary busy={approving === key} onPress={() => void approve()} label={`Approve ${player.display_name}'s ${what}`} />
+      </View>
+    );
+  }
 
   /** One player's row at the table. */
   function renderSeat(st: ReturnType<typeof seat>, first: boolean) {
@@ -494,6 +550,7 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     backgroundColor: colors.surface,
   },
+  nothing: { color: colors.muted, fontSize: 14, paddingVertical: space.sm + 4 },
   cardTitle: { color: colors.text, fontSize: 17, fontWeight: "700", paddingVertical: space.sm },
   sectionLine: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   seat: { flexDirection: "row", alignItems: "center", gap: space.sm + 4, paddingVertical: space.sm + 4 },

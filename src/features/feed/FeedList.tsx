@@ -4,29 +4,37 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { getFeed, markFeedSeen, type FeedFilters, type FeedPost as Post, type FeedView } from '../../api/feed';
 import { signPhotoUrls } from '../../api/photos';
+import { sessionsIHosted } from '../../api/sessions';
 import { useAuth } from '../../lib/auth';
 import { useAsync } from '../../lib/useAsync';
 import { Button } from '../../ui/Button';
 import { EmptyState, type EmptyStateProps } from '../../ui/EmptyState';
 import { SkeletonPost } from '../../ui/Skeleton';
 import { ErrorView } from '../../ui/StateViews';
-import { colors, space } from '../../ui/theme';
+import { colors, radius, space } from '../../ui/theme';
 import { Body } from '../../ui/Title';
+import { GameRow } from '../logs/GameRow';
 import { monthSections, monthSummary } from '../logs/months';
 import { FeedPost } from './FeedPost';
 import { newlySeen, splitBySeen, type Viewport } from './seen';
 
 const PAGE = 20;
 
-async function withUrls(posts: Post[]) {
+async function withUrls(posts: Post[], hostedBy?: string) {
   const paths = posts.flatMap((p) => p.players.flatMap((pl) => pl.photos.map((ph) => ph.path)));
-  return { posts, urls: await signPhotoUrls(paths) };
+  const ids = posts.flatMap((p) => (p.sessionId && !p.isPersonal ? [p.sessionId] : []));
+  const [urls, hosted] = await Promise.all([
+    signPhotoUrls(paths),
+    // Only a badge, so the list still shows if this fails.
+    hostedBy ? sessionsIHosted(hostedBy, ids).catch(() => []) : Promise.resolve([] as string[]),
+  ]);
+  return { posts, urls, hosted };
 }
 
 const postKey = (p: Post) => p.key ?? `${p.kind}:${p.sessionId ?? ''}:${p.endedAt}:${p.players[0]?.userId ?? ''}`;
 
 /**
- * A page of feed posts with "Load more". Used by the Feed tab and the Logs tab.
+ * A page of feed posts with "Load more". Used by the Feed tab and You > Sessions.
  * With `viewport` (the Feed), posts you haven't seen come first under "Unseen", and each is
  * remembered as seen once you've scrolled to its bottom; the rest sit under "Old logs".
  */
@@ -44,19 +52,19 @@ export function FeedList({
   emptyText: string;
   /** With nothing to show: this friendly card instead of the plain emptyText line. */
   empty?: EmptyStateProps;
-  /** Under a heading per month, with that month's net and count (Logs, with `userId` yours). */
+  /** Short rows under a heading per month, with that month's net and count (You > Sessions, with `userId` yours). */
   months?: boolean;
   filters?: FeedFilters;
   viewport?: Viewport;
 }) {
   const { profile } = useAuth();
   const filterKey = JSON.stringify(filters ?? {});
-  const first = useAsync(async () => withUrls(await getFeed({ view, userId, filters, limit: PAGE })), [view, userId, filterKey]);
-  const [more, setMore] = useState<{ posts: Post[]; urls: Record<string, string>; done: boolean }>({ posts: [], urls: {}, done: false });
+  const first = useAsync(async () => withUrls(await getFeed({ view, userId, filters, limit: PAGE }), months ? userId : undefined), [view, userId, filterKey]);
+  const [more, setMore] = useState<{ posts: Post[]; urls: Record<string, string>; hosted: string[]; done: boolean }>({ posts: [], urls: {}, hosted: [], done: false });
   const [loadingMore, setLoadingMore] = useState(false);
 
   const refresh = useCallback(() => {
-    setMore({ posts: [], urls: {}, done: false });
+    setMore({ posts: [], urls: {}, hosted: [], done: false });
     void first.reload();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, userId, filterKey]);
@@ -107,6 +115,7 @@ export function FeedList({
 
   const posts = [...first.data.posts, ...more.posts];
   const urls = { ...first.data.urls, ...more.urls };
+  const hosted = new Set([...first.data.hosted, ...more.hosted]);
   const canLoadMore = first.data.posts.length === PAGE && !more.done;
 
   async function loadMore() {
@@ -114,8 +123,8 @@ export function FeedList({
     if (!last) return;
     setLoadingMore(true);
     try {
-      const next = await withUrls(await getFeed({ view, userId, filters, before: last.sortAt ?? last.endedAt, limit: PAGE }));
-      setMore((m) => ({ posts: [...m.posts, ...next.posts], urls: { ...m.urls, ...next.urls }, done: next.posts.length < PAGE }));
+      const next = await withUrls(await getFeed({ view, userId, filters, before: last.sortAt ?? last.endedAt, limit: PAGE }), months ? userId : undefined);
+      setMore((m) => ({ posts: [...m.posts, ...next.posts], urls: { ...m.urls, ...next.urls }, hosted: [...m.hosted, ...next.hosted], done: next.posts.length < PAGE }));
     } finally {
       setLoadingMore(false);
     }
@@ -145,7 +154,13 @@ export function FeedList({
               <Text style={styles.monthTitle}>{m.title}</Text>
               <Text style={[styles.monthSummary, m.netCents ? { color: m.netCents > 0 ? colors.win : colors.loss } : null]}>{monthSummary(m)}</Text>
             </View>
-            {m.posts.map((p) => render(p, false))}
+            <View style={styles.rows}>
+              {m.posts.map((p, i) => (
+                <GameRow key={postKey(p)} post={p} userId={userId} hosted={!!p.sessionId && hosted.has(p.sessionId)} first={i === 0}>
+                  {render(p, false)}
+                </GameRow>
+              ))}
+            </View>
           </View>
         ))}
         {canLoadMore ? <Button title="Load more" variant="secondary" onPress={loadMore} busy={loadingMore} /> : null}
@@ -185,7 +200,14 @@ function Divider({ text }: { text: string }) {
 }
 
 const styles = StyleSheet.create({
-  month: { gap: space.md },
+  month: { gap: space.sm },
+  rows: {
+    paddingHorizontal: space.md,
+    borderRadius: radius.md,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
   monthHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginTop: space.xs },
   monthTitle: { color: colors.muted, fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.6 },
   monthSummary: { color: colors.muted, fontSize: 14, fontWeight: '700', fontVariant: ['tabular-nums'] },

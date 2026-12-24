@@ -25,6 +25,7 @@ import { formatSessionTimes } from '../../lib/time';
 import { useAsync } from '../../lib/useAsync';
 import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
+import { SectionTitle } from '../../ui/Card';
 import { Screen } from '../../ui/Screen';
 import { ErrorView, Loading } from '../../ui/StateViews';
 import { colors, radius, space } from '../../ui/theme';
@@ -99,7 +100,7 @@ export function SessionScreen() {
   const logged = !!loggedGame;
   // The top of the hero card: live or ended, who runs it, and the clock. The game's panel
   // puts it at the top of its own hero card, under which go the pot and your numbers.
-  const runBy = isLive && ownerName ? ` · run by ${isOwner ? 'you' : ownerName}` : '';
+  const runBy = isLive && ownerName ? ` · hosted by ${isOwner ? 'you' : ownerName}` : '';
   const heroTop = (
     <View style={styles.heroTop}>
       <View style={styles.badgeLine}>
@@ -116,6 +117,7 @@ export function SessionScreen() {
     if (isLive && isOwner) view.onAddGuest = () => setGuestSheet(true);
     if (isLive) view.onRemoveSeat = confirmRemoveSeat;
   }
+  const canEnd = isLive && isOwner;
   const hasPanel = gamesForSession(session).some((g) => !!g.Panel);
   // No bank: losers pay winners directly, so the ended session lists who pays who.
   const settle = session.money_mode === 'settle' && !logged;
@@ -304,11 +306,18 @@ export function SessionScreen() {
           </View>
         )
       : undefined;
-  const footer =
-    isLive && isOwner ? <Button title="End session" variant="danger" onPress={() => confirmEnd()} busy={ending} /> : undefined;
+  // Ending and handing over sit on the panel's Host tab, away from everyone's own buttons.
+  const hostTools = canEnd ? (
+    <>
+      <SectionTitle>The session</SectionTitle>
+      <Button title="Hand over session" variant="secondary" onPress={handOver} />
+      <Button title="End session" variant="danger" onPress={() => confirmEnd()} busy={ending} />
+    </>
+  ) : undefined;
+  if (hasPanel) view.hostTools = hostTools;
 
   return (
-    <Screen scroll footer={footer}>
+    <Screen scroll>
       <Stack.Screen options={{ title, headerShown: true, headerRight }} />
       {logged ? (
         <Text style={styles.ownerLine}>{formatSessionTimes(session.started_at, session.ended_at)}</Text>
@@ -322,6 +331,7 @@ export function SessionScreen() {
       {gamesForSession(session).map((game) =>
         game.Panel ? <game.Panel key={game.key} {...view} /> : null,
       )}
+      {hasPanel ? null : hostTools}
       {guestSheet && isLive && isOwner && !logged ? (
         <AddGuestSheet
           groupId={session.group_id}
