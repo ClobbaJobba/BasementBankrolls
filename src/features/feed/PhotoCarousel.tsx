@@ -13,7 +13,7 @@ export interface CarouselPhoto {
 }
 
 /** Photos side by side; swipe to see the next, with a dot for each. Each can show who posted it. */
-export function PhotoCarousel({ photos }: { photos: CarouselPhoto[] }) {
+export function PhotoCarousel({ photos, counter }: { photos: CarouselPhoto[]; /** Shows "1 / 5" in the corner. */ counter?: boolean }) {
   // Square photos as wide as the space they're given (measured once laid out).
   const [size, setSize] = useState(0);
   const [page, setPage] = useState(0);
@@ -44,6 +44,7 @@ export function PhotoCarousel({ photos }: { photos: CarouselPhoto[] }) {
           </Pressable>
         ))}
       </ScrollView>
+      {counter && photos.length > 1 ? <Text style={styles.counter}>{`${Math.min(page, photos.length - 1) + 1} / ${photos.length}`}</Text> : null}
       {photos.length > 1 ? (
         <View style={styles.dots} pointerEvents="none">
           {photos.map((p, i) => (
@@ -76,6 +77,19 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     overflow: 'hidden',
     backgroundColor: colors.surface,
+  },
+  counter: {
+    position: 'absolute',
+    top: space.sm,
+    right: space.sm,
+    color: colors.text,
+    fontSize: 13,
+    fontWeight: '700',
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    paddingHorizontal: space.sm,
+    paddingVertical: 3,
+    borderRadius: radius.sm,
+    overflow: 'hidden',
   },
   image: { width: '100%', height: '100%' },
   tag: {

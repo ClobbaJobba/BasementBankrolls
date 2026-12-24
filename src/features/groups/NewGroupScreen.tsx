@@ -5,11 +5,14 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { pickAvatar, setGroupPicture } from '../../api/avatars';
 import { cleanInviteCode, createGroup, requestToJoin, setGroupDescription, setGroupRules, updateGroupSettings, type JoinResult } from '../../api/groups';
+import { groupFromCode } from '../../api/groupPage';
 import { toApiError } from '../../api/rpc';
 import type { SessionStarters } from '../../api/types';
 import { COMMON_CURRENCIES, DEFAULT_CURRENCY } from '../../lib/currencies';
+import { useAsync } from '../../lib/useAsync';
 import { Avatar } from '../../ui/Avatar';
 import { Badge } from '../../ui/Badge';
+import { Button } from '../../ui/Button';
 import { SectionTitle } from '../../ui/Card';
 import { ChoiceRow } from '../../ui/ChoiceRow';
 import { FormGroup } from '../../ui/FormGroup';
@@ -18,6 +21,7 @@ import { Screen } from '../../ui/Screen';
 import { SegmentedTabs } from '../../ui/SegmentedTabs';
 import { TextField } from '../../ui/TextField';
 import { colors, radius, space } from '../../ui/theme';
+import { GroupHead, HeroCard } from './GroupHead';
 import { BankNoteField, GroupRules, HouseRulesField } from './GroupRules';
 import { groupErrorText } from './messages';
 
@@ -56,6 +60,11 @@ export function NewGroupScreen() {
 
   const [code, setCode] = useState(() => typedCode(linkCode ?? ''));
   const [sent, setSent] = useState<JoinResult | null>(null);
+
+  // A whole code shows whose group it is before you ask. Best effort: Join says what's wrong with a bad one.
+  const whole = mode === 'join' && !sent ? cleanInviteCode(code) : null;
+  const found = useAsync(async () => (whole ? await groupFromCode(whole).catch(() => null) : null), [whole]);
+  const preview = whole ? found.data : null;
 
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -248,6 +257,31 @@ export function NewGroupScreen() {
           </View>
         </View>
       )}
+      {preview ? (
+        <>
+          <HeroCard>
+            <GroupHead
+              name={preview.name}
+              avatar={preview.avatar}
+              detail={`${preview.visibility === 'public' ? 'Public group' : '🔒 Private group'}${preview.host ? ` · hosted by ${preview.host}` : ''}`}
+            />
+            {preview.description ? <Text style={styles.description}>{preview.description}</Text> : null}
+            <Button
+              title={preview.isMember ? 'Open group' : preview.asked ? 'Asked to join' : 'Ask to join'}
+              disabled={preview.asked && !preview.isMember}
+              busy={busy}
+              onPress={() => void join()}
+            />
+          </HeroCard>
+          {preview.visibility === 'public' || preview.isMember ? null : (
+            <View style={[styles.card, styles.center]}>
+              <Text style={styles.emoji}>🔒</Text>
+              <Text style={styles.sentTitle}>Members only</Text>
+              <Text style={[styles.detail, styles.centered]}>Nights, photos, comments, seasons and the leaderboard are only for people in this group.</Text>
+            </View>
+          )}
+        </>
+      ) : null}
 
       {error ? <Text style={styles.error}>{error}</Text> : null}
     </Screen>
@@ -265,6 +299,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
   },
+  centered: { textAlign: 'center' },
   center: { flexDirection: 'column', gap: space.sm + 2 },
   flex: { flex: 1, minWidth: 0 },
   ring: { borderWidth: 2, borderColor: colors.accent, borderRadius: 999, padding: 1 },

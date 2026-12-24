@@ -610,3 +610,51 @@ describe('Close the table', () => {
     await waitFor(() => expect(approveCashOut).toHaveBeenCalledWith('p2'));
   });
 });
+
+describe("a group that keeps the others' numbers private", () => {
+  /** Your own seat is whole; the others come without their numbers. */
+  const hidden = (status: 'live' | 'ended', extra: Partial<SessionView>): SessionView => {
+    const out = status === 'ended';
+    const players = [
+      { ...seat('p1', 'Alice', null, false), is_live: !out },
+      { ...seat('p2', 'Carol', null, false), is_live: false },
+      { ...seat('p3', 'Dan', out ? 3500 : null, true), is_live: !out },
+    ];
+    return {
+      ...view(false, 'p1', false, [buyIn('b1', 'p3', 5000, true)]),
+      players,
+      me: players[2],
+      session: { id: 's1', status, settings: {}, money_mode: 'bank' } as SessionView['session'],
+      ...extra,
+    };
+  };
+
+  test('live, you see who is playing and your own numbers, and nothing adds up the table', async () => {
+    await render(<PokerPanel {...hidden('live', { numbers: 'ranks' })} />);
+    expect(screen.getByText('2 of 3')).toBeTruthy();
+    expect(screen.queryByText('Pot')).toBeNull();
+    expect(screen.queryByRole('tab')).toBeNull();
+    expect(screen.getAllByText(/In for/)).toHaveLength(1);
+    expect(screen.getByText('OUT')).toBeTruthy();
+    expect(screen.getByText(/Places show once the game ends/)).toBeTruthy();
+    // The prompt for your cash-out doesn't say what's left in a pot it can't know.
+    (promptMoney as jest.Mock).mockResolvedValueOnce(null);
+    await fireEvent.press(screen.getByRole('button', { name: 'Cash out' }));
+    await waitFor(() => expect(promptMoney).toHaveBeenLastCalledWith('Cash out Dan', undefined, undefined));
+  });
+
+  test('ended, ranks show places in order with only your own amounts', async () => {
+    await render(<PokerPanel {...hidden('ended', { numbers: 'ranks', places: { p1: 3, p2: 1, p3: 2 } })} />);
+    expect(screen.getByText('2nd of 3')).toBeTruthy();
+    expect(screen.getAllByText(/^(1st|3rd)$/).map((t) => t.props.children)).toEqual(['1st', '3rd']);
+    expect(screen.getAllByText('-$15.00').length).toBeGreaterThan(0);
+    expect(screen.queryByText(/buy-ins\./)).toBeNull();
+  });
+
+  test('ended, own numbers only: no places at all', async () => {
+    await render(<PokerPanel {...hidden('ended', { numbers: 'own' })} />);
+    expect(screen.queryByText(/1st|2nd|3rd/)).toBeNull();
+    expect(screen.getByText('Carol')).toBeTruthy();
+    expect(screen.getByText(/you only see your own/)).toBeTruthy();
+  });
+});

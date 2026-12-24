@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { listGuestClaims } from '../../api/claims';
 import { getGroup, listGroupMembers, listJoinRequests } from '../../api/groups';
+import { listSeasons, type GroupVisibility } from '../../api/groupPage';
 import { listGameNights } from '../../api/nights';
 import { useAuth } from '../../lib/auth';
 import { useAsync } from '../../lib/useAsync';
@@ -14,6 +15,8 @@ import { ErrorView, Loading } from '../../ui/StateViews';
 import { colors, space } from '../../ui/theme';
 import { Body } from '../../ui/Title';
 import { nightDate } from '../nights/nightText';
+import { visibilityName } from './GroupPrivacyScreen';
+import { currentSeason, seasonLine } from './seasons';
 
 /**
  * Manage (route /group/<id>/manage): everything an owner or admin runs a group with, in one
@@ -23,14 +26,15 @@ export function ManageScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { profile } = useAuth();
   const state = useAsync(async () => {
-    const [group, members, requests, claims, nights] = await Promise.all([
+    const [group, members, requests, claims, nights, seasons] = await Promise.all([
       getGroup(id),
       listGroupMembers(id),
       listJoinRequests(id),
       listGuestClaims(id).catch(() => []),
       listGameNights(id).catch(() => []),
+      listSeasons(id).catch(() => []),
     ]);
-    return { group, members, requests, claims, nights };
+    return { group, members, requests, claims, nights, seasons };
   }, [id]);
 
   useFocusEffect(
@@ -42,7 +46,9 @@ export function ManageScreen() {
 
   if (state.loading && !state.data) return <Loading />;
   if (!state.data) return <ErrorView onRetry={state.reload} />;
-  const { group, members, requests, claims, nights } = state.data;
+  const { group, members, requests, claims, nights, seasons } = state.data;
+  const season = currentSeason(seasons, new Date());
+  const visibility = group.visibility as GroupVisibility;
   const role = members.find((m) => m.userId === profile?.id)?.role;
   if (role !== 'owner' && role !== 'admin') {
     return (
@@ -94,6 +100,16 @@ export function ManageScreen() {
 
       <SectionTitle>Group</SectionTitle>
       <FormGroup>
+        <ManageRow
+          title="Seasons"
+          detail={season ? `${season.name} · ${seasonLine(season, new Date())}` : seasons.length > 0 ? 'None on now' : 'Standings for any dates you pick'}
+          onPress={open('seasons')}
+        />
+        <ManageRow
+          title="Who can see this group"
+          detail={visibility === 'public' ? `Public · ${group.ask_to_join ? 'anyone can ask to join' : 'join by code only'}` : visibilityName[visibility]}
+          onPress={open('privacy')}
+        />
         <ManageRow title="Group settings" detail="Name, picture, house rules, tiers and admins" onPress={open('settings')} />
       </FormGroup>
     </Screen>

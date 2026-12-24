@@ -19,8 +19,8 @@ export interface Guest {
   displayName: string;
   /** Ended sessions they've played. */
   sessionsPlayed: number;
-  /** Their net across those sessions, in cents (the group's currency). */
-  resultCents: number;
+  /** Their net across those sessions, in cents (the group's currency). Null when a discreet group keeps it from you. */
+  resultCents: number | null;
 }
 
 /** Every guest in your groups, by name. */
@@ -43,8 +43,8 @@ export interface GuestSession {
   /** The session's name, else its preset's, else the group's. */
   title: string;
   endedAt: string;
-  /** Their result, every game in the session added together. */
-  resultCents: number;
+  /** Their result, every game in the session added together. Null when a discreet group keeps it from you. */
+  resultCents: number | null;
 }
 
 /** A guest's finished sessions, newest first. */

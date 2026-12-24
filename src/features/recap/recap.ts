@@ -116,6 +116,8 @@ export function buildRecap(players: RecapPlayer[]): Recap | null {
 /** A feed post's players for the card: everyone on it, including "Unknown Player" redactions. */
 export function recapFromPost(post: FeedPost): Recap | null {
   if (post.isPersonal) return null;
+  // Some numbers are hidden from you: a card without them would be wrong.
+  if ([...post.players, ...(post.others ?? [])].some((p) => p.statsHidden)) return null;
   return buildRecap([
     ...post.players.map((p) => ({ name: p.name, resultCents: pickResult(p.results, 'combined'), details: p.details, log: p.log })),
     ...(post.others ?? []).map((o) => ({ name: o.name, resultCents: pickResult(o.results, 'combined'), details: o.details })),

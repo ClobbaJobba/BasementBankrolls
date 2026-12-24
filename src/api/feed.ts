@@ -15,6 +15,14 @@ export interface FeedPlayer {
   /** Their profile picture's path in 'avatars'. */
   avatar?: string | null;
   photos: { id: string; path: string }[];
+  /**
+   * Set when you can't see this player's numbers on a public group's night: 'private' when their
+   * stats are private, 'top' when only the top places show because one player's are. 'inside'
+   * is a discreet group keeping them from its own members.
+   */
+  statsHidden?: 'private' | 'top' | 'inside';
+  /** Where they finished, when a discreet group shows places without amounts. */
+  place?: number | null;
 }
 
 /**
@@ -34,7 +42,7 @@ export interface FeedPost {
   name: string | null;
   fallbackName: string;
   groupName: string | null;
-  /** Set when you're in the post's group, so its name can open the group's page. */
+  /** Set when you're in the post's group, or it's public, so its name can open the group's page. */
   groupId?: string | null;
   /** The group's picture's path in 'group-pictures'. */
   groupAvatar?: string | null;
@@ -65,6 +73,8 @@ export interface OtherPlayer {
   avatar?: string | null;
   results: Record<string, number>;
   details: Record<string, Record<string, number | null>>;
+  statsHidden?: 'private' | 'top' | 'inside';
+  place?: number | null;
 }
 
 /**
@@ -119,6 +129,11 @@ export interface PostComment {
   avatar: string | null;
   body: string;
   createdAt: string;
+  /** In the group that played (their comments come first), or following it. */
+  isMember?: boolean;
+  isFollower?: boolean;
+  likes?: number;
+  liked?: boolean;
   /** Yours, on your own post, or on a group post in a group you run. */
   canDelete: boolean;
 }
@@ -128,7 +143,12 @@ export async function togglePostLike(key: string): Promise<{ liked: boolean; lik
   return unwrap(await supabase.rpc('toggle_post_like', { p_key: key })) as unknown as { liked: boolean; likes: number };
 }
 
-/** A post's comments, oldest first. */
+/** Likes a comment, or takes your like back. */
+export async function toggleCommentLike(id: string): Promise<PostComment> {
+  return unwrap(await supabase.rpc('toggle_comment_like', { p_comment: id })) as unknown as PostComment;
+}
+
+/** A post's comments: the group's members first, then everyone else, each oldest first. */
 export async function getPostComments(key: string): Promise<PostComment[]> {
   return unwrap(await supabase.rpc('post_comments', { p_key: key })) as unknown as PostComment[];
 }

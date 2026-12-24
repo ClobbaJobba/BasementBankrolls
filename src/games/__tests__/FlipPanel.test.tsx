@@ -51,3 +51,11 @@ test('other members cannot edit it, but group admins can', async () => {
   await render(<FlipPanel {...view({ ...other, groupRole: 'admin' })} />);
   expect(screen.getByRole('button', { name: 'Edit flip' })).toBeTruthy();
 });
+
+test("a group that keeps numbers private shows who played and your own result, not the price", async () => {
+  await render(<FlipPanel {...view({ gameData: { flips: null }, numbers: 'ranks', places: { p1: 2, p2: 1, p3: 2 }, myResultCents: -2000, isOwner: false, myUserId: 'u-x' })} />);
+  expect(screen.getByText('Carol')).toBeTruthy();
+  expect(screen.getAllByText('Winner')).toHaveLength(1);
+  expect(screen.getAllByText('-$20.00')).toHaveLength(1);
+  expect(screen.queryByText(/pot|old flips/)).toBeNull();
+});

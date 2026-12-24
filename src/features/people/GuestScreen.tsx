@@ -42,12 +42,13 @@ export function mergeErrorMessage(code: string, detail: string | undefined, gues
 
 /** The guest page's scoreboard: sessions, best and worst night, and when they last played. */
 export function guestBoard(sessions: GuestSession[], money: (cents: number) => string): ScoreBoardRow[] {
-  const best = sessions.reduce<GuestSession | null>((b, x) => (!b || x.resultCents > b.resultCents ? x : b), null);
-  const worst = sessions.reduce<GuestSession | null>((w, x) => (!w || x.resultCents < w.resultCents ? x : w), null);
+  const results = sessions.flatMap((x) => (x.resultCents === null ? [] : [x.resultCents]));
+  const best = Math.max(0, ...results);
+  const worst = Math.min(0, ...results);
   const tone = (c: number) => (c > 0 ? ('win' as const) : c < 0 ? ('loss' as const) : undefined);
   const rows: ScoreBoardRow[] = [{ label: 'Sessions', value: String(sessions.length) }];
-  if (best && best.resultCents > 0) rows.push({ label: 'Best night', value: money(best.resultCents), tone: tone(best.resultCents) });
-  if (worst && worst.resultCents < 0) rows.push({ label: 'Worst night', value: money(worst.resultCents), tone: tone(worst.resultCents) });
+  if (best > 0) rows.push({ label: 'Best night', value: money(best), tone: tone(best) });
+  if (worst < 0) rows.push({ label: 'Worst night', value: money(worst), tone: tone(worst) });
   if (sessions[0]) rows.push({ label: 'Last played', value: shortDate(Date.parse(sessions[0].endedAt), true) });
   return rows;
 }
@@ -74,7 +75,7 @@ export function GuestScreen() {
   if (!guest) return <ErrorView message="This guest has been merged into an account or removed." />;
   const g = guest;
   const canMerge = role.data === 'owner' || role.data === 'admin';
-  const tone = moneyTone(g.resultCents);
+  const tone = g.resultCents === null ? null : moneyTone(g.resultCents);
   const money = (c: number) => formatMoney(c, g.currency, { sign: true });
   const list = sessions.data ?? [];
   const lineFor = (sessionId: string) => {
@@ -131,16 +132,24 @@ export function GuestScreen() {
             <Text style={styles.sub}>{`${g.groupName} · no account yet`}</Text>
           </View>
         </View>
-        <Text style={styles.label}>Net in this group</Text>
-        <Text style={[styles.net, tone && { color: colors[tone] }]}>{money(g.resultCents)}</Text>
+        {g.resultCents === null ? null : (
+          <>
+            <Text style={styles.label}>Net in this group</Text>
+            <Text style={[styles.net, tone && { color: colors[tone] }]}>{money(g.resultCents)}</Text>
+          </>
+        )}
         {sessions.data ? <ScoreBoard rows={guestBoard(list, money)} /> : <SkeletonBlock width="100%" height={120} />}
-        <View style={styles.compare}>
-          <Button
-            title="Compare with me"
-            variant="secondary"
-            onPress={() => router.push({ pathname: '/rival/[id]', params: { id: g.id, guest: '1' } })}
-          />
-        </View>
+        {g.resultCents === null ? (
+          <Text style={styles.sub}>This group keeps its players&apos; results private.</Text>
+        ) : (
+          <View style={styles.compare}>
+            <Button
+              title="Compare with me"
+              variant="secondary"
+              onPress={() => router.push({ pathname: '/rival/[id]', params: { id: g.id, guest: '1' } })}
+            />
+          </View>
+        )}
       </Card>
       {list.length > 0 ? (
         <>
@@ -162,7 +171,9 @@ export function GuestScreen() {
                   <Text style={styles.sub}>{shortDate(Date.parse(x.endedAt), true)}</Text>
                   {lineFor(x.sessionId) ? <Text style={styles.sub}>{lineFor(x.sessionId)}</Text> : null}
                 </View>
-                <Text style={[styles.result, moneyTone(x.resultCents) && { color: colors[moneyTone(x.resultCents)!] }]}>{money(x.resultCents)}</Text>
+                {x.resultCents === null ? null : (
+                  <Text style={[styles.result, moneyTone(x.resultCents) && { color: colors[moneyTone(x.resultCents)!] }]}>{money(x.resultCents)}</Text>
+                )}
                 <Text style={styles.chev}>›</Text>
               </Pressable>
             ))}

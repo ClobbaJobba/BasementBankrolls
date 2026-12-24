@@ -62,6 +62,8 @@ function sessionData(status: 'live' | 'ended', results: unknown[] = []) {
     hostName: 'Alice',
     cohosts: [] as { userId: string; name: string }[],
     bankDifferenceNote: null as string | null,
+    numbers: 'full',
+    places: {},
     results,
   };
 }
@@ -189,6 +191,16 @@ describe('settle up after (no bank)', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Share who pays who' }));
     expect(shareSpy).toHaveBeenCalledWith({ message: 'Friday night: who pays who\nBob pays Alice $5.00' });
     shareSpy.mockRestore();
+  });
+
+  test('a group that hides numbers has no payments to show and no recap to share, just your debts', async () => {
+    const d = sessionData('ended', results);
+    Object.assign(d.session, { money_mode: 'settle', name: 'Friday night', tracks_debts: true });
+    mockData = { ...d, numbers: 'own' };
+    await render(<SessionScreen />);
+    expect(screen.queryByText('Who pays who')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Share recap' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'What you owe and are owed' })).toBeTruthy();
   });
 
   test('a live settle-up session says so under the stakes', async () => {

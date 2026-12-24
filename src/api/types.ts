@@ -36,6 +36,11 @@ export interface Cohost {
 }
 export type FlipLogRow = Tables['flip_logs']['Row'];
 export type GamePreset = Tables['game_presets']['Row'];
+/**
+ * What you see of the other players' numbers. Always 'full' unless the group is discreet and
+ * its owner picked less: 'ranks' is where everyone finished without amounts, 'own' only yours.
+ */
+export type MemberView = 'full' | 'ranks' | 'own';
 export type SessionResult = Tables['session_results']['Row'];
 
 /** How a session's money is handled: a bank pays out the cash-outs (the default), or no bank and losers pay winners after. */

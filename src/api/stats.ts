@@ -8,7 +8,8 @@ export interface LeaderboardDbRow {
   display_name: string;
   sessions_played: number;
   game_kind: string;
-  result_cents: number;
+  /** Null when a discreet group keeps it from you. */
+  result_cents: number | null;
 }
 
 export async function getGroupLeaderboard(groupId: string, window: DateWindow): Promise<LeaderboardDbRow[]> {

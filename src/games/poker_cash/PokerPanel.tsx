@@ -3,8 +3,9 @@ import { useState } from "react";
 import { ActionSheetIOS, Alert, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { toApiError } from "../../api/rpc";
-import type { BuyIn } from "../../api/types";
+import type { BuyIn, MemberView, SessionPlayer } from "../../api/types";
 import { formatMoney } from "../../lib/money";
+import { ordinal } from "../../lib/ordinal";
 import { Avatar } from "../../ui/Avatar";
 import { Button } from "../../ui/Button";
 import { SectionTitle } from "../../ui/Card";
@@ -89,11 +90,23 @@ export function potMessage(unaccounted: number, money: (cents: number) => string
   return `${money(unaccounted)} still unaccounted for in the pot.`;
 }
 
+/** Why the table is short on numbers, for a member who only sees part of them. */
+export function hiddenNote(numbers: MemberView, live: boolean): string {
+  if (numbers === "own") return "This group keeps everyone's numbers private, so you only see your own.";
+  return live
+    ? "This group keeps everyone's amounts private. Places show once the game ends."
+    : "This group keeps everyone's amounts private, so you see where they finished and your own numbers.";
+}
+
 export function PokerPanel(view: SessionView) {
   const { players, gameData, currency, me, isOwner, session, refresh } = view;
   const { buyIns, edits, floatCents, appPayouts, tabs } = pokerData(gameData);
   const summary = summarizePoker(players, buyIns);
   const live = session.status === "live";
+  // A discreet group can keep the others' numbers from you: then nothing here adds up the table.
+  const numbers = view.numbers ?? "full";
+  const full = numbers === "full";
+  const places = view.places ?? {};
   const settings = (session.settings ?? {}) as PokerSettings;
   const money = (c: number, sign = false) => formatMoney(c, currency, { sign });
   const chips = chipsOf(settings);
@@ -110,7 +123,7 @@ export function PokerPanel(view: SessionView) {
   // A host who isn't playing has nothing on the table to look at first, so they start on Host.
   const [picked, setTab] = useState<PanelTab>(hosting && !me ? "host" : "table");
   // The Host tab goes away when the session ends or is handed over.
-  const tab = picked === "host" && !hosting ? "table" : picked;
+  const tab = !full || (picked === "host" && !hosting) ? "table" : picked;
   const [approving, setApproving] = useState<string | null>(null);
   const [closing, setClosing] = useState(false);
   // Chips by colour: what went in with counted buy-ins against what came out.
@@ -306,14 +319,14 @@ export function PokerPanel(view: SessionView) {
       const r = await askAmount(`Cash out ${line.player.display_name}`, {
         message: chips.length > 0
           ? "Count each colour they're leaving with."
-          : potMessage(unaccountedFor(summary), money),
+          : full ? potMessage(unaccountedFor(summary), money) : undefined,
         typed: line.cashOut ?? undefined,
         // Changing a cash-out starts from the chips counted last time.
         initial: mine ?? undefined,
         confirm: "Cash out",
         // A player who busted cashes out with no chips.
         allowZero: true,
-        available: ledger && ledger.typedBuyIns === 0 ? available : undefined,
+        available: full && ledger && ledger.typedBuyIns === 0 ? available : undefined,
       });
       if (r === null) return;
       const { cents, counts } = r;
@@ -416,13 +429,13 @@ export function PokerPanel(view: SessionView) {
 
   const seats = summary.lines.map(seat);
   const mine = seats.find((s) => s.isMe) ?? null;
-  const playing = summary.lines.filter((l) => l.cashOut === null).length;
+  const playing = summary.lines.filter((l) => (full ? l.cashOut === null : l.player.is_live)).length;
   const cashedOut = summary.lines.reduce((sum, l) => sum + (l.cashOut ?? 0), 0);
   // What's waiting on you across the table, e.g. "Ryan's buy-in · Ethan's cash-out".
   const approvals = runs ? pendingApprovals(summary, session.owner_id, me?.user_id) : [];
   const waitingOnHost = approvals.map((a) => `${a.line.player.display_name}'s ${a.kind === "buy_in" ? "buy-in" : "cash-out"}`);
   const board: ScoreBoardRow[] = [
-    { label: "Pot", value: money(summary.pot), tone: "gold" },
+    ...(full ? [{ label: "Pot", value: money(summary.pot), tone: "gold" as const }] : []),
     ...(live ? [{ label: "Playing", value: `${playing} of ${summary.lines.length}` }] : []),
     ...(mine && mine.line.buyIns.length > 0
       ? [{ label: "Your buy-ins", value: `${money(mine.line.buyInTotal)}${mine.line.buyIns.length > 1 ? ` · ${mine.line.buyIns.length}` : ""}` }]
@@ -430,6 +443,7 @@ export function PokerPanel(view: SessionView) {
     ...(mine && mine.line.result !== null
       ? [{ label: "Your result", value: money(mine.line.result, true), tone: mine.line.result >= 0 ? ("win" as const) : ("loss" as const) }]
       : []),
+    ...(me && places[me.id] ? [{ label: "Your place", value: `${ordinal(places[me.id])} of ${summary.lines.length}` }] : []),
   ];
   const stakes = [describePokerSettings(settings, currency), session.money_mode === "settle" ? "Settle up" : "Bank"].join(" · ");
 
@@ -511,20 +525,20 @@ export function PokerPanel(view: SessionView) {
           <Text style={styles.detail}>{waitingOnHost.join(" · ")}</Text>
         </Pressable>
       ) : null}
-      {summary.difference !== null && summary.difference !== 0 ? (
+      {full && summary.difference !== null && summary.difference !== 0 ? (
         <View style={styles.alert}>
           <Text style={styles.warning} accessibilityRole="alert">
             {`Cash-outs are ${money(Math.abs(summary.difference))} ${summary.difference > 0 ? "over" : "under"} the buy-ins.${live ? " The host can fix the numbers, or end with the difference written down." : " Nobody's result was changed."}`}
           </Text>
         </View>
       ) : null}
-      <SegmentedTabs<PanelTab>
+      {full ? <SegmentedTabs<PanelTab>
         label="Session sections"
         tabs={hosting ? HOST_TABS : PLAYER_TABS}
         value={tab}
         onChange={setTab}
         format={(t) => (t === "table" ? `Table ${summary.lines.length}` : t === "pot" ? "Pot" : t === "activity" ? "Activity" : approvals.length > 0 ? `Host ${approvals.length}` : "Host")}
-      />
+      /> : null}
       {tab === "table" ? (
         <>
           <View style={styles.sectionLine}>
@@ -536,8 +550,9 @@ export function PokerPanel(view: SessionView) {
             ) : null}
           </View>
           <View style={styles.card}>
-            {seats.map((st, i) => renderSeat(st, i === 0))}
+            {(full ? seats : inPlace(seats)).map((st, i) => (full || st.isMe ? renderSeat(st, i === 0) : renderHiddenSeat(st.line.player, i === 0)))}
           </View>
+          {full ? null : <Text style={styles.note}>{hiddenNote(numbers, live)}</Text>}
         </>
       ) : tab === "pot" ? (
         <>
@@ -607,6 +622,29 @@ export function PokerPanel(view: SessionView) {
         </View>
         {a.kind === "buy_in" ? <Pill title="Decline" onPress={decline} label={`Decline ${player.display_name}'s buy-in`} /> : null}
         <Pill title="Approve" primary busy={approving === key} onPress={() => void approve()} label={`Approve ${player.display_name}'s ${what}`} />
+      </View>
+    );
+  }
+
+  /** Best first once places are in; until then, you first and everyone else as they sat down. */
+  function inPlace(all: typeof seats) {
+    return [...all].sort((a, b) => (places[a.line.player.id] ?? 0) - (places[b.line.player.id] ?? 0) || Number(b.isMe) - Number(a.isMe));
+  }
+
+  /** A player whose numbers aren't yours to see: who they are, whether they're still in, and their place. */
+  function renderHiddenSeat(player: SessionPlayer, first: boolean) {
+    return (
+      <View key={player.id} style={[styles.seat, !first && styles.divider]}>
+        <Avatar name={player.display_name} size={38} />
+        <View style={styles.flex}>
+          <View style={styles.nameLine}>
+            <ProfileLink userId={player.user_id} name={player.display_name} style={styles.name}>
+              {player.display_name}
+            </ProfileLink>
+            {live ? <Text style={[styles.tag, player.is_live ? styles.tagLive : styles.tagOut]}>{player.is_live ? "PLAYING" : "OUT"}</Text> : null}
+          </View>
+        </View>
+        {places[player.id] ? <Text style={styles.place}>{ordinal(places[player.id])}</Text> : null}
       </View>
     );
   }
@@ -716,6 +754,8 @@ const styles = StyleSheet.create({
   action: { flexGrow: 1 },
   warning: { color: colors.accent, fontSize: 15, fontWeight: "600" },
   pending: { color: colors.accent, fontSize: 14 },
+  note: { color: colors.muted, fontSize: 13.5, lineHeight: 19 },
+  place: { color: colors.text, fontSize: 16, fontWeight: "700" },
   chipLine: { color: colors.muted, fontSize: 13 },
   rowEnd: { flexDirection: "row", alignItems: "center", gap: space.sm },
   more: {

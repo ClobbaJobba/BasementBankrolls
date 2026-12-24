@@ -31,12 +31,13 @@ export type MemberTab = (typeof MEMBER_TABS)[number];
 const roleBadge = { owner: 'Owner', admin: 'Admin', member: null } as const;
 
 /** Each member's all-time sessions and net in the group, from the leaderboard rows (summed over game types). */
-export function memberRecords(rows: LeaderboardDbRow[]): Map<string, { sessions: number; netCents: number }> {
-  const byUser = new Map<string, { sessions: number; netCents: number }>();
+/** Each member's sessions and net. The net is null when the group keeps it from you. */
+export function memberRecords(rows: LeaderboardDbRow[]): Map<string, { sessions: number; netCents: number | null }> {
+  const byUser = new Map<string, { sessions: number; netCents: number | null }>();
   for (const r of rows) {
     if (!r.user_id) continue;
     const cur = byUser.get(r.user_id) ?? { sessions: 0, netCents: 0 };
-    byUser.set(r.user_id, { sessions: cur.sessions + r.sessions_played, netCents: cur.netCents + r.result_cents });
+    byUser.set(r.user_id, { sessions: cur.sessions + r.sessions_played, netCents: cur.netCents === null || r.result_cents === null ? null : cur.netCents + r.result_cents });
   }
   return byUser;
 }
@@ -140,7 +141,7 @@ export function GroupMembersScreen() {
                 blocked={blocked.includes(m.userId)}
                 record={records.get(m.userId)}
                 currency={group.currency}
-                onPress={() => (m.userId === profile?.id ? openProfile(m.userId) : memberActions(m, blocked.includes(m.userId), state.reload, group, canRemoveMember(role, m.role)))}
+                onPress={() => (m.userId === profile?.id ? openProfile(m.userId) : memberActions(m, blocked.includes(m.userId), state.reload, group, canRemoveMember(role, m.role), records.get(m.userId)?.netCents !== null))}
               />
             ))}
           </View>
@@ -206,7 +207,7 @@ function MemberRow({
   first: boolean;
   me: boolean;
   blocked: boolean;
-  record?: { sessions: number; netCents: number };
+  record?: { sessions: number; netCents: number | null };
   currency: string;
   onPress(): void;
 }) {
@@ -230,7 +231,7 @@ function MemberRow({
         <Text style={styles.sub}>{me ? `@${m.username} · you` : `@${m.username}`}</Text>
       </View>
       <View style={styles.right}>
-        {record && record.sessions > 0 ? (
+        {record && record.sessions > 0 && record.netCents !== null ? (
           <Text style={[styles.net, tone(record.netCents)]}>{formatMoney(record.netCents, currency, { sign: true })}</Text>
         ) : null}
         <Text style={styles.small}>{sessionsText(record?.sessions ?? 0)}</Text>
@@ -259,7 +260,7 @@ function GuestRow({ guest: g, first }: { guest: Guest; first: boolean }) {
         <Text style={styles.sub}>No account</Text>
       </View>
       <View style={styles.right}>
-        {g.sessionsPlayed > 0 ? (
+        {g.sessionsPlayed > 0 && g.resultCents !== null ? (
           <Text style={[styles.net, tone(g.resultCents)]}>{formatMoney(g.resultCents, g.currency, { sign: true })}</Text>
         ) : null}
         <Text style={styles.small}>{sessionsText(g.sessionsPlayed)}</Text>

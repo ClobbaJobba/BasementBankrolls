@@ -18,17 +18,33 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { addPostComment, deletePostComment, getPostComments, type PostComment } from '../../api/feed';
+import { addPostComment, deletePostComment, getPostComments, toggleCommentLike, type PostComment } from '../../api/feed';
 import { toApiError } from '../../api/rpc';
 import { useAuth } from '../../lib/auth';
 import { useAsync } from '../../lib/useAsync';
 import { Avatar } from '../../ui/Avatar';
+import { Badge } from '../../ui/Badge';
 import { ProfileLink } from '../../ui/ProfileLink';
 import { ErrorView, Loading } from '../../ui/StateViews';
 import { colors, radius, space } from '../../ui/theme';
 import { postDate } from './PostParts';
 
 export const COMMENT_MAX = 500;
+
+/**
+ * The group's members first, then everyone else, each oldest first. With only one kind there's
+ * no heading.
+ */
+export function commentSections(comments: PostComment[]): { title: string | null; comments: PostComment[] }[] {
+  const members = comments.filter((c) => c.isMember);
+  const others = comments.filter((c) => !c.isMember);
+  if (members.length === 0 || others.length === 0) return comments.length > 0 ? [{ title: null, comments }] : [];
+  const name = others.every((c) => c.isFollower) ? 'Followers' : 'Everyone else';
+  return [
+    { title: `Members · ${members.length}`, comments: members },
+    { title: `${name} · ${others.length}`, comments: others },
+  ];
+}
 
 /**
  * A post's comments in a sheet over the feed (like Instagram's): the comments scroll above,
@@ -62,6 +78,8 @@ export function CommentsScreen() {
   const [sending, setSending] = useState(false);
   const [added, setAdded] = useState<PostComment[]>([]);
   const [removed, setRemoved] = useState<Set<string>>(new Set());
+  // Likes you've changed since the comments loaded.
+  const [likes, setLikes] = useState<Record<string, { liked: boolean; likes: number }>>({});
   const list = useRef<ComponentRef<typeof ScrollView>>(null);
 
   // Dragging the sheet's top (grabber, title) down far enough closes it; a short drag springs back.
@@ -90,6 +108,7 @@ export function CommentsScreen() {
 
   const loaded = comments.data ?? [];
   const shown = [...loaded, ...added.filter((a) => !loaded.some((c) => c.id === a.id))].filter((c) => !removed.has(c.id));
+  const sections = commentSections(shown);
   const canSend = draft.trim().length > 0 && !sending;
 
   async function send() {
@@ -99,14 +118,25 @@ export function CommentsScreen() {
       const comment = await addPostComment(key, draft);
       setAdded((a) => [...a, comment]);
       setDraft('');
-      setTimeout(() => list.current?.scrollToEnd({ animated: true }), 50);
+      // A member's comment joins the others at the top; anyone else's lands at the end.
+      if (!comment.isMember || shown.every((c) => c.isMember)) setTimeout(() => list.current?.scrollToEnd({ animated: true }), 50);
     } catch (e) {
-      Alert.alert(
-        "Couldn't post your comment",
-        toApiError(e).code === 'text_too_long' ? `Keep it under ${COMMENT_MAX} characters.` : 'Please try again.',
-      );
+      const code = toApiError(e).code;
+      if (code === 'follow_to_comment') Alert.alert('Follow to comment', 'Follow this group from its page, then you can comment on its nights.');
+      else Alert.alert("Couldn't post your comment", code === 'text_too_long' ? `Keep it under ${COMMENT_MAX} characters.` : 'Please try again.');
     } finally {
       setSending(false);
+    }
+  }
+
+  async function like(c: PostComment) {
+    const was = likes[c.id] ?? { liked: !!c.liked, likes: c.likes ?? 0 };
+    setLikes((l) => ({ ...l, [c.id]: { liked: !was.liked, likes: Math.max(0, was.likes + (was.liked ? -1 : 1)) } }));
+    try {
+      const now = await toggleCommentLike(c.id);
+      setLikes((l) => ({ ...l, [c.id]: { liked: !!now.liked, likes: now.likes ?? 0 } }));
+    } catch {
+      setLikes((l) => ({ ...l, [c.id]: was }));
     }
   }
 
@@ -160,24 +190,54 @@ export function CommentsScreen() {
             keyboardDismissMode="on-drag"
           >
             {shown.length === 0 ? <Text style={styles.empty}>No comments yet. Start the conversation.</Text> : null}
-            {shown.map((c) => (
-              <Pressable
-                key={c.id}
-                style={styles.comment}
-                onLongPress={c.canDelete ? () => remove(c) : undefined}
-                accessibilityHint={c.canDelete ? 'Long press to delete' : undefined}
-              >
-                <Avatar name={c.name} path={c.avatar} size={36} />
-                <View style={styles.text}>
-                  <Text style={styles.meta}>
-                    <ProfileLink userId={c.userId} name={c.name} style={styles.name}>
-                      {c.username ?? c.name}
-                    </ProfileLink>
-                    {`  ${postDate(c.createdAt)}`}
+            {sections.map((section) => (
+              <View key={section.title ?? 'all'} style={styles.section}>
+                {section.title ? (
+                  <Text style={styles.sectionTitle} accessibilityRole="header">
+                    {section.title}
                   </Text>
-                  <Text style={styles.body}>{c.body}</Text>
-                </View>
-              </Pressable>
+                ) : null}
+                {section.comments.map((c) => {
+                  const { liked, likes: count } = likes[c.id] ?? { liked: !!c.liked, likes: c.likes ?? 0 };
+                  return (
+                    <Pressable
+                      key={c.id}
+                      style={styles.comment}
+                      onLongPress={c.canDelete ? () => remove(c) : undefined}
+                      accessibilityHint={c.canDelete ? 'Long press to delete' : undefined}
+                    >
+                      <Avatar name={c.name} path={c.avatar} size={36} />
+                      <View style={styles.text}>
+                        <View style={styles.metaLine}>
+                          <Text style={styles.meta}>
+                            <ProfileLink userId={c.userId} name={c.name} style={styles.name}>
+                              {c.username ?? c.name}
+                            </ProfileLink>
+                            {`  ${postDate(c.createdAt)}`}
+                          </Text>
+                          {section.title && c.isMember ? <Badge title="Member" /> : null}
+                        </View>
+                        <Text style={styles.body}>{c.body}</Text>
+                      </View>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`${liked ? 'Unlike' : 'Like'} ${c.username ?? c.name}'s comment, ${count} ${count === 1 ? 'like' : 'likes'}`}
+                        onPress={() => void like(c)}
+                        hitSlop={10}
+                        style={styles.like}
+                      >
+                        <SymbolView
+                          name={liked ? 'heart.fill' : 'heart'}
+                          size={15}
+                          tintColor={liked ? colors.loss : colors.muted}
+                          fallback={<Text style={styles.likes}>{liked ? '♥' : '♡'}</Text>}
+                        />
+                        {count > 0 ? <Text style={styles.likes}>{count}</Text> : null}
+                      </Pressable>
+                    </Pressable>
+                  );
+                })}
+              </View>
             ))}
           </ScrollView>
         )}
@@ -234,6 +294,11 @@ const styles = StyleSheet.create({
   empty: { color: colors.muted, textAlign: 'center', paddingVertical: space.lg },
   comment: { flexDirection: 'row', gap: space.sm, alignItems: 'flex-start' },
   text: { flex: 1, gap: 2 },
+  section: { gap: space.md },
+  sectionTitle: { color: colors.muted, fontSize: 12.5, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.6 },
+  metaLine: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  like: { alignItems: 'center', gap: 2, minWidth: 28, paddingTop: 4 },
+  likes: { color: colors.muted, fontSize: 12.5, fontVariant: ['tabular-nums'] },
   meta: { color: colors.muted, fontSize: 13 },
   name: { color: colors.text, fontWeight: '700', fontSize: 14 },
   body: { color: colors.text, fontSize: 16, lineHeight: 22 },

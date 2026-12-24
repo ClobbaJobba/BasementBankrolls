@@ -2,7 +2,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(10);
+select plan(11);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'a@test.local'),
@@ -31,6 +31,7 @@ select throws_ok($$ select public.claim_username('ab', 'X') $$, 'P0001', 'invali
 select throws_ok($$ select public.claim_username('1abc', 'X') $$, 'P0001', 'invalid_username', 'must start with a letter');
 select throws_ok($$ select public.claim_username('bad name', 'X') $$, 'P0001', 'invalid_username', 'spaces are rejected');
 select throws_ok($$ select public.claim_username('admin', 'X') $$, 'P0001', 'invalid_username', 'reserved names are rejected');
+select throws_ok($$ select public.claim_username('basement_poker', 'X') $$, 'P0001', 'invalid_username', 'so is the app''s own name');
 select throws_ok($$ select public.claim_username('lucas', '   ') $$, 'P0001', 'invalid_display_name', 'a blank display name is rejected');
 
 reset role;

@@ -26,6 +26,8 @@ jest.mock('../../../api/groups', () => ({
   updateGroupSettings: jest.fn(),
 }));
 jest.mock('../../../lib/supabase', () => ({ supabase: {} }));
+const mockFound = jest.fn(() => Promise.reject(new Error('invalid_invite')) as Promise<unknown>);
+jest.mock('../../../api/groupPage', () => ({ groupFromCode: () => mockFound() }));
 
 const create = createGroup as jest.Mock;
 
@@ -104,5 +106,17 @@ test('a join link opens Join with the code filled in, and waits for you to tap J
   expect(screen.getByLabelText('Invite code').props.value).toBe('K7Q2MX');
   expect(screen.getByText('From your link. Tap Join to ask to join.')).toBeTruthy();
   expect(requestToJoin).not.toHaveBeenCalled();
+  mockParams = {};
+});
+
+test('a whole code shows whose group it is, with the rest locked, before you ask', async () => {
+  mockParams = { code: 'K7Q2MX' };
+  mockFound.mockResolvedValueOnce({ id: 'g1', name: 'Chapter House Poker', avatar: null, description: 'Thursday nights.', visibility: 'private', isMember: false, host: 'Ryan', asked: false });
+  (requestToJoin as jest.Mock).mockResolvedValueOnce({ groupId: 'g1', groupName: 'Chapter House Poker', status: 'requested', houseRules: null, bankDifferenceNote: null });
+  await render(<NewGroupScreen />);
+  expect(await screen.findByText('🔒 Private group · hosted by Ryan')).toBeTruthy();
+  expect(screen.getByText('Members only')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Ask to join' }));
+  expect(await screen.findByText('Request sent')).toBeTruthy();
   mockParams = {};
 });

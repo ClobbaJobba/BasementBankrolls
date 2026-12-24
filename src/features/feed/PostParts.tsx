@@ -102,6 +102,8 @@ export interface BoardRow {
   tone?: 'win' | 'loss';
   title?: string | null;
   log?: string | null;
+  /** Their place on a ranked board, or null for none (their result is hidden). */
+  place?: number | null;
 }
 
 /** How many players show before the list scrolls. */
@@ -162,7 +164,7 @@ export function PlayerBoard({
                 : undefined
             }
           >
-            {ranked ? <Text style={[styles.place, i === 0 && r.tone === 'win' && styles.first]}>{i + 1}</Text> : null}
+            {ranked ? <Text style={[styles.place, r.place === 1 && (r.tone === 'win' || !r.result) && styles.first]}>{r.place ?? ''}</Text> : null}
             <Avatar name={r.name} path={r.avatar} size={32} />
             <View style={styles.rowText}>
               <View style={styles.rowLine}>
@@ -218,7 +220,7 @@ export function usePostLike(post: FeedPost) {
   return { liked: state.liked, likes: state.likes, toggle };
 }
 
-/** A group's name that opens the group's page, when you're in it; plain text otherwise. */
+/** A group's name that opens the group's page, when you're in it or it's public; plain text otherwise. */
 export function GroupLink({ groupId, name, style }: { groupId?: string | null; name: string; style?: StyleProp<TextStyle> }) {
   if (!groupId) return <Text style={style}>{name}</Text>;
   return (
