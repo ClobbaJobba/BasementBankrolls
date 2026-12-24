@@ -1,4 +1,4 @@
-# Basement Bankrolls Codebase Guide
+# Basement Poker Codebase Guide
 
 A plain-terms tour of the code in `ClobbaJobba/BasementBankrolls` (on your laptop: `Documents\BasementBankrolls`). It's written for someone who knows programming basics (functions, types, SQL tables) but is new to mobile apps. It gets updated as each task lands. The product plan, build plan and build log live in Lucas's Obsidian vault; a copy of this guide is kept there too.
 

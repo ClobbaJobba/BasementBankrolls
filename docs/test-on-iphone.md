@@ -32,14 +32,14 @@ way into the app, so the account you make now keeps working later.
    - Turn on 2-Step Verification at myaccount.google.com/security, then create an
      **app password** at myaccount.google.com/apppasswords (name it `Supabase`).
    - Supabase dashboard > Authentication > Emails > SMTP Settings > **Enable custom SMTP**:
-     sender email = the Gmail, sender name = `Basement Bankrolls`, host `smtp.gmail.com`,
+     sender email = the Gmail, sender name = `Basement Poker`, host `smtp.gmail.com`,
      port `465`, username = the full Gmail address, password = the app password. Save.
 7. **Make the sign-in email show the code.** Same Emails page, Templates. In both
    **Magic Link** and **Confirm signup**, set the subject to
-   `Your Basement Bankrolls sign-in code` and the body to:
+   `Your Basement Poker sign-in code` and the body to:
 
    ```html
-   <h2>Your Basement Bankrolls sign-in code</h2>
+   <h2>Your Basement Poker sign-in code</h2>
    <p>Enter this code in the app to sign in:</p>
    <p style="font-size:28px;font-weight:bold;letter-spacing:6px">{{ .Token }}</p>
    <p>It expires in 1 hour. If you didn't ask for it, you can ignore this email.</p>

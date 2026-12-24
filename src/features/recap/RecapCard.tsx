@@ -56,7 +56,7 @@ export function RecapLayout({
       testID="recap-card"
     >
       <View style={{ gap: k(4) }}>
-        <Text style={[styles.brand, { fontSize: k(11), letterSpacing: k(2) }]}>BASEMENT BANKROLLS · RECAP</Text>
+        <Text style={[styles.brand, { fontSize: k(11), letterSpacing: k(2) }]}>BASEMENT POKER · RECAP</Text>
         <Text style={[styles.title, { fontSize: k(tall ? 30 : 22) }]} numberOfLines={tall ? 2 : 1}>
           {header.title}
         </Text>
@@ -169,13 +169,13 @@ export function useRecapShare(recap: Recap | null, header: RecapHeader, currency
     try {
       await nextFrame();
       await nextFrame();
-      const uri = await captureImage(view, SHARE_SHAPES[nextShape].pixels, 'basement-bankrolls-recap');
+      const uri = await captureImage(view, SHARE_SHAPES[nextShape].pixels, 'basement-poker-recap');
       if (!save) {
         await sendImage(uri, 'Send recap');
       } else if ((await saveToPhotos(uri)) === 'saved') {
         Alert.alert('Saved to Photos');
       } else {
-        Alert.alert('Can’t save to Photos', 'Allow Basement Bankrolls to add photos in the iPhone Settings app, then try again.');
+        Alert.alert('Can’t save to Photos', 'Allow Basement Poker to add photos in the iPhone Settings app, then try again.');
       }
     } catch {
       Alert.alert(save ? 'Couldn’t save the recap' : 'Couldn’t send the recap', 'Please try again.');

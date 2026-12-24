@@ -7,6 +7,7 @@ export type UsernameError = 'length' | 'chars' | 'start' | 'blocked';
 export type UsernameResult = { ok: true; username: string } | { ok: false; error: UsernameError };
 
 // Names that could be mistaken for the app or its staff.
+// The database blocks the same names, except the two basementpoker ones, which only the app blocks so far.
 const RESERVED = new Set([
   'admin',
   'administrator',
@@ -18,6 +19,8 @@ const RESERVED = new Set([
   'official',
   'basementbankrolls',
   'basement_bankrolls',
+  'basementpoker',
+  'basement_poker',
   'system',
   'root',
   'null',
