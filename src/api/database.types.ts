@@ -1028,7 +1028,7 @@ isOneToOne: false
 { Args: { "p_token": string }; Returns: Json },
 "group_page":
 { Args: { "p_group": string }; Returns: Json },
-"group_rivalry":
+"group_moments":
 { Args: { "p_from"?: string,"p_group": string,"p_to"?: string }; Returns: Json },
 "group_seasons":
 { Args: { "p_group": string }; Returns: {

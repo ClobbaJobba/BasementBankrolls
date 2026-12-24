@@ -1,8 +1,8 @@
-import type { BoardRow, GroupRivalry, Season } from '../../../api/groupPage';
+import type { BoardRow, Season } from '../../../api/groupPage';
 import { visibilityQuestion } from '../GroupPrivacyScreen';
 import { nightHeadline } from '../GroupNightPosts';
 import { ordinal } from '../../../lib/ordinal';
-import { currentSeason, daysText, dayFrom, dayText, gapText, rivalryText, seasonLine, seasonWeek } from '../seasons';
+import { currentSeason, daysText, dayFrom, dayText, gapText, seasonLine, seasonWeek } from '../seasons';
 import { defaultSeasonDates, seasonErrorText } from '../SeasonsScreen';
 
 jest.mock('../../../lib/supabase', () => ({ supabase: {} }));
@@ -62,11 +62,6 @@ test('the gap is to the next result up, or down when you lead', () => {
   expect(gapText(rows, 'a')).toEqual({ cents: 300, text: 'ahead of Bo' });
   expect(gapText(rows.slice(1), 'b')).toEqual({ cents: 0, text: 'level with Cy' });
   expect(gapText(rows.slice(0, 1), 'a')).toBeNull();
-});
-
-test('a level rivalry says so', () => {
-  const r = { nights: 4, lastAt: at(2027, 1, 20).toISOString(), lastWinner: null, a: { userId: 'a', name: 'Ann', wins: 2 }, b: { userId: 'b', name: 'Bo', wins: 2 } } as GroupRivalry;
-  expect(rivalryText(r)).toBe('Ann and Bo are level after 4 nights. They tied the last one in January.');
 });
 
 test("a night is called by its name, a player's title, or its weekday", () => {

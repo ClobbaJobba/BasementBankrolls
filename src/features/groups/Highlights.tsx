@@ -1,25 +1,24 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { getGroupBoard, getGroupRivalry, type GroupBoard, type GroupRivalry, type Season } from '../../api/groupPage';
+import { getGroupBoard, getGroupMoments, type GroupBoard, type Season } from '../../api/groupPage';
 import { formatMoney, moneyTone } from '../../lib/money';
 import { ordinal } from '../../lib/ordinal';
 import { useAsync } from '../../lib/useAsync';
-import { Avatar } from '../../ui/Avatar';
 import { Card } from '../../ui/Card';
 import { SkeletonCard } from '../../ui/Skeleton';
 import { ErrorView } from '../../ui/StateViews';
-import { ProfileLink } from '../../ui/ProfileLink';
 import { colors, space } from '../../ui/theme';
 import { BoardLine } from './BoardLine';
 import { GroupNightPosts } from './GroupNightPosts';
-import { ALL_TIME, gapText, nightsText, rivalryText, seasonSpan, seasonWeek } from './seasons';
+import { Moments } from './Moments';
+import { ALL_TIME, gapText, nightsText, seasonSpan, seasonWeek } from './seasons';
 
 /** How many nights show here before "See all nights". */
 const LATEST = 3;
 
 /**
  * The first tab of a group's page: your own season (when you play there), the season race's top
- * three, the rivalry of the week, and the latest nights as photo posts. With no season on, the
+ * three, the moments you can swipe through, and the latest nights as photo posts. With no season on, the
  * same cards cover all time.
  */
 export function Highlights({
@@ -46,14 +45,13 @@ export function Highlights({
   const now = new Date();
   const state = useAsync(async () => {
     const span = season ? seasonSpan(season) : ALL_TIME;
-    const [board, rivalry] = await Promise.all([getGroupBoard(groupId, span), getGroupRivalry(groupId, span).catch(() => null)]);
-    // Early in a season nobody has shared three nights yet: show the all-time one.
-    const older = !rivalry && season ? await getGroupRivalry(groupId, ALL_TIME).catch(() => null) : null;
-    return { board, rivalry: rivalry ?? older, thisSeason: !!rivalry && !!season };
+    // The page works without the moments, so they can fail quietly.
+    const [board, moments] = await Promise.all([getGroupBoard(groupId, span), getGroupMoments(groupId, span).catch(() => [])]);
+    return { board, moments };
   }, [groupId, season?.id, season?.startsAt, season?.endsAt, version]);
 
   if (!state.data) return state.error ? <ErrorView onRetry={state.reload} /> : <SkeletonCard lines={3} block={0} />;
-  const { board, rivalry, thisSeason } = state.data;
+  const { board, moments } = state.data;
   const when = season ? seasonWeek(season, now) : 'All time';
   // When you only see your own numbers there's no race to show.
   const race = board.view === 'own' ? [] : board.rows.slice(0, 3);
@@ -75,7 +73,7 @@ export function Highlights({
           <Text style={styles.text}>No results to show yet this season.</Text>
         </Card>
       ) : null}
-      {rivalry ? <RivalryCard rivalry={rivalry} when={thisSeason ? 'This season' : 'All time'} /> : null}
+      <Moments moments={moments} currency={currency} />
       <GroupNightPosts groupId={groupId} limit={LATEST} version={version} onMore={onNights} />
     </>
   );
@@ -95,36 +93,6 @@ function YourSeason({ board, myId, currency, title, when, onPress }: { board: Gr
         {gap ? <Stat value={formatMoney(gap.cents, currency)} label={gap.text} /> : null}
       </View>
     </Card>
-  );
-}
-
-function RivalryCard({ rivalry, when }: { rivalry: GroupRivalry; when: string }) {
-  const { a, b } = rivalry;
-  return (
-    <Card>
-      <CardHead title="Rivalry of the week" right={when} />
-      <View style={styles.rivals}>
-        <Side side={a} />
-        <Text style={styles.score}>{`${a.wins} – ${b.wins}`}</Text>
-        <Side side={b} />
-      </View>
-      {a.wins + b.wins > 0 ? (
-        <View style={styles.bar} accessible={false}>
-          <View style={{ flex: a.wins, backgroundColor: colors.win }} />
-          <View style={{ flex: b.wins, backgroundColor: colors.loss }} />
-        </View>
-      ) : null}
-      <Text style={styles.text}>{rivalryText(rivalry)}</Text>
-    </Card>
-  );
-}
-
-function Side({ side }: { side: GroupRivalry['a'] }) {
-  return (
-    <View style={styles.side}>
-      <Avatar name={side.name} path={side.avatar} size={50} />
-      <ProfileLink userId={side.userId} name={side.name} style={styles.sideName} />
-    </View>
   );
 }
 
@@ -167,10 +135,5 @@ const styles = StyleSheet.create({
   stat: { flex: 1, gap: 2 },
   statValue: { color: colors.text, fontSize: 19, fontWeight: '800', fontVariant: ['tabular-nums'] },
   statLabel: { color: colors.muted, fontSize: 13.5 },
-  rivals: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
-  side: { flex: 1, alignItems: 'center', gap: 6 },
-  score: { color: colors.text, fontSize: 28, fontWeight: '800', fontVariant: ['tabular-nums'] },
-  sideName: { color: colors.text, fontSize: 15, fontWeight: '700' },
-  bar: { flexDirection: 'row', height: 7, gap: 3, borderRadius: 4, overflow: 'hidden' },
   text: { color: colors.muted, fontSize: 14, lineHeight: 20 },
 });

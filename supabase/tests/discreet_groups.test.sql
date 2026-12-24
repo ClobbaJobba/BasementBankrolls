@@ -112,7 +112,7 @@ select is(pg_temp.line(pg_temp.post(1), 'Dave') ->> 'place', '3', 'with your pla
 select is((select count(*)::int from jsonb_array_elements(public.profile_sessions('00000000-0000-0000-0000-00000000000d')) s, jsonb_array_elements(s -> 'others') o where o -> 'results' <> '{}'), 0, 'your own profile leaves the others'' results out too');
 select is((select jsonb_agg(jsonb_build_array(r ->> 'name', r -> 'place', r -> 'cents', r -> 'results')) from jsonb_array_elements(pg_temp.board() -> 'rows') r),
   '[["Carol", 1, null, {}], ["Gus", 2, null, {}], ["Dave", 3, -400, {"poker_cash": -400}], ["Ed", 4, null, {}]]'::jsonb, 'the leaderboard has places, and only your own amount');
-select is(public.group_rivalry('10000000-0000-0000-0000-000000000001') ->> 'nights', '5', 'a rivalry is only who finished ahead, so it stays');
+select is((select jsonb_agg(m -> 'kind') from jsonb_array_elements(public.group_moments('10000000-0000-0000-0000-000000000001')) m), '["rivalry"]'::jsonb, 'of the moments, only the rivalry stays: it''s just who finished ahead');
 select is((select count(*)::int from public.group_leaderboard('10000000-0000-0000-0000-000000000001') where result_cents is not null), 1, 'the members list has only your total');
 select is((select count(distinct person_key)::int from public.group_bankroll_series('10000000-0000-0000-0000-000000000001')), 1, 'the graph has only your line');
 select is((select count(*)::int from public.rivals()) + (select count(*)::int from public.guest_rivals()), 0, 'head to head leaves these nights out: a margin gives a result away');
@@ -147,7 +147,7 @@ select is((select count(*)::int from jsonb_array_elements(pg_temp.seats(1)) x wh
 select is(jsonb_array_length(pg_temp.seats(1)), 4, 'but you still see who played');
 select ok(not (pg_temp.line(pg_temp.post(1), 'Carol') ? 'place'), 'none in the feed');
 select is((select jsonb_agg(jsonb_build_array(r ->> 'name', r -> 'place', r -> 'cents', r -> 'move')) from jsonb_array_elements(pg_temp.board() -> 'rows') r), '[["Ed", null, -4000, null]]'::jsonb, 'the leaderboard is just you, without a place');
-select is(public.group_rivalry('10000000-0000-0000-0000-000000000001'), null, 'no rivalry');
+select is(public.group_moments('10000000-0000-0000-0000-000000000001'), '[]'::jsonb, 'no moments');
 select pg_temp.act_as('a');
 select public.save_season('10000000-0000-0000-0000-000000000001', 'Winter', (now() - interval '30 days')::date, (now() + interval '30 days')::date, 'UTC');
 select is((select leader from public.group_seasons('10000000-0000-0000-0000-000000000001')), 'Carol', 'the owner sees who leads a season');

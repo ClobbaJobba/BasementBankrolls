@@ -1,4 +1,4 @@
-import type { BoardRow, GroupRivalry, Season, TimeSpan } from '../../api/groupPage';
+import type { BoardRow, Season, TimeSpan } from '../../api/groupPage';
 
 export const ALL_TIME: TimeSpan = { from: null, to: null };
 export const seasonSpan = (s: Season): TimeSpan => ({ from: s.startsAt, to: s.endsAt });
@@ -57,16 +57,4 @@ export function gapText(rows: BoardRow[], who: string): { cents: number; text: s
   const next = known.find((r) => r.who !== who);
   if (!next) return null;
   return next.cents === me.cents ? { cents: 0, text: `level with ${next.name}` } : { cents: me.cents - next.cents, text: `ahead of ${next.name}` };
-}
-
-/** "Ryan finished ahead on 5 of their 6 nights. Manav took the last one in January." */
-export function rivalryText(r: GroupRivalry): string {
-  const month = new Date(r.lastAt).toLocaleDateString('en-US', { month: 'long' });
-  const [lead, other] = r.a.wins >= r.b.wins ? [r.a, r.b] : [r.b, r.a];
-  const first =
-    lead.wins === other.wins
-      ? `${r.a.name} and ${r.b.name} are level after ${nightsText(r.nights)}.`
-      : `${lead.name} finished ahead on ${lead.wins} of their ${nightsText(r.nights)}.`;
-  const last = r.lastWinner === r.a.userId ? r.a : r.lastWinner === r.b.userId ? r.b : null;
-  return `${first} ${last ? `${last.name} took the last one in ${month}.` : `They tied the last one in ${month}.`}`;
 }

@@ -91,26 +91,55 @@ export async function getGroupBoard(groupId: string, span: TimeSpan): Promise<Gr
   return unwrap(await supabase.rpc('group_board', { p_group: groupId, ...spanArgs(span) })) as unknown as GroupBoard;
 }
 
-interface RivalrySide {
+export interface MomentPlayer {
   userId: string;
   name: string;
-  username: string | null;
+  username: string;
   avatar: string | null;
-  /** Shared nights this player finished ahead. */
-  wins: number;
 }
-export interface GroupRivalry {
+interface Moment {
+  /** It's from the stretch of time asked for. False for all time, and always for a run. */
+  inSpan: boolean;
+}
+/** Two players who've shared at least three nights, one of them in the last 30 days. */
+export interface RivalryMoment extends Moment {
+  kind: 'rivalry';
   nights: number;
   lastAt: string;
-  /** Who finished ahead the last time, or null if they tied. */
-  lastWinner: string | null;
-  a: RivalrySide;
-  b: RivalrySide;
+  /** `wins` is the shared nights they finished ahead. */
+  a: MomentPlayer & { wins: number };
+  b: MomentPlayer & { wins: number };
+  /** Every night they shared, oldest first, with who finished ahead (null for a tie). */
+  results: { at: string; winner: string | null }[];
 }
+/** The biggest climb from a low point: in the red then, above even now. */
+export interface ComebackMoment extends Moment {
+  kind: 'comeback';
+  player: MomentPlayer;
+  lowCents: number;
+  lowAt: string;
+  nowCents: number;
+  /** Their place on the leaderboard, or null when that can't be shown. */
+  place: number | null;
+  /** Nights played since the low point. */
+  nightsSince: number;
+  /** Where they stood after each night. */
+  line: number[];
+}
+/** The longest run of winning nights still going, three or more. */
+export interface HotMoment extends Moment {
+  kind: 'hot';
+  player: MomentPlayer;
+  wins: number;
+  wonCents: number;
+  /** The night before the run, if there was one, then the run, oldest first. */
+  nights: { at: string; cents: number }[];
+}
+export type GroupMoment = RivalryMoment | ComebackMoment | HotMoment;
 
-/** This week's rivalry, or null when no two players have shared three nights. */
-export async function getGroupRivalry(groupId: string, span: TimeSpan): Promise<GroupRivalry | null> {
-  return unwrap(await supabase.rpc('group_rivalry', { p_group: groupId, ...spanArgs(span) })) as unknown as GroupRivalry | null;
+/** The moments on a group's Highlights, in order. One nobody qualifies for is left out. */
+export async function getGroupMoments(groupId: string, span: TimeSpan): Promise<GroupMoment[]> {
+  return unwrap(await supabase.rpc('group_moments', { p_group: groupId, ...spanArgs(span) })) as unknown as GroupMoment[];
 }
 
 export interface Season {

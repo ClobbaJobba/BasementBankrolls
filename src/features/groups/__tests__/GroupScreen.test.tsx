@@ -21,12 +21,12 @@ const mockFollow = jest.fn(() => Promise.resolve());
 const mockSeen = jest.fn(() => Promise.resolve());
 const mockOnProfile = jest.fn(() => Promise.resolve());
 let mockBoard: unknown = null;
-let mockRivalry: unknown = null;
+let mockMoments: unknown[] = [];
 jest.mock('../../../api/groupPage', () => ({
   getGroupPage: () => (mockPage.closed ? Promise.reject(new (jest.requireActual('../../../api/rpc').ApiError)('not_found')) : Promise.resolve({ ...mockPage })),
   listSeasons: () => Promise.resolve(mockSeasons),
   getGroupBoard: () => Promise.resolve(mockBoard),
-  getGroupRivalry: () => Promise.resolve(mockRivalry),
+  getGroupMoments: () => Promise.resolve(mockMoments),
   followGroup: (...a: unknown[]) => mockFollow(...(a as [])),
   askToJoin: () => Promise.resolve(),
   publicGroupSeen: (...a: unknown[]) => mockSeen(...(a as [])),
@@ -57,7 +57,7 @@ beforeEach(() => {
   mockRole = 'owner';
   mockRules = null;
   mockSeasons = [];
-  mockRivalry = null;
+  mockMoments = [];
   mockBoard = { topOnly: false, nights: 0, firstNight: null, players: 0, rows: [], hidden: [] };
   mockPage = {
     id: 'g1',
@@ -141,21 +141,25 @@ test('your season comes first: place, result and how far behind', async () => {
   const day = 24 * 3600 * 1000;
   mockSeasons = [{ id: 's', name: 'Winter', startsAt: new Date(Date.now() - 36 * day).toISOString(), endsAt: new Date(Date.now() + 9 * day).toISOString() }];
   mockBoard = { topOnly: false, nights: 6, firstNight: null, players: 3, rows: [player('ryan', 1, 18400), player('jess', 2, 9650), player('me', 3, 4100)], hidden: [] };
-  mockRivalry = {
-    nights: 6,
-    lastAt: '2027-01-20T20:00:00Z',
-    lastWinner: 'manav',
-    a: { userId: 'ryan', name: 'Ryan', username: 'ryan', avatar: null, wins: 5 },
-    b: { userId: 'manav', name: 'Manav', username: 'manav', avatar: null, wins: 1 },
-  };
+  mockMoments = [
+    {
+      kind: 'rivalry',
+      inSpan: true,
+      nights: 3,
+      lastAt: '2026-12-20T20:00:00Z',
+      a: { userId: 'ryan', name: 'Ryan', username: 'ryan', avatar: null, wins: 3 },
+      b: { userId: 'manav', name: 'Manav', username: 'manav', avatar: null, wins: 0 },
+      results: [{ at: '2026-12-20T20:00:00Z', winner: 'ryan' }],
+    },
+  ];
   await render(<GroupScreen />);
   expect(await screen.findByText('3rd')).toBeTruthy();
   expect(screen.getByText('of 3 players')).toBeTruthy();
   expect(screen.getByText('$55.50')).toBeTruthy();
   expect(screen.getByText('behind jess')).toBeTruthy();
   expect(screen.getByText(/^Winter · week 6/)).toBeTruthy();
-  expect(screen.getByText('5 – 1')).toBeTruthy();
-  expect(screen.getByText('Ryan finished ahead on 5 of their 6 nights. Manav took the last one in January.')).toBeTruthy();
+  expect(screen.getByText('Recent rivalry')).toBeTruthy();
+  expect(screen.getByText('3 – 0')).toBeTruthy();
   await fireEvent.press(screen.getByRole('button', { name: 'Your history here' }));
   expect(mockPush).toHaveBeenCalledWith('/group/g1/history?user=me');
 });
