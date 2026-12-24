@@ -1235,6 +1235,16 @@ isOneToOne: false
 { Args: { "p_group": string }; Returns: undefined },
 "save_season":
 { Args: { "p_ends_on": string,"p_group": string,"p_name": string,"p_season"?: string,"p_starts_on": string,"p_time_zone": string }; Returns: string },
+"suggested_groups":
+{ Args: { "p_limit"?: number }; Returns: {
+              "avatar_url": string | null,"followers": number,"friends_following": number,"friends_of_friends": number,"friends_playing": number,"following_names": string[],"id": string,"latest_photo_path": string | null,"latest_session_id": string | null,"latest_title": string | null,"name": string,"players": number,"playing_names": string[],"via_name": string | null
+            }[]
+                            },
+"group_ties":
+{ Args: { "p_groups": string[] }; Returns: {
+              "following_names": string[],"friends_following": number,"friends_of_friends": number,"friends_playing": number,"group_id": string,"is_member": boolean,"playing_names": string[],"via_name": string | null
+            }[]
+                            },
 "search_groups":
 { Args: { "p_query"?: string }; Returns: {
               "avatar_url": string,"followers": number,"following": boolean,"id": string,"name": string,"players": number

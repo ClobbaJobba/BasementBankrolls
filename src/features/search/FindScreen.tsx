@@ -1,4 +1,4 @@
-import { router, Stack } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -11,6 +11,7 @@ import {
   type FoundPerson,
   type PersonSuggestion,
 } from '../../api/people';
+import { groupReason, listSuggestedGroups, searchGroups, tieRank, type FoundGroup } from '../../api/groupSearch';
 import { useAsync } from '../../lib/useAsync';
 import { Avatar } from '../../ui/Avatar';
 import { SectionTitle } from '../../ui/Card';
@@ -18,9 +19,14 @@ import { EmptyState } from '../../ui/EmptyState';
 import { HeaderTextButton } from '../../ui/HeaderTextButton';
 import { Pill } from '../../ui/Pill';
 import { Screen } from '../../ui/Screen';
+import { SegmentedTabs } from '../../ui/SegmentedTabs';
 import { SkeletonCard } from '../../ui/Skeleton';
 import { colors, radius, space } from '../../ui/theme';
 import { followTitle, useFollowFromSuggestion } from '../people/PeopleSuggestions';
+import { FollowGroupPill, GroupLine, NO_CONNECTIONS, useFollowGroup } from './GroupRows';
+
+type FindTab = 'groups' | 'people';
+const TABS: readonly FindTab[] = ['groups', 'people'];
 
 /** Why someone turned up in search, when there's something to say. */
 export function foundReason(p: FoundPerson): string | null {
@@ -32,11 +38,137 @@ export function foundReason(p: FoundPerson): string | null {
 }
 
 /**
- * Find (route /find, from the Players tab's + and the Feed): search people by name or username. Before you type it
- * shows people you may know, closest connections first, each saying why and with ✕ to hide them for good.
+ * Find (route /find, ?tab=people from the Players tab): one page for groups and people. Before you type it shows
+ * suggestions, closest connections first, each saying why, with ✕ to hide them for good. Only public groups show.
  */
 export function FindScreen() {
+  const params = useLocalSearchParams<{ tab?: string }>();
+  const [tab, setTab] = useState<FindTab>(params.tab === 'people' ? 'people' : 'groups');
   const [query, setQuery] = useState('');
+  const searching = query.trim() !== '';
+
+  const header = (
+    <>
+      <View style={[styles.search, searching && styles.searchOn]}>
+        <SymbolView name="magnifyingglass" size={18} tintColor={colors.accent} fallback={<Text style={styles.glyph}>⌕</Text>} />
+        <TextInput
+          accessibilityLabel={tab === 'groups' ? 'Search groups' : 'Search people'}
+          placeholder={tab === 'groups' ? 'Search groups by name' : 'Search people by name'}
+          placeholderTextColor={colors.muted}
+          value={query}
+          onChangeText={setQuery}
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoFocus
+          returnKeyType="search"
+          style={styles.input}
+        />
+        {searching ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="Clear search" onPress={() => setQuery('')} hitSlop={10}>
+            <Text style={styles.clear}>✕</Text>
+          </Pressable>
+        ) : null}
+      </View>
+      <SegmentedTabs<FindTab> label="Find" tabs={TABS} value={tab} onChange={setTab} format={(t) => (t === 'groups' ? 'Groups' : 'People')} />
+    </>
+  );
+
+  return (
+    <Screen scroll header={header}>
+      <Stack.Screen options={{ title: 'Find', headerLeft: () => <HeaderTextButton title="Cancel" onPress={() => router.back()} /> }} />
+      {tab === 'groups' ? <GroupsTab query={query} /> : <PeopleTab query={query} />}
+    </Screen>
+  );
+}
+
+function GroupsTab({ query }: { query: string }) {
+  const searching = query.trim() !== '';
+  const results = useAsync(() => searchGroups(query), [query]);
+  const suggestions = useAsync(() => listSuggestedGroups(20), []);
+  const [hidden, setHidden] = useState<string[]>([]);
+  const follow = useFollowGroup();
+
+  function hide(g: FoundGroup) {
+    setHidden((h) => [...h, g.id]);
+    void hideSuggestion('group', g.id).catch(() => setHidden((h) => h.filter((id) => id !== g.id)));
+  }
+
+  const inviteLine = (
+    <Text style={styles.footer}>
+      {'Have an invite code? '}
+      <Text style={styles.link} accessibilityRole="link" onPress={() => router.push('/group/new?tab=join')}>
+        Enter it here
+      </Text>
+    </Text>
+  );
+
+  if (searching) {
+    const found = results.data ?? [];
+    if (results.loading && !results.data) return <SkeletonCard />;
+    return (
+      <>
+        {found.length === 0 ? (
+          <EmptyState emoji="🤷" title="No groups by that name" text="Check the spelling and try again." />
+        ) : (
+          <View style={styles.card}>
+            {found.map((g, i) =>
+              g.isMember ? (
+                <GroupLine key={g.id} group={g} reason="You're a member" first={i === 0} right={<Text style={styles.chevron}>›</Text>} />
+              ) : (
+                <GroupLine key={g.id} group={g} reason={groupReason(g) ?? NO_CONNECTIONS} first={i === 0} right={<FollowGroupPill group={g} state={follow} />} />
+              ),
+            )}
+          </View>
+        )}
+        <Text style={styles.footer}>{"Can't find it? Private groups don't show in search. Ask the host for an invite."}</Text>
+      </>
+    );
+  }
+
+  const groups = (suggestions.data ?? []).filter((g) => !hidden.includes(g.id));
+  if (suggestions.loading && !suggestions.data) return <SkeletonCard />;
+  if (groups.length === 0) {
+    return (
+      <>
+        <EmptyState emoji="🔎" title="Find a group" text="Type a group's name to search public groups." />
+        {inviteLine}
+      </>
+    );
+  }
+  const close = groups.filter((g) => tieRank(g) < 2);
+  const further = groups.filter((g) => tieRank(g) >= 2);
+  const section = (title: string, list: FoundGroup[]) =>
+    list.length > 0 ? (
+      <>
+        <SectionTitle>{title}</SectionTitle>
+        <View style={styles.card}>
+          {list.map((g, i) => (
+            <GroupLine
+              key={g.id}
+              group={g}
+              reason={groupReason(g)}
+              first={i === 0}
+              right={
+                <View style={styles.pair}>
+                  <FollowGroupPill group={g} state={follow} />
+                  <Pill title="✕" label={`Hide ${g.name}`} onPress={() => hide(g)} />
+                </View>
+              }
+            />
+          ))}
+        </View>
+      </>
+    ) : null;
+  return (
+    <>
+      {section('Your friends play or follow', close)}
+      {section('Friends of friends', further)}
+      {inviteLine}
+    </>
+  );
+}
+
+function PeopleTab({ query }: { query: string }) {
   const searching = query.trim() !== '';
   const results = useAsync(() => findPeople(query), [query]);
   const suggestions = useAsync(() => listPeopleYouMayKnow(20), []);
@@ -47,29 +179,6 @@ export function FindScreen() {
     setHidden((h) => [...h, p.id]);
     void hideSuggestion('person', p.id).catch(() => setHidden((h) => h.filter((id) => id !== p.id)));
   }
-
-  const header = (
-    <View style={[styles.search, searching && styles.searchOn]}>
-      <SymbolView name="magnifyingglass" size={18} tintColor={colors.accent} fallback={<Text style={styles.glyph}>⌕</Text>} />
-      <TextInput
-        accessibilityLabel="Search people"
-        placeholder="Search people by name"
-        placeholderTextColor={colors.muted}
-        value={query}
-        onChangeText={setQuery}
-        autoCapitalize="none"
-        autoCorrect={false}
-        autoFocus
-        returnKeyType="search"
-        style={styles.input}
-      />
-      {searching ? (
-        <Pressable accessibilityRole="button" accessibilityLabel="Clear search" onPress={() => setQuery('')} hitSlop={10}>
-          <Text style={styles.clear}>✕</Text>
-        </Pressable>
-      ) : null}
-    </View>
-  );
 
   const pill = (id: string, name: string, state: 'active' | 'pending' | null, followsMe = false) => {
     const title = followTitle(state, followsMe);
@@ -141,12 +250,7 @@ export function FindScreen() {
       );
   }
 
-  return (
-    <Screen scroll header={header}>
-      <Stack.Screen options={{ title: 'Find', headerLeft: () => <HeaderTextButton title="Cancel" onPress={() => router.back()} /> }} />
-      {body}
-    </Screen>
-  );
+  return <>{body}</>;
 }
 
 const styles = StyleSheet.create({
@@ -180,4 +284,7 @@ const styles = StyleSheet.create({
   user: { color: colors.muted, fontSize: 13 },
   reason: { color: colors.accent, fontSize: 13, fontWeight: '600' },
   pair: { flexDirection: 'row', gap: space.xs + 2 },
+  chevron: { color: colors.muted, fontSize: 22 },
+  footer: { color: colors.muted, fontSize: 14, textAlign: 'center', lineHeight: 20, marginTop: space.sm },
+  link: { color: colors.accent, fontWeight: '700' },
 });

@@ -8,6 +8,17 @@ import { addGroup, clockSince, HomeScreen, peopleCount } from '../HomeScreen';
 const mockPush = jest.fn();
 jest.mock('expo-router', () => ({ router: { push: (p: string) => mockPush(p) }, useFocusEffect: () => undefined }));
 jest.mock('../../../lib/supabase', () => ({ supabase: {} }));
+jest.mock('../../../api/groupPage', () => ({ followGroup: jest.fn(() => Promise.resolve()) }));
+jest.mock('../../../api/groupSearch', () => ({
+  ...jest.requireActual('../../../api/groupSearch'),
+  listSuggestedGroups: () =>
+    Promise.resolve([
+      {
+        id: 's1', name: 'Chapter House', avatarPath: null, players: 14, followers: 86, following: false, isMember: false,
+        friendsPlaying: 1, playingNames: ['Ryan'], friendsFollowing: 0, followingNames: [], friendsOfFriends: 0, viaName: null, latest: null,
+      },
+    ]),
+}));
 let mockLive: unknown = null;
 let mockSession: unknown = null;
 jest.mock('../../../api/sessions', () => ({
@@ -155,4 +166,13 @@ test('a game you have not answered asks under Needs you, and shows under Coming 
   expect(mockAnswer).toHaveBeenCalledWith('n1', 'in');
   await waitFor(() => expect(screen.queryByText(/are you in/)).toBeNull());
   expect(screen.getByText('6 of 6 in')).toBeTruthy();
+});
+
+test('suggested groups sit under your own, each saying why, with See all opening Find', async () => {
+  await render(<HomeScreen />);
+  expect(await screen.findByText('Suggested groups')).toBeTruthy();
+  expect(screen.getByText('Ryan plays here')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Follow, Chapter House' })).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'See all suggested groups' }));
+  expect(mockPush).toHaveBeenCalledWith('/find');
 });

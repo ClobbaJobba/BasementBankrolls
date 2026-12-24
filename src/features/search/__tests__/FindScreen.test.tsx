@@ -1,12 +1,26 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import { findPeople, followUser, hideSuggestion, listPeopleYouMayKnow } from '../../../api/people';
+import { followGroup } from '../../../api/groupPage';
+import { listSuggestedGroups, searchGroups } from '../../../api/groupSearch';
 import { FindScreen, foundReason } from '../FindScreen';
 
-jest.mock('expo-router', () => ({ router: { push: jest.fn(), back: jest.fn() }, Stack: { Screen: () => null } }));
+let mockTab: string | undefined = 'people';
+const mockPush = jest.fn();
+jest.mock('expo-router', () => ({
+  router: { push: (p: string) => mockPush(p), back: jest.fn() },
+  Stack: { Screen: () => null },
+  useLocalSearchParams: () => ({ tab: mockTab }),
+}));
 jest.mock('expo-symbols', () => ({ SymbolView: () => null }));
 jest.mock('../../../lib/supabase', () => ({ supabase: {} }));
 jest.mock('../../../ui/Avatar', () => ({ Avatar: () => null }));
+jest.mock('../../../api/groupPage', () => ({ followGroup: jest.fn(() => Promise.resolve()) }));
+jest.mock('../../../api/groupSearch', () => ({
+  ...jest.requireActual('../../../api/groupSearch'),
+  listSuggestedGroups: jest.fn(),
+  searchGroups: jest.fn(),
+}));
 jest.mock('../../../api/people', () => ({
   ...jest.requireActual('../../../api/people'),
   findPeople: jest.fn(),
@@ -17,8 +31,17 @@ jest.mock('../../../api/people', () => ({
 
 const owen = { id: 'u1', username: 'owen_k', displayName: 'Owen', mutualCount: 1, mutualNames: ['Ryan'], groupName: null, sessionsTogether: 0 };
 
+const ties = { friendsPlaying: 0, playingNames: [], friendsFollowing: 0, followingNames: [], friendsOfFriends: 0, viaName: null };
+const group = (id: string, name: string, extra: object) => ({ id, name, avatarPath: null, players: 9, followers: 31, following: false, isMember: false, ...ties, ...extra });
+
 beforeEach(() => {
   jest.clearAllMocks();
+  mockTab = 'people';
+  (listSuggestedGroups as jest.Mock).mockResolvedValue([
+    group('g1', 'Chapter House', { players: 14, followers: 86, friendsPlaying: 2, playingNames: ['Ryan', 'Jess'] }),
+    group('g2', 'Late Table', { friendsOfFriends: 3, viaName: 'Ryan' }),
+  ]);
+  (searchGroups as jest.Mock).mockResolvedValue([]);
   (listPeopleYouMayKnow as jest.Mock).mockResolvedValue([owen]);
   (findPeople as jest.Mock).mockResolvedValue([]);
   (followUser as jest.Mock).mockResolvedValue('active');
@@ -63,4 +86,36 @@ test('reasons for a search result', () => {
   expect(foundReason({ id: 'a', username: 'a', displayName: 'A', mutualCount: 0, iFollow: null, followsMe: true })).toBe('Follows you');
   expect(foundReason({ id: 'a', username: 'a', displayName: 'A', mutualCount: 1, iFollow: null, followsMe: false })).toBe('1 friend in common');
   expect(foundReason({ id: 'a', username: 'a', displayName: 'A', mutualCount: 0, iFollow: null, followsMe: false })).toBeNull();
+});
+
+test('groups first: suggestions grouped by how close they are, each saying why', async () => {
+  mockTab = undefined;
+  await render(<FindScreen />);
+  expect(await screen.findByText('Your friends play or follow')).toBeTruthy();
+  expect(screen.getByText('Ryan and Jess play here')).toBeTruthy();
+  expect(screen.getByText('14 players · 86 followers')).toBeTruthy();
+  expect(screen.getByText('Friends of friends')).toBeTruthy();
+  expect(screen.getByText('3 friends of Ryan play here')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Follow, Chapter House' }));
+  await waitFor(() => expect(followGroup).toHaveBeenCalledWith('g1', true));
+  expect(await screen.findByRole('button', { name: 'Following, Chapter House' })).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Hide Late Table' }));
+  expect(hideSuggestion).toHaveBeenCalledWith('group', 'g2');
+  expect(screen.queryByText('Friends of friends')).toBeNull();
+  await fireEvent.press(screen.getByRole('link'));
+  expect(mockPush).toHaveBeenCalledWith('/group/new?tab=join');
+});
+
+test('searching groups: yours say so, others have Follow or No connections yet', async () => {
+  mockTab = undefined;
+  (searchGroups as jest.Mock).mockResolvedValue([
+    group('g3', 'River House', { isMember: true }),
+    group('g4', 'Full House Fridays', {}),
+  ]);
+  await render(<FindScreen />);
+  await fireEvent.changeText(screen.getByLabelText('Search groups'), 'house');
+  expect(await screen.findByText("You're a member")).toBeTruthy();
+  expect(screen.getByText('No connections yet')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Follow, Full House Fridays' })).toBeTruthy();
+  expect(searchGroups).toHaveBeenLastCalledWith('house');
 });
