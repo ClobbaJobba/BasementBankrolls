@@ -1,4 +1,4 @@
-import { Redirect, router, Stack, useLocalSearchParams } from 'expo-router';
+import { Redirect, router, Stack, useLocalSearchParams, type Href } from 'expo-router';
 import { useState } from 'react';
 import { ActionSheetIOS, Alert, StyleSheet, Text, View } from 'react-native';
 
@@ -404,7 +404,7 @@ export function SessionScreen() {
           onClose={() => setGuestSheet(false)}
         />
       ) : null}
-      {settle && !isLive ? <SettleUpCard title={title} players={players} results={results} currency={currency} /> : null}
+      {settle && !isLive ? <SettleUpCard title={title} players={players} results={results} currency={currency} onOpenDebts={session.tracks_debts ? () => router.push(`/group/${session.group_id}/debts` as Href) : undefined} /> : null}
       {canPost && me ? (
         <>
           <LogEditor

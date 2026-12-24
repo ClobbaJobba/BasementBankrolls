@@ -9,6 +9,7 @@ jest.mock('expo-router', () => ({
   useLocalSearchParams: () => ({ id: 'g1' }),
 }));
 jest.mock('../../../lib/supabase', () => ({ supabase: {} }));
+jest.mock('../../../api/nights', () => ({ listGameNights: () => Promise.resolve([]) }));
 jest.mock('../../../lib/auth', () => ({ useAuth: () => ({ profile: { id: 'me' } }) }));
 let mockRole = 'admin';
 jest.mock('../../../api/groups', () => ({
@@ -23,6 +24,8 @@ test('everything an admin runs the group with, each row opening its page', async
   expect(mockPush).toHaveBeenLastCalledWith('/group/g1/invite');
   await fireEvent.press(screen.getByRole('button', { name: 'Members and guests, 2 people · 1 admin' }));
   expect(mockPush).toHaveBeenLastCalledWith('/group/g1/members');
+  await fireEvent.press(screen.getByRole('button', { name: 'Game nights, Nothing scheduled' }));
+  expect(mockPush).toHaveBeenLastCalledWith('/group/g1/nights');
   await fireEvent.press(screen.getByRole('button', { name: /^Presets and chips/ }));
   expect(mockPush).toHaveBeenLastCalledWith('/group/g1/presets');
   await fireEvent.press(screen.getByRole('button', { name: 'Who can start a game, Any member' }));

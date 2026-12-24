@@ -27,12 +27,13 @@ function confirmRemove(m: GroupMember, group: { id: string; name: string }, onCh
 }
 
 /**
- * View profile, compare with me (the rivalry screen), block or unblock, or report another
- * member (App Store rules require both). Pass `removeFrom` when you may remove them.
+ * View profile, their history in the group, compare with me (the rivalry screen), block or
+ * unblock, or report another member (App Store rules require both), and remove them if you may.
  */
-export function memberActions(m: GroupMember, isBlocked: boolean, onChange: () => void, removeFrom?: { id: string; name: string }) {
+export function memberActions(m: GroupMember, isBlocked: boolean, onChange: () => void, group: { id: string; name: string }, canRemove = false) {
   const actions: { label: string; run(): void }[] = [
     { label: 'View profile', run: () => router.push(`/user/${m.userId}`) },
+    { label: 'Sessions in this group', run: () => router.push(`/group/${group.id}/history?user=${m.userId}`) },
     { label: 'Compare with me', run: () => router.push({ pathname: '/rival/[id]', params: { id: m.userId } }) },
     {
       label: isBlocked ? 'Unblock' : 'Block',
@@ -43,7 +44,7 @@ export function memberActions(m: GroupMember, isBlocked: boolean, onChange: () =
     },
     { label: 'Report', run: () => report(m) },
   ];
-  if (removeFrom) actions.push({ label: 'Remove from group', run: () => confirmRemove(m, removeFrom, onChange) });
+  if (canRemove) actions.push({ label: 'Remove from group', run: () => confirmRemove(m, group, onChange) });
   const red = actions.flatMap((a, i) => (a.label === 'Block' || a.label === 'Remove from group' ? [i] : []));
   ActionSheetIOS.showActionSheetWithOptions(
     {

@@ -1,4 +1,5 @@
 import { parseMoney } from '../../lib/money';
+import { cashOutWithDebt, owedOn, type PaidBy } from './bank';
 import type { PokerPlayerLine } from './summary';
 
 export interface CloseTally {
@@ -64,4 +65,26 @@ export function closeChanges(
     else if (!line.approved && canApprove(line)) approve.push(line.player.id);
   }
   return { set, approve };
+}
+
+/**
+ * How much of each payout goes by app, for the ones to mark on saving. One you didn't pick
+ * goes the first way the bank pays; one already marked, for the same amount, is left as it is.
+ */
+export function closePayouts(
+  lines: PokerPlayerLine[],
+  counted: Record<string, number>,
+  how: Record<string, PaidBy>,
+  { payable, marked, skipId }: { payable: readonly PaidBy[]; marked: Record<string, number>; skipId?: string | null },
+): Record<string, number> {
+  const byApp: Record<string, number> = {};
+  for (const l of lines) {
+    const { id } = l.player;
+    const cents = counted[id];
+    if (cents === undefined || id === skipId) continue;
+    const { pay } = cashOutWithDebt(cents, owedOn(l.buyIns));
+    if (pay === 0 || (!how[id] && marked[id] !== undefined && cents === l.cashOut)) continue;
+    byApp[id] = (how[id] ?? payable[0]) === 'app' ? pay : 0;
+  }
+  return byApp;
 }

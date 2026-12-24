@@ -1,17 +1,24 @@
-import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { useState, type ReactNode } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { getGroup } from '../../api/groups';
+import { listGameNights, scheduleGame, type GameNight } from '../../api/nights';
 import { toApiError } from '../../api/rpc';
 import { getLastSetup, startSession, type LastSetup } from '../../api/sessions';
 import { getGame, liveGames, loggedGames } from '../../games/registry';
 import { useAsync } from '../../lib/useAsync';
 import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
+import { SectionTitle } from '../../ui/Card';
+import { HeaderTextButton } from '../../ui/HeaderTextButton';
 import { Screen } from '../../ui/Screen';
-import { colors, radius, space } from '../../ui/theme';
 import { SegmentedTabs } from '../../ui/SegmentedTabs';
+import { Loading } from '../../ui/StateViews';
+import { colors, radius, space } from '../../ui/theme';
+import { startNight } from '../nights/actions';
+import { NightForm } from '../nights/NightForm';
+import { isToday, nightDay, nightTime, seatedCount } from '../nights/nightText';
 import { HOST_SEATS, hostSeatLabel, startErrorText, type HostSeat } from '../sessions/NewSessionScreen';
 
 export interface StartGameOption {
@@ -23,7 +30,7 @@ export interface StartGameOption {
   route: (groupId: string) => string;
 }
 
-/** What Start a game offers: each game played live, then each game that's logged afterwards. */
+/** What New game offers under Now: each game played live, then each game that's logged afterwards. */
 export function startGameOptions(): StartGameOption[] {
   return [
     ...liveGames().map((g) => ({
@@ -53,14 +60,47 @@ export function lastSetupLines(last: LastSetup, currency: string): { title: stri
   };
 }
 
+type When = 'now' | 'later';
+const WHENS: readonly When[] = ['now', 'later'];
+
 /**
- * The Start a game page (route /group/<id>/start), laid out like the Game type sheet on
- * Stats: one row per game, and tapping one goes straight on to setting it up. Above
- * them, "Same as last time" starts a session with the group's last setup in one tap.
+ * New game (route /group/<id>/start), with Now or Later at the top. Later is the form that
+ * schedules a game night (`?when=later` opens on it).
  */
 export function StartGameScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, when: whenParam } = useLocalSearchParams<{ id: string; when?: string }>();
+  const [when, setWhen] = useState<When>(whenParam === 'later' ? 'later' : 'now');
+  const header = (
+    <>
+      <Stack.Screen options={{ headerLeft: () => <HeaderTextButton title="Cancel" onPress={() => router.back()} /> }} />
+      <SegmentedTabs<When> label="When" tabs={WHENS} value={when} onChange={setWhen} format={(w) => (w === 'now' ? 'Now' : 'Later')} />
+    </>
+  );
+  if (when === 'later') {
+    return (
+      <NightForm
+        groupId={id}
+        header={header}
+        submitTitle="Schedule game"
+        onSave={async (input) => {
+          router.replace(`/night/${await scheduleGame(id, input)}`);
+        }}
+      />
+    );
+  }
+  return <StartNow id={id} header={header} />;
+}
+
+/**
+ * Playing right away: "Same as last time" starts a session with the group's last setup in
+ * one tap, and under it is one row per game, going straight on to setting it up. If the group
+ * has a game scheduled today it asks about that one first, so there aren't two.
+ */
+function StartNow({ id, header }: { id: string; header: ReactNode }) {
   const [busy, setBusy] = useState(false);
+  const [separate, setSeparate] = useState(false);
+  const nights = useAsync(() => listGameNights(id), [id]);
+  const today = separate ? undefined : nights.data?.find((n) => isToday(n.startsAt, new Date()));
   const [seat, setSeat] = useState<HostSeat>('playing');
   // A shortcut, so the page works without it: nothing shows until (or unless) it loads.
   const last = useAsync(async () => {
@@ -86,8 +126,12 @@ export function StartGameScreen() {
     }
   }
 
+  // Wait for the answer, so the page doesn't change under a tap. An error counts as none.
+  if (nights.loading && !nights.data) return <Screen header={header}><Loading /></Screen>;
+  if (today) return <Screen scroll header={header}><TodayCard night={today} onSeparate={() => setSeparate(true)} /></Screen>;
+
   return (
-    <Screen scroll footer={<Button title="Cancel" variant="secondary" onPress={() => router.back()} />}>
+    <Screen scroll header={header}>
       {last ? (
         <View style={styles.again}>
           <Text style={styles.againLabel}>Same as last time</Text>
@@ -97,6 +141,7 @@ export function StartGameScreen() {
           <Button title="Start now" onPress={() => void startAgain(last.setup)} busy={busy} />
         </View>
       ) : null}
+      {last ? <SectionTitle>Or set up a new one</SectionTitle> : null}
       {startGameOptions().map((o) => (
         <Pressable
           key={o.key}
@@ -111,8 +156,28 @@ export function StartGameScreen() {
           <Text style={styles.chev}>›</Text>
         </Pressable>
       ))}
-      <View />
     </Screen>
+  );
+}
+
+/** "You have a game tonight": start that one, with its people and setup, or carry on with a separate one. */
+function TodayCard({ night, onSeparate }: { night: GameNight; onSeparate(): void }) {
+  const [busy, setBusy] = useState(false);
+  const day = nightDay(night.startsAt, new Date()).toLowerCase();
+  const seated = seatedCount(night);
+  return (
+    <View style={styles.again}>
+      <Text style={styles.title}>{`You have a game ${day}`}</Text>
+      <Text style={styles.detail}>
+        {`${night.groupName} is set for ${nightTime(night.startsAt)} with ${seated} ${seated === 1 ? 'person' : 'people'} in.${night.canManage ? ' Starting it brings them and the setup with it.' : ''}`}
+      </Text>
+      {night.canManage ? (
+        <Button title={day === 'tonight' ? "Start tonight's game" : "Start today's game"} busy={busy} onPress={() => startNight(night, setBusy, true)} />
+      ) : (
+        <Button title="See that game" onPress={() => router.replace(`/night/${night.id}`)} />
+      )}
+      <Button title="Start a separate game" variant="secondary" onPress={onSeparate} />
+    </View>
   );
 }
 

@@ -2,7 +2,10 @@ import { router, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { Alert, StyleSheet, Text, View } from "react-native";
 
+import { listGuestClaims } from "../../api/claims";
+import { answerDebtPayment, listDebts } from "../../api/debts";
 import { approveJoinRequest, listMyGroups, listMyJoinRequests } from "../../api/groups";
+import { listGameNights } from "../../api/nights";
 import { toApiError } from "../../api/rpc";
 import { gamesForSession, getMyLiveSession, loadSession } from "../../api/sessions";
 import { getMyResults, type MyResultRow } from "../../api/stats";
@@ -17,7 +20,12 @@ import { SkeletonBlock } from "../../ui/Skeleton";
 import { Screen } from "../../ui/Screen";
 import { NeedsYou, type NeedsYouItem } from "./NeedsYou";
 import { colors, radius, space } from "../../ui/theme";
+import { tabHref } from "../debts/DebtsScreen";
+import { debtErrorText, groupTabs, reminderFor, tabPayments } from "../debts/tabs";
 import { groupErrorText } from "../groups/messages";
+import { AnswerButtons } from "../nights/AnswerButtons";
+import { NightCard } from "../nights/NightCard";
+import { nightDay, seatsLeftText } from "../nights/nightText";
 
 /** "4 people" / "1 person". */
 export function peopleCount(n: number): string {
@@ -53,8 +61,9 @@ const roleBadge: Record<string, string | undefined> = { owner: "Owner", admin: "
 /**
  * The Games tab, the same for hosts and players. The gold + in the top bar creates or joins a
  * group. "Needs you" lists what's waiting on you: people asking to join groups you run, and
- * numbers to approve in a session you host. A live session you're in gets a hero card with
- * its running clock. Then each group: picture, name with your role
+ * numbers to approve in a session you host, payments to confirm, debts to pay, and games you
+ * haven't answered. A live session you're in gets a hero card with its running clock, "Coming
+ * up" the games scheduled in your groups. Then each group: picture, name with your role
  * (or LIVE), who's in it, and your all-time net there.
  */
 export function HomeScreen() {
@@ -65,13 +74,19 @@ export function HomeScreen() {
   const { profile } = useAuth();
   const myId = profile?.id;
   const requests = useAsync(listMyJoinRequests, []);
+  const claims = useAsync(() => listGuestClaims(), []);
+  const nights = useAsync(() => listGameNights(), []);
   const toApprove = useAsync(() => countToApprove(myId), [myId]);
+  const debts = useAsync(async () => groupTabs(await listDebts()), []);
   const [busy, setBusy] = useState<string | null>(null);
 
   useFocusEffect(
     useCallback(() => {
       void requests.reload();
+      void nights.reload();
       void toApprove.reload();
+      void claims.reload();
+      void debts.reload();
       void groups.reload();
       void liveSession.reload();
       void results.reload();
@@ -94,7 +109,21 @@ export function HomeScreen() {
     }
   }
 
+  async function confirmPayment(batch: string) {
+    setBusy(batch);
+    try {
+      await answerDebtPayment(batch, true);
+    } catch (e) {
+      Alert.alert("Couldn't confirm that", debtErrorText(toApiError(e).code));
+    } finally {
+      await debts.reload();
+      setBusy(null);
+    }
+  }
+
+  const now = new Date();
   const waiting = toApprove.data;
+  const upcoming = nights.data ?? [];
   const needs: NeedsYouItem[] = [
     ...(waiting
       ? [
@@ -113,12 +142,54 @@ export function HomeScreen() {
       onPress: () => router.push(`/group/${r.groupId}/invite`),
       action: { title: "Approve", busy: busy === r.userId, onPress: () => void approve(r.groupId, r.userId) },
     })),
+    // Your own claim waits on them, not on you.
+    ...(claims.data ?? [])
+      .filter((c) => c.userId !== myId)
+      .map((c) => ({
+        key: `claim:${c.groupId}:${c.userId}`,
+        title: `${c.userName} says they were ${c.guestName}`,
+        detail: c.groupName,
+        onPress: () => router.push(`/group/${c.groupId}/members?tab=guests`),
+      })),
+    // People saying they've paid you.
+    ...(debts.data ?? [])
+      .filter((t) => t.creditorUser === myId)
+      .flatMap((t) =>
+        tabPayments(t)
+          .filter((p) => !p.confirmed)
+          .map((p) => ({
+            key: `paid:${p.batch}`,
+            title: `${t.debtorName} says they paid you ${formatMoney(p.cents, t.currency)}`,
+            detail: t.groupName,
+            onPress: () => router.push(tabHref(t)),
+            action: { title: "Confirm", busy: busy === p.batch, onPress: () => void confirmPayment(p.batch) },
+          })),
+      ),
+    ...(debts.data ?? []).flatMap((t) => {
+      const why = reminderFor(t, now);
+      return why
+        ? [{ key: `owe:${t.key}`, title: `You owe ${t.creditorName} ${formatMoney(t.leftCents, t.currency)}`, detail: `${t.groupName} · ${why}`, onPress: () => router.push(tabHref(t)) }]
+        : [];
+    }),
+    ...upcoming
+      .filter((n) => n.myAnswer === null)
+      .map((n) => ({
+        key: `night:${n.id}`,
+        title: `${nightDay(n.startsAt, new Date())}: are you in?`,
+        detail: [n.groupName, seatsLeftText(n)].filter(Boolean).join(" · "),
+        onPress: () => router.push(`/night/${n.id}`),
+        below: <AnswerButtons nightId={n.id} answer={null} onAnswered={nights.reload} />,
+      })),
   ];
 
   return (
     <Screen scroll>
       <NeedsYou items={needs} />
       {live ? <LiveCard sessionId={live.sessionId} groupName={live.groupName} startedAt={live.startedAt} avatarPath={groups.data?.find((g) => g.id === live.groupId)?.avatar_url} /> : null}
+      {upcoming.length > 0 ? <Text style={styles.sectionTitle}>Coming up</Text> : null}
+      {upcoming.map((n) => (
+        <NightCard key={n.id} night={n} myId={myId} />
+      ))}
       {!groups.data && !groups.error ? (
         <View style={styles.list} accessible accessibilityLabel="Loading">
           {[0, 1, 2].map((i) => (

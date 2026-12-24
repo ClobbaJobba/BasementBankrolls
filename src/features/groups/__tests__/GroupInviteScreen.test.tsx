@@ -35,8 +35,8 @@ test('shows the code big and shares it', async () => {
   await render(<GroupInviteScreen />);
   expect(await screen.findByText('K7Q2MX')).toBeTruthy();
   expect(screen.getByText('Basement · you approve who joins')).toBeTruthy();
-  await fireEvent.press(screen.getByText('Share code'));
-  expect(share.mock.calls[0][0]).toEqual({ message: expect.stringContaining('K7Q2MX') });
+  await fireEvent.press(screen.getByText('Share invite'));
+  expect(share.mock.calls[0][0]).toEqual({ message: expect.stringContaining('/join/#K7Q2MX') });
 });
 
 test('New code asks first, then resets the code', async () => {

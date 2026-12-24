@@ -2,7 +2,9 @@ import { router, useFocusEffect, useLocalSearchParams, type Href } from 'expo-ro
 import { useCallback } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { listGuestClaims } from '../../api/claims';
 import { getGroup, listGroupMembers, listJoinRequests } from '../../api/groups';
+import { listGameNights } from '../../api/nights';
 import { useAuth } from '../../lib/auth';
 import { useAsync } from '../../lib/useAsync';
 import { SectionTitle } from '../../ui/Card';
@@ -11,6 +13,7 @@ import { Screen } from '../../ui/Screen';
 import { ErrorView, Loading } from '../../ui/StateViews';
 import { colors, space } from '../../ui/theme';
 import { Body } from '../../ui/Title';
+import { nightDate } from '../nights/nightText';
 
 /**
  * Manage (route /group/<id>/manage): everything an owner or admin runs a group with, in one
@@ -20,8 +23,14 @@ export function ManageScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { profile } = useAuth();
   const state = useAsync(async () => {
-    const [group, members, requests] = await Promise.all([getGroup(id), listGroupMembers(id), listJoinRequests(id)]);
-    return { group, members, requests };
+    const [group, members, requests, claims, nights] = await Promise.all([
+      getGroup(id),
+      listGroupMembers(id),
+      listJoinRequests(id),
+      listGuestClaims(id).catch(() => []),
+      listGameNights(id).catch(() => []),
+    ]);
+    return { group, members, requests, claims, nights };
   }, [id]);
 
   useFocusEffect(
@@ -33,7 +42,7 @@ export function ManageScreen() {
 
   if (state.loading && !state.data) return <Loading />;
   if (!state.data) return <ErrorView onRetry={state.reload} />;
-  const { group, members, requests } = state.data;
+  const { group, members, requests, claims, nights } = state.data;
   const role = members.find((m) => m.userId === profile?.id)?.role;
   if (role !== 'owner' && role !== 'admin') {
     return (
@@ -60,17 +69,27 @@ export function ManageScreen() {
           detail={`${members.length} ${members.length === 1 ? 'person' : 'people'} · ${admins} ${admins === 1 ? 'admin' : 'admins'}`}
           onPress={open('members')}
         />
+        {claims.length > 0 ? (
+          <ManageRow
+            title="Guests who joined"
+            detail={claims.map((c) => `${c.userName} says they were ${c.guestName}`).join(', ')}
+            count={claims.length}
+            onPress={open('members?tab=guests')}
+          />
+        ) : null}
         <ManageRow title="Invite people" detail={`Code ${group.invite_token}`} onPress={open('invite')} />
       </FormGroup>
 
       <SectionTitle>Games</SectionTitle>
       <FormGroup>
+        <ManageRow title="Game nights" detail={nights[0] ? `Next: ${nightDate(nights[0].startsAt)}` : 'Nothing scheduled'} onPress={open('nights')} />
         <ManageRow title="Presets and chips" detail="Ready-made stakes and chip stacks" onPress={open('presets')} />
         <ManageRow
           title="Who can start a game"
           detail={group.session_starters === 'admins' ? 'Owner and admins' : 'Any member'}
           onPress={open('settings')}
         />
+        <ManageRow title="Debts and credit" detail="Who owes you, and how much credit you give" onPress={open('debts')} />
       </FormGroup>
 
       <SectionTitle>Group</SectionTitle>

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Pill } from '../../ui/Pill';
@@ -11,6 +12,8 @@ export interface NeedsYouItem {
   onPress(): void;
   /** Deals with it right here, instead of the ›. */
   action?: { title: string; busy?: boolean; onPress(): void };
+  /** Buttons that need the full width, under the text (In / Maybe / Out). */
+  below?: ReactNode;
 }
 
 /** The gold card at the top of Games: everything waiting on you, whether you host or play. Hidden when there's nothing. */
@@ -20,7 +23,8 @@ export function NeedsYou({ items }: { items: NeedsYouItem[] }) {
     <View style={styles.card}>
       <Text style={styles.heading} accessibilityRole="header">{`Needs you · ${items.length}`}</Text>
       {items.map((item, i) => (
-        <View key={item.key} style={[styles.row, i > 0 && styles.divider]}>
+        <View key={item.key} style={i > 0 && styles.divider}>
+          <View style={styles.row}>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`${item.title}, ${item.detail}`}
@@ -35,6 +39,8 @@ export function NeedsYou({ items }: { items: NeedsYouItem[] }) {
           ) : (
             <Text style={styles.chevron}>›</Text>
           )}
+          </View>
+          {item.below ? <View style={styles.below}>{item.below}</View> : null}
         </View>
       ))}
     </View>
@@ -53,6 +59,7 @@ const styles = StyleSheet.create({
   },
   heading: { color: colors.accent, fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.6 },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.sm + 2, paddingVertical: space.sm + 2 },
+  below: { paddingBottom: space.sm + 4 },
   divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   names: { flex: 1, gap: 2 },
   pressed: { opacity: 0.6 },

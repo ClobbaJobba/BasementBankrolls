@@ -111,7 +111,7 @@ test('an admin removes a member and stops them rejoining, but is not offered it 
   const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
   await render(<GroupMembersScreen />);
   await fireEvent.press(await screen.findByRole('button', { name: 'Options for Sam' }));
-  expect(sheet.mock.calls[0][0].options).toEqual(['View profile', 'Compare with me', 'Block', 'Report', 'Cancel']);
+  expect(sheet.mock.calls[0][0].options).toEqual(['View profile', 'Sessions in this group', 'Compare with me', 'Block', 'Report', 'Cancel']);
   await fireEvent.press(screen.getByRole('button', { name: 'Options for Ed' }));
   const [opts, choose] = sheet.mock.calls[1];
   choose(opts.options.indexOf('Remove from group'));
