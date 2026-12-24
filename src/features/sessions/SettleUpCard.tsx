@@ -34,11 +34,14 @@ export function SettleUpCard({
   players,
   results,
   currency,
+  onOpenDebts,
 }: {
   title: string;
   players: readonly SessionPlayer[];
   results: readonly SessionResult[];
   currency: string;
+  /** Opens the group's debts, where these are kept until they're paid. Left out for nights from before that. */
+  onOpenDebts?(): void;
 }) {
   const payments = settleUp(netsFromResults(results, players));
   const gap = settleGap(results, currency);
@@ -65,6 +68,7 @@ export function SettleUpCard({
         {gap ? <Text style={styles.muted}>{gap}</Text> : null}
       </Card>
       <Button title="Share who pays who" variant="secondary" onPress={() => void share()} />
+      {onOpenDebts && payments.length > 0 ? <Button title="See what's been paid" variant="secondary" onPress={onOpenDebts} /> : null}
     </>
   );
 }

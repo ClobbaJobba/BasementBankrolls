@@ -7,11 +7,13 @@ import { listChipStacks, listGroupChipStacks, saveChipStack, type ChipStack } fr
 import type { Json } from '../../api/database.types';
 import { listGroupPresets, listMyPresets } from '../../api/presets';
 import { toApiError } from '../../api/rpc';
-import { startSession } from '../../api/sessions';
+import { getLastSetup, startSession } from '../../api/sessions';
 import { MONEY_MODES, type GamePreset, type MoneyMode } from '../../api/types';
+import { paidByLabel, type PaidBy } from '../../games/poker_cash/bank';
 import { chipsOf, standardStackCents, withChips, type PokerChip } from '../../games/poker_cash/chips';
 import { ChipStackView } from '../../games/poker_cash/ChipStackView';
-import { describePokerSettings, type PokerSettings } from '../../games/poker_cash/settings';
+import { PaymentPicker } from '../../games/poker_cash/PaymentPicker';
+import { acceptedPayments, DEFAULT_PAYMENTS, describePokerSettings, withoutCredit, type PokerSettings } from '../../games/poker_cash/settings';
 import { liveGames } from '../../games/registry';
 import type { GameKind } from '../../games/types';
 import { formatMoney } from '../../lib/money';
@@ -71,6 +73,8 @@ export function startPreview(p: {
   currency: string;
   /** False when you host without a seat. */
   playing?: boolean;
+  /** What a bank accepts. */
+  payments?: readonly PaidBy[];
 }): { title: string; line: string; rows: ScoreBoardRow[] } {
   const money = (c: number) => formatMoney(c, p.currency);
   const title = p.preset?.name ?? p.gameLabel;
@@ -91,6 +95,7 @@ export function startPreview(p: {
     label: 'Chips',
     value: chips.kind === 'stack' ? `${chips.name} · ${colours(chips.colours)}` : chips.kind === 'custom' ? `Custom · ${colours(chips.colours)}` : 'Not tracked',
   });
+  if (p.payments && p.moneyMode === 'bank') rows.push({ label: 'Accepting', value: p.payments.map(paidByLabel).join(', ') });
   return { title, line, rows };
 }
 
@@ -117,15 +122,17 @@ export function NewSessionScreen() {
   // `game` comes from the New game page.
   const { id, game: gameParam } = useLocalSearchParams<{ id: string; game?: string }>();
   const state = useAsync(async () => {
-    const [group, members, myPresets, myStacks, groupPresets, groupStacks] = await Promise.all([
+    const [group, members, myPresets, myStacks, groupPresets, groupStacks, last] = await Promise.all([
       getGroup(id),
       listGroupMembers(id),
       listMyPresets(),
       listChipStacks(),
       listGroupPresets(id),
       listGroupChipStacks(id),
+      // Only fills in a choice, so the screen works without it.
+      getLastSetup(id).catch(() => null),
     ]);
-    return { group, members, myPresets, myStacks, groupPresets, groupStacks };
+    return { last, group, members, myPresets, myStacks, groupPresets, groupStacks };
   }, [id]);
   const { profile } = useAuth();
   // The lists open on the group's presets and chips; the Group / Mine switch on each heading swaps one.
@@ -142,6 +149,8 @@ export function NewSessionScreen() {
   const [customRows, setCustomRows] = useState<ChipFormRow[]>([]);
   const [customName, setCustomName] = useState('');
   const [chipProblem, setChipProblem] = useState<{ index: number | null; text: string } | null>(null);
+  // What the bank accepts (poker with a bank), once you've changed it.
+  const [picked, setPicked] = useState<readonly PaidBy[] | null>(null);
   const [seat, setSeat] = useState<HostSeat>('playing');
   const [busy, setBusy] = useState(false);
   // Coming back from Game Presets or Chip Denominations picks up what you made there.
@@ -157,7 +166,10 @@ export function NewSessionScreen() {
   if (state.loading && !state.data) return <Loading />;
   if (!state.data) return <ErrorView onRetry={state.reload} />;
 
-  const { group, members } = state.data;
+  const { group, members, last } = state.data;
+  // Starts from what the group accepted last time, but never with credit on.
+  const lastPoker = last?.gameKind === 'poker_cash' && last.moneyMode === 'bank' ? (last.settings as PokerSettings) : {};
+  const payments = picked ?? acceptedPayments(withoutCredit(lastPoker));
   const presets: GamePreset[] = presetSource === 'group' ? state.data.groupPresets : state.data.myPresets;
   const stacks: ChipStack[] = chipSource === 'group' ? state.data.groupStacks : state.data.myStacks;
   const canAddToGroup = canAddGroupItems(group, members.find((m) => m.userId === profile?.id)?.role);
@@ -193,16 +205,17 @@ export function NewSessionScreen() {
   }
 
   /**
-   * The settings to send: none (the preset's are used as they are) unless chips are picked.
+   * The settings to send: none (the preset's are used as they are) unless chips or payments are picked.
    * Presets made before chips moved out of them may still carry chips; those are left off.
    */
   function sessionSettings(custom: PokerChip[] | null): PokerSettings | undefined {
     const base = { ...((chosen?.settings as PokerSettings | undefined) ?? {}) };
     delete base.chips;
-    if (custom) return withChips(base, custom);
-    if (stack) return withChips(base, stack.chips);
-    if (presetChips.length > 0) return base;
-    return undefined;
+    delete base.payments;
+    const chipped = custom ? withChips(base, custom) : stack ? withChips(base, stack.chips) : base;
+    // The usual cash and app isn't sent.
+    if (moneyMode === 'bank' && payments.join() !== DEFAULT_PAYMENTS.join()) return { ...chipped, payments: [...payments] };
+    return custom || stack || presetChips.length > 0 ? chipped : undefined;
   }
 
   async function start() {
@@ -246,6 +259,7 @@ export function NewSessionScreen() {
           : { kind: 'none' },
     currency: group.currency,
     playing: seat === 'playing',
+    payments,
   });
   const badge = (m: string) => <Badge title={m === 'bank' ? 'Bank' : 'Settle up'} tone={m === 'bank' ? 'gold' : 'muted'} />;
 
@@ -372,6 +386,12 @@ export function NewSessionScreen() {
       ) : null}
       <SectionTitle>Money</SectionTitle>
       <SegmentedTabs<MoneyMode> label="Money" tabs={MONEY_MODES as readonly MoneyMode[]} value={moneyMode} onChange={setMoneyMode} format={(m) => (m === 'bank' ? 'Bank' : 'Settle up')} />
+      {poker && moneyMode === 'bank' ? (
+        <>
+          <SectionTitle>What you accept</SectionTitle>
+          <PaymentPicker value={payments} onChange={setPicked} />
+        </>
+      ) : null}
     </Screen>
   );
 }

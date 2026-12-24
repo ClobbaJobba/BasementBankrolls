@@ -23,8 +23,10 @@ export interface Payment {
  */
 export function settleUp(nets: readonly Net[]): Payment[] {
   // Sort by amount, then name, so the same session always gives the same list.
+  // private.settle_up in the database breaks ties the same way, so the debts it makes match.
+  const order = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
   const byName = (a: { name: string; playerId: string }, b: { name: string; playerId: string }) =>
-    a.name.localeCompare(b.name) || a.playerId.localeCompare(b.playerId);
+    order(a.name.toLowerCase(), b.name.toLowerCase()) || order(a.playerId, b.playerId);
   const owe = nets.filter((n) => n.cents < 0).map((n) => ({ ...n, left: -n.cents }));
   const get = nets.filter((n) => n.cents > 0).map((n) => ({ ...n, left: n.cents }));
   const payments: Payment[] = [];

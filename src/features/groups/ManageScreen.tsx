@@ -2,6 +2,7 @@ import { router, useFocusEffect, useLocalSearchParams, type Href } from 'expo-ro
 import { useCallback } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { listGuestClaims } from '../../api/claims';
 import { getGroup, listGroupMembers, listJoinRequests } from '../../api/groups';
 import { listGameNights } from '../../api/nights';
 import { useAuth } from '../../lib/auth';
@@ -22,13 +23,14 @@ export function ManageScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { profile } = useAuth();
   const state = useAsync(async () => {
-    const [group, members, requests, nights] = await Promise.all([
+    const [group, members, requests, claims, nights] = await Promise.all([
       getGroup(id),
       listGroupMembers(id),
       listJoinRequests(id),
+      listGuestClaims(id).catch(() => []),
       listGameNights(id).catch(() => []),
     ]);
-    return { group, members, requests, nights };
+    return { group, members, requests, claims, nights };
   }, [id]);
 
   useFocusEffect(
@@ -40,7 +42,7 @@ export function ManageScreen() {
 
   if (state.loading && !state.data) return <Loading />;
   if (!state.data) return <ErrorView onRetry={state.reload} />;
-  const { group, members, requests, nights } = state.data;
+  const { group, members, requests, claims, nights } = state.data;
   const role = members.find((m) => m.userId === profile?.id)?.role;
   if (role !== 'owner' && role !== 'admin') {
     return (
@@ -67,6 +69,14 @@ export function ManageScreen() {
           detail={`${members.length} ${members.length === 1 ? 'person' : 'people'} · ${admins} ${admins === 1 ? 'admin' : 'admins'}`}
           onPress={open('members')}
         />
+        {claims.length > 0 ? (
+          <ManageRow
+            title="Guests who joined"
+            detail={claims.map((c) => `${c.userName} says they were ${c.guestName}`).join(', ')}
+            count={claims.length}
+            onPress={open('members?tab=guests')}
+          />
+        ) : null}
         <ManageRow title="Invite people" detail={`Code ${group.invite_token}`} onPress={open('invite')} />
       </FormGroup>
 
@@ -79,6 +89,7 @@ export function ManageScreen() {
           detail={group.session_starters === 'admins' ? 'Owner and admins' : 'Any member'}
           onPress={open('settings')}
         />
+        <ManageRow title="Debts and credit" detail="Who owes you, and how much credit you give" onPress={open('debts')} />
       </FormGroup>
 
       <SectionTitle>Group</SectionTitle>

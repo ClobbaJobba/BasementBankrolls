@@ -69,7 +69,7 @@ test('a member gets no Manage, just a menu with the presets and settings', async
   await render(<GroupScreen />);
   await fireEvent.press(await screen.findByRole('button', { name: 'Group options' }));
   expect(screen.queryByRole('button', { name: /Manage group/ })).toBeNull();
-  expect(sheet.mock.calls[0][0].options).toEqual(['Presets and chips', 'Group settings', 'Cancel']);
+  expect(sheet.mock.calls[0][0].options).toEqual(['Presets and chips', 'Group settings', 'Debts and credit', 'Cancel']);
   expect(mockPush).toHaveBeenCalledWith('/group/g1/presets');
   sheet.mockRestore();
 });

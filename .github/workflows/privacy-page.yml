@@ -1,13 +1,15 @@
-# Publishes docs/privacy.md, and nothing else from the repo, to GitHub Pages at
-# https://clobbajobba.github.io/BasementBankrolls/privacy/ (PRIVACY_POLICY_URL in src/lib/links.ts).
+# Publishes docs/privacy.md and docs/join/index.html, and nothing else from the repo, to GitHub Pages:
+# https://clobbajobba.github.io/BasementBankrolls/privacy/ (PRIVACY_POLICY_URL in src/lib/links.ts)
+# https://clobbajobba.github.io/BasementBankrolls/join/ (where a group's join link lands).
 # One-time setup: repo Settings > Pages > Build and deployment > Source: "GitHub Actions".
-name: Privacy policy page
+name: Web pages
 
 on:
   push:
     branches: [main]
     paths:
       - docs/privacy.md
+      - docs/join/**
       - .github/workflows/privacy-page.yml
   workflow_dispatch:
 
@@ -25,9 +27,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Stage only the privacy policy
+      - name: Stage only the public pages
         run: |
-          mkdir -p site
+          mkdir -p site/join
+          cp docs/join/index.html site/join/index.html
           printf 'title: Basement Bankrolls\n' > site/_config.yml
           printf -- '---\ntitle: Privacy Policy\npermalink: /privacy/\n---\n\n' > site/privacy.md
           cat docs/privacy.md >> site/privacy.md

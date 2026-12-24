@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { router, Stack } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
@@ -40,10 +40,11 @@ export function typedCode(text: string): string {
 /**
  * Add a group (route /group/new, the gold + on Groups): Create and Join tabs. Create has a live preview of the group's
  * card, then name, description, currency, the rules for its bio and who can start sessions. Join has six boxes for the invite code, then a
- * Request sent card with the group's rules.
+ * Request sent card with the group's rules. A join link opens Join with the code filled in.
  */
 export function NewGroupScreen() {
-  const [mode, setMode] = useState<Mode>('create');
+  const { code: linkCode } = useLocalSearchParams<{ code?: string }>();
+  const [mode, setMode] = useState<Mode>(linkCode ? 'join' : 'create');
 
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -53,7 +54,7 @@ export function NewGroupScreen() {
   const [starters, setStarters] = useState<SessionStarters>('members');
   const [photo, setPhoto] = useState<Photo | null>(null);
 
-  const [code, setCode] = useState('');
+  const [code, setCode] = useState(() => typedCode(linkCode ?? ''));
   const [sent, setSent] = useState<JoinResult | null>(null);
 
   const [error, setError] = useState<string | null>(null);
@@ -221,6 +222,7 @@ export function NewGroupScreen() {
       ) : (
         <View style={[styles.card, styles.center]}>
           <Text style={styles.label}>Invite code</Text>
+          {linkCode ? <Text style={styles.detail}>From your link. Tap Join to ask to join.</Text> : null}
           <View style={styles.boxes}>
             {Array.from({ length: CODE_LENGTH }, (_, i) => (
               <View key={i} style={[styles.box, i === code.length && styles.boxOn]}>
@@ -236,7 +238,7 @@ export function NewGroupScreen() {
               }}
               autoCapitalize="characters"
               autoCorrect={false}
-              autoFocus
+              autoFocus={!linkCode}
               maxLength={CODE_LENGTH + 2}
               returnKeyType="join"
               onSubmitEditing={() => void join()}

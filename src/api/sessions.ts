@@ -140,10 +140,12 @@ export async function getLastSetup(groupId: string): Promise<LastSetup | null> {
   ]);
   const last = rows[0];
   if (!last) return null;
+  // Without anything a host has to choose afresh each time, wherever this is used.
+  const next = getGame(last.game_kind).settingsForNext;
   const usable = !!last.preset && (last.preset.group_id === groupId || last.preset.owner_id === auth.data.user?.id);
   return {
     gameKind: last.game_kind,
-    settings: last.settings,
+    settings: (next ? next(last.settings) : last.settings) as Json,
     moneyMode: last.money_mode as MoneyMode,
     presetName: last.preset?.name ?? null,
     presetId: usable ? last.preset_id : null,
