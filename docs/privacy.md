@@ -1,8 +1,8 @@
-# Basement Bankrolls Privacy Policy
+# Basement Poker Privacy Policy
 
-_Last updated: December 13, 2026_
+_Last updated: December 24, 2026_
 
-Basement Bankrolls is an iPhone app for tracking home poker games with friends. This policy explains what the app stores and why. In short: we keep only what's needed to run your games, we don't sell anything, and there are no ads or tracking.
+Basement Poker is an iPhone app for tracking home poker games with friends. This policy explains what the app stores and why. In short: we keep only what's needed to run your games, we don't sell anything, and there are no ads or tracking.
 
 ## What we store
 

@@ -29,6 +29,3 @@ Everything that can be done without your accounts is done. These steps need you,
 - [ ] App Privacy answers: Data linked to you = User ID, Email (if shared), Name (display name), Other user content (game records). Used for App Functionality only. No tracking.
 - [ ] Age rating questionnaire. Note: the app tracks real-money home games but isn't a gambling service; answer the gambling questions honestly ("simulated gambling: none"; it doesn't take bets).
 - [ ] TestFlight > add your home game crew as **external testers** by email (or a public link). The first build for external testers goes through a short Apple beta review, usually under a day.
-
-## Placeholders to replace
-- App icon and splash (`assets/images/`) are a simple gold-chip placeholder.

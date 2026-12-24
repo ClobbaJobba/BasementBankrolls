@@ -47,13 +47,13 @@ export function HeroCard({ s, who }: { s: StatsSummary; who: HeroWho }) {
     try {
       await nextFrame();
       await nextFrame();
-      const uri = await captureImage(view, SHAPES[next].pixels, 'basement-bankrolls-stats');
+      const uri = await captureImage(view, SHAPES[next].pixels, 'basement-poker-stats');
       if (!save) {
         await sendImage(uri, 'Send stats');
       } else if ((await saveToPhotos(uri)) === 'saved') {
         Alert.alert('Saved to Photos');
       } else {
-        Alert.alert('Can’t save to Photos', 'Allow Basement Bankrolls to add photos in the iPhone Settings app, then try again.');
+        Alert.alert('Can’t save to Photos', 'Allow Basement Poker to add photos in the iPhone Settings app, then try again.');
       }
     } catch {
       Alert.alert(save ? 'Couldn’t save your stats' : 'Couldn’t send your stats', 'Please try again.');
@@ -81,7 +81,7 @@ export function HeroCard({ s, who }: { s: StatsSummary; who: HeroWho }) {
       {points ? (
         // Drawn out of sight only while a picture is being made.
         <View ref={view} collapsable={false} style={[styles.offscreen, points]} pointerEvents="none" testID="stats-share-image">
-          <Text style={styles.brand}>BASEMENT BANKROLLS</Text>
+          <Text style={styles.brand}>BASEMENT POKER</Text>
           <View style={styles.card}>
             <HeroBody s={s} who={who} big={shape === 'tall'} />
           </View>
