@@ -30,10 +30,11 @@ function confirmRemove(m: GroupMember, group: { id: string; name: string }, onCh
  * View profile, their history in the group, compare with me (the rivalry screen), block or
  * unblock, or report another member (App Store rules require both), and remove them if you may.
  */
-export function memberActions(m: GroupMember, isBlocked: boolean, onChange: () => void, group: { id: string; name: string }, canRemove = false) {
+export function memberActions(m: GroupMember, isBlocked: boolean, onChange: () => void, group: { id: string; name: string }, canRemove = false, seesHistory = true) {
   const actions: { label: string; run(): void }[] = [
     { label: 'View profile', run: () => router.push(`/user/${m.userId}`) },
-    { label: 'Sessions in this group', run: () => router.push(`/group/${group.id}/history?user=${m.userId}`) },
+    // A discreet group can keep their results from you.
+    ...(seesHistory ? [{ label: 'Sessions in this group', run: () => router.push(`/group/${group.id}/history?user=${m.userId}`) }] : []),
     { label: 'Compare with me', run: () => router.push({ pathname: '/rival/[id]', params: { id: m.userId } }) },
     {
       label: isBlocked ? 'Unblock' : 'Block',

@@ -44,22 +44,17 @@ export function seasonWeek(s: Season, now: Date): string {
   return `${s.name} · week ${Math.floor(t / (7 * 24 * 3600 * 1000)) + 1}`;
 }
 
-/** 1st, 2nd, 3rd, 4th, 11th, 22nd... */
-export function ordinal(n: number): string {
-  const tens = n % 100;
-  const suffix = tens >= 11 && tens <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
-  return `${n}${suffix}`;
-}
-
 export const nightsText = (n: number) => `${n} ${n === 1 ? 'night' : 'nights'}`;
 
 /** How far you are behind the next player up, or ahead of the next one down when you lead. */
 export function gapText(rows: BoardRow[], who: string): { cents: number; text: string } | null {
-  const me = rows.find((r) => r.who === who);
-  if (!me) return null;
-  const above = rows.filter((r) => r.cents > me.cents).at(-1);
+  // Amounts you can't see are left out, so with only your own there's no gap to show.
+  const known = rows.flatMap((r) => (r.cents === null ? [] : [{ who: r.who, name: r.name, cents: r.cents }]));
+  const me = known.find((r) => r.who === who);
+  if (!me || known.length < rows.length) return null;
+  const above = known.filter((r) => r.cents > me.cents).at(-1);
   if (above) return { cents: above.cents - me.cents, text: `behind ${above.name}` };
-  const next = rows.find((r) => r.who !== who);
+  const next = known.find((r) => r.who !== who);
   if (!next) return null;
   return next.cents === me.cents ? { cents: 0, text: `level with ${next.name}` } : { cents: me.cents - next.cents, text: `ahead of ${next.name}` };
 }

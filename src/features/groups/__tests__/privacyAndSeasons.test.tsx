@@ -11,13 +11,15 @@ let mockRole = 'owner';
 let mockVisibility = 'private';
 jest.mock('../../../api/groups', () => ({ getGroup: () => Promise.resolve({ id: 'g1', ask_to_join: true }), getMyGroupRole: () => Promise.resolve(mockRole) }));
 const mockVis = jest.fn(() => Promise.resolve());
+const mockView = jest.fn(() => Promise.resolve());
 const mockAsk = jest.fn(() => Promise.resolve());
 const mockShow = jest.fn(() => Promise.resolve());
 const mockSave = jest.fn(() => Promise.resolve());
 let mockSeasons: unknown[] = [];
 jest.mock('../../../api/groupPage', () => ({
-  getGroupPage: () => Promise.resolve({ visibility: mockVisibility, onProfile: true }),
+  getGroupPage: () => Promise.resolve({ visibility: mockVisibility, memberView: 'full', onProfile: true }),
   setGroupVisibility: (...a: unknown[]) => mockVis(...(a as [])),
+  setMemberView: (...a: unknown[]) => mockView(...(a as [])),
   setAskToJoin: (...a: unknown[]) => mockAsk(...(a as [])),
   setGroupOnProfile: (...a: unknown[]) => mockShow(...(a as [])),
   listSeasons: () => Promise.resolve(mockSeasons),
@@ -58,6 +60,28 @@ test('a member only decides about their own profile', async () => {
   expect(screen.queryByLabelText('Ask to join')).toBeNull();
   await fireEvent(screen.getByLabelText('Show this group on my profile'), 'valueChange', false);
   expect(mockShow).toHaveBeenCalledWith('g1', false);
+});
+
+test("the owner of a discreet group picks what members see of each other", async () => {
+  mockVisibility = 'discreet';
+  await render(<GroupPrivacyScreen />);
+  expect(await screen.findByRole('radio', { name: 'Everything' })).toBeSelected();
+  await fireEvent.press(screen.getByRole('radio', { name: 'Ranks only' }));
+  await waitFor(() => expect(mockView).toHaveBeenCalledWith('g1', 'ranks'));
+});
+
+test('its members are told, and other groups have no such choice', async () => {
+  mockVisibility = 'discreet';
+  mockRole = 'member';
+  const { unmount } = await render(<GroupPrivacyScreen />);
+  expect(await screen.findByText('Everything')).toBeTruthy();
+  expect(screen.queryByRole('radio')).toBeNull();
+  await unmount();
+  mockVisibility = 'private';
+  mockRole = 'owner';
+  await render(<GroupPrivacyScreen />);
+  expect(await screen.findByRole('radio', { name: 'Private' })).toBeSelected();
+  expect(screen.queryByText('What members see')).toBeNull();
 });
 
 test('a season needs a name, then saves with its dates; tapping one edits it', async () => {

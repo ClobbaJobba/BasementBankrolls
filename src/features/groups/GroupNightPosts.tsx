@@ -17,6 +17,7 @@ import { SkeletonPost } from '../../ui/Skeleton';
 import { ErrorView } from '../../ui/StateViews';
 import { colors, radius, space } from '../../ui/theme';
 import { PhotoCarousel } from '../feed/PhotoCarousel';
+import { inOrder } from '../feed/places';
 import { PostActions } from '../feed/PostParts';
 
 const PAGE = 10;
@@ -100,10 +101,7 @@ function NightPost({ post, urls }: { post: FeedPost; urls: Record<string, string
   const [open, setOpen] = useState(false);
   const day = new Date(post.startedAt).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
   const photos = post.players.flatMap((p) => p.photos.flatMap((ph) => (urls[ph.path] ? [{ key: ph.id, url: urls[ph.path], label: null }] : [])));
-  // Best first; players without a result to show come last.
-  const players = [...post.players].sort(
-    (a, b) => Number(!!a.statsHidden) - Number(!!b.statsHidden) || pickResult(b.results, 'combined') - pickResult(a.results, 'combined'),
-  );
+  const players = inOrder(post.players);
   const headline = nightHeadline(post);
   return (
     <Card onPress={post.sessionId ? () => router.push(`/session/${post.sessionId}`) : undefined} label={post.sessionId ? `Open ${headline}` : undefined}>
@@ -117,12 +115,12 @@ function NightPost({ post, urls }: { post: FeedPost; urls: Record<string, string
       </View>
       <PhotoCarousel photos={photos} counter />
       <View style={styles.results}>
-        {(open ? players : players.slice(0, TOP)).map((p, i) => {
+        {(open ? players : players.slice(0, TOP)).map(({ player: p, place }, i) => {
           const cents = pickResult(p.results, 'combined');
           const tone = moneyTone(cents);
           return (
             <View key={p.userId ?? `${p.name}:${i}`} style={[styles.row, i > 0 && styles.divider]}>
-              {p.statsHidden ? null : <Text style={[styles.place, i === 0 && styles.gold]}>{i + 1}</Text>}
+              {place === null ? null : <Text style={[styles.place, place === 1 && styles.gold]}>{place}</Text>}
               <View style={styles.flex}>
                 <ProfileLink userId={p.userId} name={p.name} style={styles.name} />
                 {open && p.log ? <Text style={styles.log}>{p.log}</Text> : null}

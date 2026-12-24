@@ -92,16 +92,18 @@ export function LeaderboardSection({
   }
 
   const board = state.data;
-  const views = resultViews((board?.rows ?? []).map((r) => r.results));
+  // In a discreet group you may only have places, or just your own row: no games or tiers to work out.
+  const full = !board || board.view === 'full';
+  const views = full ? resultViews((board?.rows ?? []).map((r) => r.results)) : [];
   const shown = views.includes(view) ? view : 'combined';
   // Combined comes ranked; one game is ranked here, and leaves out anyone who hasn't played it.
   const rows = (board?.rows ?? [])
     .filter((r) => shown === 'combined' || r.results[shown] !== undefined)
-    .map((r) => ({ row: r, cents: pickResult(r.results, shown) }))
-    .sort((a, b) => (shown === 'combined' ? 0 : b.cents - a.cents));
-  const placed = rows.map((r) => ({ ...r, place: shown === 'combined' ? r.row.place : rows.filter((o) => o.cents > r.cents).length + 1 }));
+    .map((r) => ({ row: r, cents: shown === 'combined' ? r.cents : pickResult(r.results, shown) }))
+    .sort((a, b) => (shown === 'combined' ? 0 : (b.cents ?? 0) - (a.cents ?? 0)));
+  const placed = rows.map((r) => ({ ...r, place: shown === 'combined' ? r.row.place : rows.filter((o) => (o.cents ?? 0) > (r.cents ?? 0)).length + 1 }));
   const entries = rows.map((r) => ({ userId: r.row.who, displayName: r.row.name, sessionsPlayed: r.row.nights, byGame: r.row.results }));
-  const tierOf = new Map(tiers ? tierLeaderboard(entries, shown, MIN_NIGHTS).ranked.map((t) => [t.entry.userId, tiers[t.tier]]) : []);
+  const tierOf = new Map(tiers && full ? tierLeaderboard(entries, shown, MIN_NIGHTS).ranked.map((t) => [t.entry.userId, tiers[t.tier]]) : []);
 
   const first = currentSeason(seasons, now) ?? seasons[0];
   const pickName = period.kind === 'season' ? period.season.name : period.kind === 'custom' ? daysText(period.from, period.to, now) : (first?.name ?? 'Dates');
@@ -143,6 +145,11 @@ export function LeaderboardSection({
             );
           })}
         </Card>
+      ) : null}
+      {board && !full && board.rows.length > 0 ? (
+        <Text style={styles.note}>
+          {board.view === 'ranks' ? "This group keeps everyone's amounts private, so you see places and your own result." : "This group keeps everyone's numbers private, so you only see your own."}
+        </Text>
       ) : null}
       {board?.topOnly ? <Text style={styles.note}>Only the top places show here, because one player keeps their stats private.</Text> : null}
       {placed.length > shownCount ? <Button title="+ View more" variant="secondary" onPress={() => setShownCount((n) => n + MORE_PLACES)} /> : null}

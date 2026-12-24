@@ -2,8 +2,9 @@ import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Alert, StyleSheet, Switch, Text, View } from 'react-native';
 
-import { getGroupPage, setAskToJoin, setGroupOnProfile, setGroupVisibility, type GroupVisibility } from '../../api/groupPage';
+import { getGroupPage, setAskToJoin, setGroupOnProfile, setGroupVisibility, setMemberView, type GroupVisibility } from '../../api/groupPage';
 import { getGroup, getMyGroupRole } from '../../api/groups';
+import type { MemberView } from '../../api/types';
 import { useAsync } from '../../lib/useAsync';
 import { Card, SectionTitle } from '../../ui/Card';
 import { FormGroup } from '../../ui/FormGroup';
@@ -16,8 +17,13 @@ export const visibilityName: Record<GroupVisibility, string> = { public: 'Public
 const about: Record<GroupVisibility, string> = {
   public: 'Anyone can open the page, follow the group and comment. They see photos and results from finished nights.',
   private: "Only members see the page. A night still shows on a player's own profile, with names hidden from people who don't know them.",
-  discreet: "Nothing shows outside the group, not even on players' profiles. In the group, everyone still sees everything.",
+  discreet: "Nothing shows outside the group, not even on players' profiles. The owner chooses what members see of each other.",
 };
+const memberViews: { value: MemberView; title: string; detail: string }[] = [
+  { value: 'full', title: 'Everything', detail: "Everyone's buy-ins, cash-outs and results." },
+  { value: 'ranks', title: 'Ranks only', detail: 'Where everyone finished, without the amounts. They still see their own numbers.' },
+  { value: 'own', title: 'Just their own numbers', detail: 'Who played, and nothing about how anyone else did.' },
+];
 const OPTIONS: GroupVisibility[] = ['public', 'private', 'discreet'];
 
 /** What changes, asked before it does. */
@@ -40,7 +46,8 @@ export function visibilityQuestion(to: GroupVisibility): { title: string; text: 
 }
 
 /**
- * Privacy (route /group/<id>/privacy). The owner picks who can see the group; owners and
+ * Privacy (route /group/<id>/privacy). The owner picks who can see the group and, when it's
+ * discreet, what its members see of each other's numbers; owners and
  * admins choose whether a public page takes requests to join; and everyone in the group
  * decides whether it shows on their own profile.
  */
@@ -89,6 +96,26 @@ export function GroupPrivacyScreen() {
       <Text style={styles.note}>
         {`${role === 'owner' ? '' : 'Only the owner can change this. '}Live games, scheduled nights, addresses, the bank and debts are never public.`}
       </Text>
+
+      {page.visibility === 'discreet' ? (
+        <>
+          <SectionTitle>What members see</SectionTitle>
+          {role === 'owner' ? (
+            <PickList
+              label="What members see"
+              options={memberViews}
+              value={page.memberView}
+              onChange={(v) => (v === page.memberView || busy ? undefined : void run(() => setMemberView(id, v)))}
+            />
+          ) : (
+            <Card>
+              <Text style={styles.label}>{memberViews.find((v) => v.value === page.memberView)?.title}</Text>
+              <Text style={styles.note}>{memberViews.find((v) => v.value === page.memberView)?.detail}</Text>
+            </Card>
+          )}
+          <Text style={styles.note}>The owner and admins always see everything, and so does whoever hosts or co-hosts a night, for that night.</Text>
+        </>
+      ) : null}
 
       {manages && page.visibility === 'public' ? (
         <>

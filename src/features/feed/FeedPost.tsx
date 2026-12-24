@@ -4,6 +4,7 @@ import { StyleSheet, Text } from 'react-native';
 import type { FeedPlayer, FeedPost as Post } from '../../api/feed';
 import { getGame } from '../../games/registry';
 import { formatMoney, moneyTone } from '../../lib/money';
+import { ordinal } from '../../lib/ordinal';
 import { pickResult } from '../../lib/results';
 import { sessionTitle } from '../../lib/sessionTitle';
 import { formatDuration, formatSessionTimes } from '../../lib/time';
@@ -15,6 +16,7 @@ import { useRecapShare } from '../recap/RecapCard';
 import { inOutText } from './inOut';
 import { PhotoCarousel, type CarouselPhoto } from './PhotoCarousel';
 import { photoOptions } from './photoActions';
+import { inOrder } from './places';
 import { GroupLink, PlayerBoard, PostActions, PostHeader, postDate, StatRow, type BoardRow, type Stat } from './PostParts';
 
 interface Props {
@@ -158,6 +160,8 @@ function PlayerPost({ post, urls, myUserId, onChange, tagKind }: Props) {
             avatar: o.avatar,
             detail: inOutText(o.details, post.currency),
             ...resultCell(o, r, post.currency),
+            // This list isn't in order, so a place you can see goes where the result would.
+            ...(o.statsHidden && o.place ? { result: ordinal(o.place) } : {}),
           };
         })}
       />
@@ -167,8 +171,8 @@ function PlayerPost({ post, urls, myUserId, onChange, tagKind }: Props) {
 }
 
 /** A player's result, or "Private" / nothing when it's hidden from you. */
-function resultCell(p: Pick<FeedPlayer, 'statsHidden'>, cents: number, currency: string): Pick<BoardRow, 'result' | 'tone' | 'unplaced'> {
-  if (p.statsHidden) return { result: p.statsHidden === 'private' ? 'Private' : '', unplaced: true };
+function resultCell(p: Pick<FeedPlayer, 'statsHidden'>, cents: number, currency: string): Pick<BoardRow, 'result' | 'tone'> {
+  if (p.statsHidden) return { result: p.statsHidden === 'private' ? 'Private' : '' };
   return { result: formatMoney(cents, currency, { sign: true }), tone: moneyTone(cents) };
 }
 
@@ -176,8 +180,6 @@ function RecapPost({ post, urls, myUserId, onChange }: Props) {
   const title = sessionTitle({ name: post.name }, post.fallbackName);
   const share = useShare(post, title);
   const recap = recapFromPost(post);
-  // Best first; players whose results you can't see come last.
-  const players = [...post.players].sort((a, b) => Number(!!a.statsHidden) - Number(!!b.statsHidden) || pickResult(b.results, 'combined') - pickResult(a.results, 'combined'));
   const stats: Stat[] = [
     ...(recap?.potCents ? [{ label: 'Pot', value: formatMoney(recap.potCents, post.currency) }] : []),
     { label: 'Players', value: String(post.playerCount) },
@@ -201,10 +203,11 @@ function RecapPost({ post, urls, myUserId, onChange }: Props) {
       <PlayerBoard
         ranked
         onPressRow={openSession}
-        rows={players.map((p) => {
+        rows={inOrder(post.players).map(({ player: p, place }) => {
           const result = pickResult(p.results, 'combined');
           return {
             key: p.userId ?? p.name,
+            place,
             name: p.name,
             userId: p.userId === myUserId ? null : p.userId,
             username: p.username,

@@ -86,10 +86,15 @@ export function useLiveSession(sessionId: string, now: () => Date = () => new Da
   }, [gameKind, sessionId, refresh]);
 
   // The timer.
+  const partial = !!data && data.numbers !== 'full' && data.session.status === 'live';
   useEffect(() => {
-    const t = setInterval(() => setClock(nowRef.current()), TICK_MS);
+    const t = setInterval(() => {
+      setClock(nowRef.current());
+      // Changes to seats you can't read don't arrive live, so look again now and then.
+      if (partial) void refresh();
+    }, TICK_MS);
     return () => clearInterval(t);
-  }, []);
+  }, [partial, refresh]);
 
   const elapsed = data
     ? formatElapsed(new Date(data.session.started_at), data.session.ended_at ? new Date(data.session.ended_at) : clock)

@@ -1,5 +1,6 @@
 import { supabase } from '../lib/supabase';
 import { addKnownErrors, unwrap } from './rpc';
+import type { MemberView } from './types';
 
 addKnownErrors(['not_found', 'already_member', 'code_only', 'invalid_setting', 'invalid_name', 'invalid_dates', 'season_overlaps', 'follow_to_comment']);
 
@@ -18,6 +19,10 @@ export interface GroupPage {
   currency: string;
   visibility: GroupVisibility;
   publicSince: string | null;
+  /** What members of a discreet group see of each other's numbers: the owner's setting. */
+  memberView: MemberView;
+  /** What that leaves you: owners and admins always see everything. */
+  myView: MemberView;
   isMember: boolean;
   host: string | null;
   hostId: string | null;
@@ -52,14 +57,18 @@ interface BoardPlayer {
   nights: number;
 }
 export interface BoardRow extends BoardPlayer {
-  place: number;
-  cents: number;
-  /** Results by game type. */
+  /** Null when you only see your own numbers. */
+  place: number | null;
+  /** Null when it isn't yours to see. */
+  cents: number | null;
+  /** Results by game type, empty when they aren't yours to see. */
   results: Record<string, number>;
   /** Places gained since the night before last (below zero: lost). Null for someone new. */
   move: number | null;
 }
 export interface GroupBoard {
+  /** What you see of the others: 'ranks' has places without amounts, 'own' just your own row. */
+  view: MemberView;
   /** One private player's result could be worked out from the rest, so only the top places are here. */
   topOnly: boolean;
   nights: number;
@@ -174,6 +183,11 @@ export async function groupFromCode(code: string): Promise<CodeGroup> {
 /** The owner only. */
 export async function setGroupVisibility(groupId: string, visibility: GroupVisibility): Promise<void> {
   unwrap(await supabase.rpc('set_group_visibility', { p_group: groupId, p_visibility: visibility }));
+}
+
+/** What members of a discreet group see of each other's numbers. The owner only. */
+export async function setMemberView(groupId: string, view: MemberView): Promise<void> {
+  unwrap(await supabase.rpc('set_member_view', { p_group: groupId, p_view: view }));
 }
 
 /** Whether a public group's page takes requests to join. Owners and admins only. */

@@ -1,6 +1,6 @@
 import type { ComponentType, ReactNode } from 'react';
 
-import type { GroupRole, Session, SessionPlayer } from '../api/types';
+import type { GroupRole, MemberView, Session, SessionPlayer } from '../api/types';
 
 /**
  * Game types are plug-ins. Each game (poker, flips, maybe blackjack one day) lives in its
@@ -30,6 +30,16 @@ export interface SessionView {
    * except approve their own numbers, end it or hand it over.
    */
   isCohost?: boolean;
+  /**
+   * What the signed-in user sees of the others' numbers (left out: everything). Below 'full',
+   * other players' numbers are missing from `players` and `gameData`, so nothing may be added
+   * up across the table. Whoever runs the session always has 'full'.
+   */
+  numbers?: MemberView;
+  /** Where everyone finished, by session_players id, when `numbers` is 'ranks' and it has ended. */
+  places?: Record<string, number>;
+  /** The signed-in user's saved result, once the session has ended. */
+  myResultCents?: number | null;
   /** The signed-in user's id. */
   myUserId?: string | null;
   /** The signed-in user's role in the session's group, once known. */

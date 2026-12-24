@@ -2,7 +2,7 @@ import { allGames, getGame, liveGames } from '../games/registry';
 import { supabase } from '../lib/supabase';
 import { addKnownErrors, unwrap } from './rpc';
 import type { Json } from './database.types';
-import type { Cohost, MoneyMode, Session, SessionPlayer, SessionResult } from './types';
+import type { Cohost, MemberView, MoneyMode, Session, SessionPlayer, SessionResult } from './types';
 
 addKnownErrors(['already_in_live_session', 'session_ended', 'unknown_game', 'players_not_cashed_out', 'buy_ins_not_approved', 'cash_outs_not_approved', 'ledger_mismatch', 'invalid_new_owner', 'text_too_long', 'session_live', 'invalid_money_mode', 'seat_in_use', 'no_players', 'invalid_user']);
 
@@ -170,6 +170,10 @@ export interface SessionData {
   cohosts: Cohost[];
   /** What the group does when the bank is off (from its house rules), or null if it hasn't said. */
   bankDifferenceNote: string | null;
+  /** What you see of the others' numbers. Less than 'full' leaves them blank in `players` and `gameData`. */
+  numbers: MemberView;
+  /** Where everyone finished, by session_players id, when that shows and the amounts don't. */
+  places: Record<string, number>;
 }
 
 /** The game types a session uses: its main game plus every side game. */
@@ -179,10 +183,10 @@ export function gamesForSession(session: Pick<Session, 'game_kind'>) {
 
 /** Everything the session screen needs, including each game's own data. */
 export async function loadSession(sessionId: string): Promise<SessionData> {
-  const [session, players, cohosts] = await Promise.all([
+  const [session, seats, cohosts] = await Promise.all([
     supabase
       .from('sessions')
-      .select('*, groups(currency, name, is_personal, bank_difference_note), game_presets(name), host:profiles!sessions_owner_id_fkey(display_name)')
+      .select('*, groups(currency, name, is_personal, bank_difference_note, visibility), game_presets(name), host:profiles!sessions_owner_id_fkey(display_name)')
       .eq('id', sessionId)
       .single()
       .then(unwrap),
@@ -200,6 +204,15 @@ export async function loadSession(sessionId: string): Promise<SessionData> {
       .then(unwrap),
   ]);
   const { groups, game_presets: preset, host, ...plain } = session;
+  // Only a discreet group can keep the other players' numbers from you. Their seats aren't
+  // readable then, so who's at the table comes from session_seats.
+  const table =
+    groups?.visibility === 'discreet'
+      ? (unwrap(await supabase.rpc('session_seats', { p_session: sessionId })) as unknown as { view: MemberView; seats: (SessionPlayer & { place: number | null })[] })
+      : null;
+  const numbers = table?.view ?? 'full';
+  const players: SessionPlayer[] = table && numbers !== 'full' ? table.seats : seats;
+  const places = numbers === 'ranks' && table ? Object.fromEntries(table.seats.flatMap((p) => (p.place === null ? [] : [[p.id, p.place]]))) : {};
   const games = gamesForSession(plain);
   const [loaded, results] = await Promise.all([
     Promise.all(games.map(async (g) => [g.key, g.load ? await g.load(sessionId) : null] as const)),
@@ -219,6 +232,8 @@ export async function loadSession(sessionId: string): Promise<SessionData> {
     hostName: host?.display_name ?? null,
     cohosts: cohosts.map((c) => ({ userId: c.user_id, name: c.profile?.display_name ?? 'Unknown' })),
     bankDifferenceNote: groups?.bank_difference_note ?? null,
+    numbers,
+    places,
   };
 }
 

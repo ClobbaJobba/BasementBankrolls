@@ -23,6 +23,7 @@ const row = (name: string, place: number, results: Record<string, number>, extra
   ...extra,
 });
 const board = (rows: BoardRow[], extra: Partial<GroupBoard> = {}): GroupBoard => ({
+  view: 'full',
   topOnly: false,
   nights: rows.length > 0 ? 2 : 0,
   firstNight: '2026-03-05T20:00:00Z',
@@ -115,4 +116,25 @@ test('custom dates include all of the last day', () => {
   const span = periodSpan({ kind: 'custom', from: new Date(2027, 0, 4, 15), to: new Date(2027, 0, 10, 9) }, new Date());
   expect(span).toEqual({ from: new Date(2027, 0, 4).toISOString(), to: new Date(2027, 0, 11).toISOString() });
   expect(periodSpan({ kind: 'ytd' }, new Date(2027, 5, 1)).from).toBe(new Date(2027, 0, 1).toISOString());
+});
+
+test('ranks only: places without amounts, except yours, and no tiers', async () => {
+  load.mockResolvedValue(
+    board([row('Alice', 1, {}, { cents: null }), row('Bob', 2, { poker_cash: -700, flips: 200 }), row('Cy', 3, {}, { cents: null })], { view: 'ranks' }),
+  );
+  await render(<LeaderboardSection groupId="g1" currency="USD" seasons={[]} myId="Bob" tiers={[{ badge: '🦈', name: 'Shark' }, { badge: '🐟', name: 'Fish' }]} />);
+  expect(await screen.findByLabelText(/^1\. Alice, 2 nights$/)).toBeTruthy();
+  expect(screen.getByText('-$5.00')).toBeTruthy();
+  expect(screen.getAllByText(/\$/)).toHaveLength(1);
+  expect(screen.queryByText('🦈')).toBeNull();
+  expect(screen.queryByRole('radio', { name: /Flips/ })).toBeNull();
+  expect(screen.getByText(/you see places and your own result/)).toBeTruthy();
+});
+
+test('own numbers only: just your row, without a place', async () => {
+  load.mockResolvedValue(board([row('Bob', 1, { poker_cash: -700 }, { place: null })], { view: 'own' }));
+  await render(<LeaderboardSection groupId="g1" currency="USD" seasons={[]} myId="Bob" />);
+  expect(await screen.findByLabelText(/^Bob, you/)).toBeTruthy();
+  expect(screen.queryByText('1')).toBeNull();
+  expect(screen.getByText(/you only see your own/)).toBeTruthy();
 });

@@ -102,8 +102,8 @@ export interface BoardRow {
   tone?: 'win' | 'loss';
   title?: string | null;
   log?: string | null;
-  /** No place to show, because their result is hidden. */
-  unplaced?: boolean;
+  /** Their place on a ranked board, or null for none (their result is hidden). */
+  place?: number | null;
 }
 
 /** How many players show before the list scrolls. */
@@ -164,7 +164,7 @@ export function PlayerBoard({
                 : undefined
             }
           >
-            {ranked ? <Text style={[styles.place, i === 0 && r.tone === 'win' && styles.first]}>{r.unplaced ? '' : i + 1}</Text> : null}
+            {ranked ? <Text style={[styles.place, r.place === 1 && (r.tone === 'win' || !r.result) && styles.first]}>{r.place ?? ''}</Text> : null}
             <Avatar name={r.name} path={r.avatar} size={32} />
             <View style={styles.rowText}>
               <View style={styles.rowLine}>

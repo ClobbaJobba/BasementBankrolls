@@ -8,7 +8,7 @@ import { openProfile } from '../../ui/ProfileLink';
 import { colors, space } from '../../ui/theme';
 import { nightsText } from './seasons';
 
-/** One player on a leaderboard: place, picture, name with places moved, nights and result. */
+/** One player on a leaderboard: place, picture, name with places moved, nights and result (what of it you can see). */
 export function BoardLine({
   row,
   place = row.place,
@@ -20,8 +20,8 @@ export function BoardLine({
   first,
 }: {
   row: BoardRow;
-  place?: number;
-  cents?: number;
+  place?: number | null;
+  cents?: number | null;
   currency: string;
   isMe?: boolean;
   showMove?: boolean;
@@ -29,15 +29,15 @@ export function BoardLine({
   tier?: { badge: string; name: string } | null;
   first?: boolean;
 }) {
-  const tone = moneyTone(cents);
+  const tone = cents === null ? null : moneyTone(cents);
   const move = showMove && row.move ? row.move : 0;
   return (
     <Pressable
       accessibilityRole={row.userId ? 'button' : undefined}
       accessibilityLabel={[
-        `${place}. ${row.name}${isMe ? ', you' : ''}`,
+        `${place === null ? '' : `${place}. `}${row.name}${isMe ? ', you' : ''}`,
         move ? `${move > 0 ? 'up' : 'down'} ${Math.abs(move)}` : null,
-        formatMoney(cents, currency, { sign: true }),
+        cents === null ? null : formatMoney(cents, currency, { sign: true }),
         nightsText(row.nights),
         tier?.name,
       ]
@@ -48,7 +48,7 @@ export function BoardLine({
       onPress={() => row.userId && openProfile(row.userId)}
       style={({ pressed }) => [styles.row, !first && styles.divider, pressed && styles.pressed]}
     >
-      <Text style={[styles.place, place === 1 && styles.gold]}>{place}</Text>
+      {place === null ? null : <Text style={[styles.place, place === 1 && styles.gold]}>{place}</Text>}
       <Avatar name={row.name} path={row.avatar} size={36} />
       <View style={styles.who}>
         <View style={styles.line}>
@@ -63,7 +63,7 @@ export function BoardLine({
           {[row.username ? `@${row.username}` : null, nightsText(row.nights)].filter(Boolean).join(' · ')}
         </Text>
       </View>
-      <Text style={[styles.money, tone && { color: colors[tone] }]}>{formatMoney(cents, currency, { sign: true })}</Text>
+      {cents === null ? null : <Text style={[styles.money, tone && { color: colors[tone] }]}>{formatMoney(cents, currency, { sign: true })}</Text>}
     </Pressable>
   );
 }

@@ -2,6 +2,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { getGroupBoard, getGroupRivalry, type GroupBoard, type GroupRivalry, type Season } from '../../api/groupPage';
 import { formatMoney, moneyTone } from '../../lib/money';
+import { ordinal } from '../../lib/ordinal';
 import { useAsync } from '../../lib/useAsync';
 import { Avatar } from '../../ui/Avatar';
 import { Card } from '../../ui/Card';
@@ -11,7 +12,7 @@ import { ProfileLink } from '../../ui/ProfileLink';
 import { colors, space } from '../../ui/theme';
 import { BoardLine } from './BoardLine';
 import { GroupNightPosts } from './GroupNightPosts';
-import { ALL_TIME, gapText, nightsText, ordinal, rivalryText, seasonSpan, seasonWeek } from './seasons';
+import { ALL_TIME, gapText, nightsText, rivalryText, seasonSpan, seasonWeek } from './seasons';
 
 /** How many nights show here before "See all nights". */
 const LATEST = 3;
@@ -54,7 +55,8 @@ export function Highlights({
   if (!state.data) return state.error ? <ErrorView onRetry={state.reload} /> : <SkeletonCard lines={3} block={0} />;
   const { board, rivalry, thisSeason } = state.data;
   const when = season ? seasonWeek(season, now) : 'All time';
-  const race = board.rows.slice(0, 3);
+  // When you only see your own numbers there's no race to show.
+  const race = board.view === 'own' ? [] : board.rows.slice(0, 3);
   return (
     <>
       {myId ? <YourSeason board={board} myId={myId} currency={currency} title={season ? 'Your season' : 'Your results'} when={when} onPress={onMyHistory} /> : null}
@@ -67,7 +69,7 @@ export function Highlights({
             ))}
           </View>
         </Card>
-      ) : season ? (
+      ) : season && board.view !== 'own' ? (
         <Card>
           <CardHead title="Season race" right={when} />
           <Text style={styles.text}>No results to show yet this season.</Text>
@@ -82,14 +84,14 @@ export function Highlights({
 function YourSeason({ board, myId, currency, title, when, onPress }: { board: GroupBoard; myId: string; currency: string; title: string; when: string; onPress?: () => void }) {
   const me = board.rows.find((r) => r.userId === myId);
   if (!me) return null;
-  const tone = moneyTone(me.cents);
+  const tone = me.cents === null ? null : moneyTone(me.cents);
   const gap = gapText(board.rows, me.who);
   return (
     <Card>
       <CardHead title={title} right={when} onPress={onPress} label="Your history here" />
       <View style={styles.stats}>
-        <Stat value={ordinal(me.place)} label={`of ${board.rows.length} ${board.rows.length === 1 ? 'player' : 'players'}`} />
-        <Stat value={formatMoney(me.cents, currency, { sign: true })} color={tone ? colors[tone] : undefined} label={nightsText(me.nights)} />
+        {me.place === null ? null : <Stat value={ordinal(me.place)} label={`of ${board.rows.length} ${board.rows.length === 1 ? 'player' : 'players'}`} />}
+        <Stat value={formatMoney(me.cents ?? 0, currency, { sign: true })} color={tone ? colors[tone] : undefined} label={nightsText(me.nights)} />
         {gap ? <Stat value={formatMoney(gap.cents, currency)} label={gap.text} /> : null}
       </View>
     </Card>

@@ -671,14 +671,14 @@ isOneToOne: false
                   ]
                 },"groups": {
                   Row: {
-                    "ask_to_join": boolean,"avatar_url": string | null,"bank_difference_note": string | null,"created_at": string,"currency": string,"description": string | null,"house_rules": string | null,"id": string,"invite_token": string,"is_personal": boolean,"name": string,"owner_id": string | null,"preset_editors": string,"public_since": string | null,"session_starters": string,"tiers": Json | null,"visibility": string
+                    "ask_to_join": boolean,"avatar_url": string | null,"bank_difference_note": string | null,"created_at": string,"currency": string,"description": string | null,"house_rules": string | null,"id": string,"invite_token": string,"is_personal": boolean,"member_view": string,"name": string,"owner_id": string | null,"preset_editors": string,"public_since": string | null,"session_starters": string,"tiers": Json | null,"visibility": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "ask_to_join"?: boolean,"avatar_url"?: string | null,"bank_difference_note"?: string | null,"created_at"?: string,"currency"?: string,"description"?: string | null,"house_rules"?: string | null,"id"?: string,"invite_token": string,"is_personal"?: boolean,"name": string,"owner_id"?: string | null,"preset_editors"?: string,"public_since"?: string | null,"session_starters"?: string,"tiers"?: Json | null,"visibility"?: string
+                    "ask_to_join"?: boolean,"avatar_url"?: string | null,"bank_difference_note"?: string | null,"created_at"?: string,"currency"?: string,"description"?: string | null,"house_rules"?: string | null,"id"?: string,"invite_token": string,"is_personal"?: boolean,"member_view"?: string,"name": string,"owner_id"?: string | null,"preset_editors"?: string,"public_since"?: string | null,"session_starters"?: string,"tiers"?: Json | null,"visibility"?: string
                   }
                   Update: {
-                    "ask_to_join"?: boolean,"avatar_url"?: string | null,"bank_difference_note"?: string | null,"created_at"?: string,"currency"?: string,"description"?: string | null,"house_rules"?: string | null,"id"?: string,"invite_token"?: string,"is_personal"?: boolean,"name"?: string,"owner_id"?: string | null,"preset_editors"?: string,"public_since"?: string | null,"session_starters"?: string,"tiers"?: Json | null,"visibility"?: string
+                    "ask_to_join"?: boolean,"avatar_url"?: string | null,"bank_difference_note"?: string | null,"created_at"?: string,"currency"?: string,"description"?: string | null,"house_rules"?: string | null,"id"?: string,"invite_token"?: string,"is_personal"?: boolean,"member_view"?: string,"name"?: string,"owner_id"?: string | null,"preset_editors"?: string,"public_since"?: string | null,"session_starters"?: string,"tiers"?: Json | null,"visibility"?: string
                   }
                   Relationships: [
                     {
@@ -1176,6 +1176,7 @@ isOneToOne: false
 "preset_editors": string,
 "public_since": string | null,
 "ask_to_join": boolean,
+"member_view": string,
 "session_starters": string,
 "tiers": Json | null,
 "visibility": string
@@ -1244,6 +1245,10 @@ isOneToOne: false
 { Args: { "p_group": string,"p_on": boolean }; Returns: undefined },
 "set_group_visibility":
 { Args: { "p_group": string,"p_visibility": string }; Returns: undefined },
+"session_seats":
+{ Args: { "p_session": string }; Returns: Json },
+"set_member_view":
+{ Args: { "p_group": string,"p_view": string }; Returns: undefined },
 "share_chip_stack":
 { Args: { "p_friends": string[],"p_stack": string }; Returns: number
                            },
@@ -1808,6 +1813,7 @@ isOneToOne: false
 "preset_editors": string,
 "public_since": string | null,
 "ask_to_join": boolean,
+"member_view": string,
 "session_starters": string,
 "tiers": Json | null,
 "visibility": string

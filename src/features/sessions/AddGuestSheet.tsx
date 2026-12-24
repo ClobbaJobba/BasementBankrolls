@@ -13,7 +13,8 @@ import { colors, radius, space } from '../../ui/theme';
 /** A guest's record in one line, e.g. "6 sessions · -$40.00", or "No sessions yet". */
 export function guestRecord(g: Pick<Guest, 'sessionsPlayed' | 'resultCents' | 'currency'>): string {
   if (g.sessionsPlayed === 0) return 'No sessions yet';
-  return `${g.sessionsPlayed} ${g.sessionsPlayed === 1 ? 'session' : 'sessions'} · ${formatMoney(g.resultCents, g.currency, { sign: true })}`;
+  const sessions = `${g.sessionsPlayed} ${g.sessionsPlayed === 1 ? 'session' : 'sessions'}`;
+  return g.resultCents === null ? sessions : `${sessions} · ${formatMoney(g.resultCents, g.currency, { sign: true })}`;
 }
 
 /**

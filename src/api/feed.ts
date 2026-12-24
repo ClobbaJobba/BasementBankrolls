@@ -17,9 +17,12 @@ export interface FeedPlayer {
   photos: { id: string; path: string }[];
   /**
    * Set when you can't see this player's numbers on a public group's night: 'private' when their
-   * stats are private, 'top' when only the top places show because one player's are.
+   * stats are private, 'top' when only the top places show because one player's are. 'inside'
+   * is a discreet group keeping them from its own members.
    */
-  statsHidden?: 'private' | 'top';
+  statsHidden?: 'private' | 'top' | 'inside';
+  /** Where they finished, when a discreet group shows places without amounts. */
+  place?: number | null;
 }
 
 /**
@@ -70,7 +73,8 @@ export interface OtherPlayer {
   avatar?: string | null;
   results: Record<string, number>;
   details: Record<string, Record<string, number | null>>;
-  statsHidden?: 'private' | 'top';
+  statsHidden?: 'private' | 'top' | 'inside';
+  place?: number | null;
 }
 
 /**

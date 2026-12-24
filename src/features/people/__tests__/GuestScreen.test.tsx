@@ -57,6 +57,8 @@ test('the scoreboard has sessions, best and worst night, and last played', () =>
   expect(rows.map((r) => r.label)).toEqual(['Sessions', 'Best night', 'Worst night', 'Last played']);
   expect(rows[1]).toMatchObject({ value: '30', tone: 'win' });
   expect(rows[2]).toMatchObject({ value: '-10', tone: 'loss' });
+  // Results a discreet group keeps from you leave out the best and worst.
+  expect(guestBoard([{ sessionId: 'a', title: 'A', endedAt: '2026-12-01T06:00:00Z', resultCents: null }], money).map((r) => r.label)).toEqual(['Sessions', 'Last played']);
   expect(guestBoard([], money).map((r) => r.label)).toEqual(['Sessions']);
 });
 

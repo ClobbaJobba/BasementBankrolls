@@ -54,7 +54,7 @@ export function SessionScreen() {
   const myRole = useAsync(async () => (groupId ? getMyGroupRole(groupId) : null), [groupId]);
   // The recap card, once the session has ended: sent from the share icon in the top right.
   const recap =
-    live.data && !live.data.isPersonal
+    live.data && !live.data.isPersonal && live.data.numbers === 'full'
       ? recapFromSession(live.data, gamesForSession(live.data.session).map((g) => g.key), live.data.results)
       : null;
   const recapHeader = {
@@ -106,6 +106,9 @@ export function SessionScreen() {
     isCohost,
     myUserId: profile?.id ?? null,
     groupRole: myRole.data ?? null,
+    numbers: live.data.numbers,
+    places: live.data.places,
+    myResultCents: me && results.some((r) => r.player_id === me.id) ? results.reduce((sum, r) => sum + (r.player_id === me.id ? r.result_cents : 0), 0) : null,
     refresh: live.refresh,
   };
   // A game that's only logged after the fact (flips) has no timer, just its date.
@@ -404,7 +407,12 @@ export function SessionScreen() {
           onClose={() => setGuestSheet(false)}
         />
       ) : null}
-      {settle && !isLive ? <SettleUpCard title={title} players={players} results={results} currency={currency} onOpenDebts={session.tracks_debts ? () => router.push(`/group/${session.group_id}/debts` as Href) : undefined} /> : null}
+      {settle && !isLive && live.data.numbers !== 'full' ? (
+        // Who pays who would give everyone's results away. What you owe or are owed is on Debts.
+        session.tracks_debts ? (
+          <Button title="What you owe and are owed" variant="secondary" onPress={() => router.push(`/group/${session.group_id}/debts` as Href)} />
+        ) : null
+      ) : settle && !isLive ? <SettleUpCard title={title} players={players} results={results} currency={currency} onOpenDebts={session.tracks_debts ? () => router.push(`/group/${session.group_id}/debts` as Href) : undefined} /> : null}
       {canPost && me ? (
         <>
           <LogEditor

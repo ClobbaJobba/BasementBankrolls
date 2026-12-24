@@ -21,7 +21,7 @@ export function pivotLeaderboard(rows: LeaderboardDbRow[]): LeaderboardEntry[] {
       sessionsPlayed: r.sessions_played,
       byGame: {},
     };
-    entry.byGame[r.game_kind] = (entry.byGame[r.game_kind] ?? 0) + r.result_cents;
+    entry.byGame[r.game_kind] = (entry.byGame[r.game_kind] ?? 0) + (r.result_cents ?? 0);
     byPlayer.set(key, entry);
   }
   return [...byPlayer.values()];

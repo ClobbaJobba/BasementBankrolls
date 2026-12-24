@@ -1,7 +1,8 @@
 import type { BoardRow, GroupRivalry, Season } from '../../../api/groupPage';
 import { visibilityQuestion } from '../GroupPrivacyScreen';
 import { nightHeadline } from '../GroupNightPosts';
-import { currentSeason, daysText, dayFrom, dayText, gapText, ordinal, rivalryText, seasonLine, seasonWeek } from '../seasons';
+import { ordinal } from '../../../lib/ordinal';
+import { currentSeason, daysText, dayFrom, dayText, gapText, rivalryText, seasonLine, seasonWeek } from '../seasons';
 import { defaultSeasonDates, seasonErrorText } from '../SeasonsScreen';
 
 jest.mock('../../../lib/supabase', () => ({ supabase: {} }));

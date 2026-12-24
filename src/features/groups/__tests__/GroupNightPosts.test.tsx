@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
+import { inOrder } from '../../feed/places';
 import { recapFromPost } from '../../recap/recap';
 import { GroupNightPosts } from '../GroupNightPosts';
 
@@ -55,4 +56,19 @@ test('more nights than fit get a button for the rest', async () => {
 
 test('there is no recap card for a night with hidden numbers', () => {
   expect(recapFromPost(night('s1'))).toBeNull();
+});
+
+test('ranks only: everyone in place order, with just your own amount', async () => {
+  const inside = { results: {}, statsHidden: 'inside' as const };
+  mockFeed.mockResolvedValue([{ ...night('s1'), players: [player('Jess', 3150, { place: 2 }), player('Ryan', 0, { ...inside, place: 1 }), player('Dev', 0, { ...inside, place: 3 })] }]);
+  await render(<GroupNightPosts groupId="g1" />);
+  await fireEvent.press(await screen.findByRole('button', { name: 'See all 3 players' }));
+  expect(screen.getAllByText(/^(Ryan|Jess|Dev|1|2|3)$/).map((t) => String(t.props.children))).toEqual(['1', 'Ryan', '2', 'Jess', '3', 'Dev']);
+  expect(screen.getAllByText(/\$/)).toHaveLength(1);
+  expect(screen.queryByText('Stats private')).toBeNull();
+});
+
+test('own numbers only: you first, and no places', () => {
+  const list = inOrder([player('Ryan', 0, { results: {}, statsHidden: 'inside' as const }), player('Jess', -100)]);
+  expect(list.map((x) => [x.player.name, x.place])).toEqual([['Jess', null], ['Ryan', null]]);
 });

@@ -7,11 +7,13 @@
 --     follow it, and ask to join (unless that's turned off). Only nights that start after it
 --     went public. Live games, scheduled nights, addresses, the bank and debts stay inside.
 --   * discreet: nothing outside the group. Not on profiles, not in the feed, not in the
---     totals other people see.
+--     totals other people see. Inside it, the owner picks what members see of each other
+--     (member_view): everything, where everyone finished without the amounts, or just their
+--     own numbers. The owner, admins and whoever runs a night always see all of it.
 -- In a public group, a player whose stats you can't see (a private profile, or they keep this
 -- group off their profile) shows by username with no numbers. A night adds up to zero, so
 -- when just one player is hidden their result could be worked out: then outsiders see only the
--- top three. Members always see everything.
+-- top three. Members of a public or private group always see everything.
 --
 -- Seasons are named stretches of dates in a group. A night belongs to the season it started in.
 
@@ -24,10 +26,14 @@ alter table public.groups
   add constraint groups_visibility_check check (visibility in ('private', 'public', 'discreet')),
   add column public_since timestamptz,
   add column ask_to_join boolean not null default true,
+  add column member_view text not null default 'full' check (member_view in ('full', 'ranks', 'own')),
+  add constraint groups_member_view_discreet check (member_view = 'full' or visibility = 'discreet'),
   add constraint groups_public_since check (visibility <> 'public' or public_since is not null),
   add constraint groups_personal_private check (not is_personal or visibility = 'private');
 comment on column public.groups.public_since is 'When it last went public: only nights that started after this are on its page.';
 comment on column public.groups.ask_to_join is 'Whether people can ask to join from the group''s public page. The invite code always works.';
+
+comment on column public.groups.member_view is 'What members of a discreet group see of each other: everything, places without amounts, or only their own numbers.';
 
 -- When a member last saw that the group is public, so everyone is told once each time it changes.
 alter table public.group_members add column public_seen_at timestamptz;
@@ -150,6 +156,134 @@ set search_path = ''
 as $$
   select exists (select 1 from public.groups where id = p_group and visibility <> 'discreet')
      and not exists (select 1 from public.hidden_groups where group_id = p_group and user_id = p_user);
+$$;
+
+-- What someone sees of the others' numbers in a group: 'full', 'ranks' (where everyone
+-- finished, no amounts) or 'own'. Only a discreet group can be less than full.
+create function private.member_view(p_group uuid, p_viewer uuid)
+returns text
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select case when g.member_view = 'full'
+                or exists (select 1 from public.group_members m
+                            where m.group_id = g.id and m.user_id = p_viewer and m.role in ('owner', 'admin'))
+              then 'full' else g.member_view end
+    from public.groups g where g.id = p_group;
+$$;
+
+-- The same for one night: whoever ran it (or co-hosted, or logged it) sees all of it.
+create function private.night_view(p_session uuid, p_viewer uuid)
+returns text
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select case when coalesce(s.owner_id, s.created_by) = p_viewer
+                or exists (select 1 from public.session_cohosts c where c.session_id = s.id and c.user_id = p_viewer)
+              then 'full' else private.member_view(s.group_id, p_viewer) end
+    from public.sessions s where s.id = p_session;
+$$;
+
+-- Whether a member sees everyone's numbers from a night. The rules on the tables use it.
+create function private.sees_numbers(p_session uuid, p_viewer uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (select 1 from public.sessions s
+                  where s.id = p_session and private.in_group(s.group_id, p_viewer)
+                    and private.night_view(s.id, p_viewer) = 'full');
+$$;
+
+-- Everyone's place in a finished night, ties sharing one.
+create function private.night_places(p_session uuid)
+returns table (player_id uuid, place bigint)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select sp.id, rank() over (order by coalesce(sum(r.result_cents), 0) desc)
+    from public.session_players sp
+    join public.sessions s on s.id = sp.session_id and s.status = 'ended'
+    left join public.session_results r on r.player_id = sp.id
+   where sp.session_id = p_session
+   group by sp.id;
+$$;
+
+-- One player's part of a night, with what p_view leaves out taken away.
+create function private.inside_line(p_line jsonb, p_player public.session_players, p_viewer uuid, p_view text)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select p_line
+         || case when p_view = 'full' or coalesce(p_player.user_id = p_viewer, false) then '{}'::jsonb
+                 else jsonb_build_object('results', '{}'::jsonb, 'details', '{}'::jsonb, 'statsHidden', 'inside') end
+         || case when p_view = 'ranks'
+                 then jsonb_build_object('place', (select n.place from private.night_places(p_player.session_id) n where n.player_id = p_player.id))
+                 else '{}'::jsonb end;
+$$;
+
+-- Everything about a night's numbers, for whoever may see them all; otherwise just your own.
+drop policy "members can read session players" on public.session_players;
+create policy "members can read session players" on public.session_players
+  for select to authenticated using (private.sees_numbers(session_id, (select auth.uid()))
+    or (private.is_session_member(session_id) and user_id = (select auth.uid())));
+drop policy "members can read session results" on public.session_results;
+create policy "members can read session results" on public.session_results
+  for select to authenticated using (private.sees_numbers(session_id, (select auth.uid()))
+    or (private.is_session_member(session_id) and private.is_my_seat(player_id)));
+drop policy "members can read buy-ins" on public.buy_ins;
+create policy "members can read buy-ins" on public.buy_ins
+  for select to authenticated using (private.sees_numbers(session_id, (select auth.uid()))
+    or (private.is_session_member(session_id) and private.is_my_seat(player_id)));
+drop policy "members can read their sessions' edits" on public.poker_edits;
+create policy "members can read their sessions' edits" on public.poker_edits
+  for select to authenticated using (private.sees_numbers(session_id, (select auth.uid()))
+    or (private.is_session_member(session_id) and private.is_my_seat(player_id)));
+-- A flip's price and winner give away everyone's result.
+drop policy "members can read flip logs" on public.flip_logs;
+create policy "members can read flip logs" on public.flip_logs
+  for select to authenticated using (private.sees_numbers(session_id, (select auth.uid())));
+
+-- Who's at the table, for a member who can't read every seat: names, who's still playing, and
+-- where they finished if that shows. Your own seat has everything.
+create function public.session_seats(p_session uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_me uuid := private.require_user();
+  v_view text := private.night_view(p_session, v_me);
+begin
+  if not private.is_session_member(p_session) then
+    raise exception 'not_allowed';
+  end if;
+  return jsonb_build_object('view', v_view, 'seats', coalesce((
+    select jsonb_agg(
+             case when v_view = 'full' or coalesce(sp.user_id = v_me, false) then to_jsonb(sp)
+                  else jsonb_build_object(
+                    'id', sp.id, 'session_id', sp.session_id, 'user_id', sp.user_id, 'guest_id', sp.guest_id,
+                    'display_name', sp.display_name, 'is_live', sp.is_live, 'created_at', sp.created_at,
+                    'log', sp.log, 'post_title', sp.post_title, 'cash_out_cents', null, 'cash_out_chips', null,
+                    'cash_out_approved', false, 'cash_out_approved_by', null, 'cash_out_at', null) end
+             || jsonb_build_object('place', case when v_view <> 'own' then n.place end)
+             order by sp.created_at)
+      from public.session_players sp left join private.night_places(p_session) n on n.player_id = sp.id
+     where sp.session_id = p_session), '[]'::jsonb));
+end;
 $$;
 
 -- Whether someone outside the group may see this player's numbers from it.
@@ -304,6 +438,8 @@ security definer
 set search_path = ''
 as $$
   with l as (select * from private.group_lines(p_group, p_viewer, p_from, p_to)),
+  -- What a member of a discreet group sees of the others.
+  v as (select coalesce(private.member_view(p_group, p_viewer), 'own') as sees),
   -- One night with a lone hidden player is enough: comparing two stretches would give it away.
   top as (select coalesce(bool_or(lone_hidden), false) as only_top from l),
   latest as (select session_id from l order by ended_at desc, session_id limit 1),
@@ -327,16 +463,20 @@ as $$
   before as (select who, rank() over (order by cents_before desc) as place from people where not hidden and nights_before > 0)
   select jsonb_build_object(
     'topOnly', (select only_top from top),
+    'view', (select sees from v),
     'nights', (select count(distinct session_id) from l),
     'firstNight', (select min(started_at) from l),
     'players', (select count(*) from people),
     'rows', coalesce((
       select jsonb_agg(jsonb_build_object('who', r.who, 'userId', r.user_id, 'name', r.name, 'username', r.username, 'avatar', r.avatar,
-                                          'nights', r.nights, 'place', r.place, 'cents', r.cents, 'results', coalesce(g.by_game, '{}'::jsonb),
+                                          'nights', r.nights, 'place', case when v.sees <> 'own' then r.place end,
+                                          'cents', case when v.sees = 'full' or r.user_id = p_viewer then r.cents end,
+                                          'results', case when v.sees = 'full' or r.user_id = p_viewer then coalesce(g.by_game, '{}'::jsonb) else '{}'::jsonb end,
                                           -- Places gained (or lost, below zero) since the night before last.
-                                          'move', b.place - r.place) order by r.pos)
-        from ranked r left join games g on g.who = r.who left join before b on b.who = r.who
-       where not (select only_top from top) or r.pos <= private.top_places(r.open_count)), '[]'::jsonb),
+                                          'move', case when v.sees <> 'own' then b.place - r.place end) order by r.pos)
+        from v cross join ranked r left join games g on g.who = r.who left join before b on b.who = r.who
+       where (not (select only_top from top) or r.pos <= private.top_places(r.open_count))
+         and (v.sees <> 'own' or r.user_id = p_viewer)), '[]'::jsonb),
     'hidden', coalesce((
       select jsonb_agg(jsonb_build_object('who', p.who, 'userId', p.user_id, 'name', p.name, 'username', p.username, 'avatar', p.avatar, 'nights', p.nights)
                        order by p.nights desc, p.name)
@@ -356,6 +496,7 @@ as $$
   with l as (
     select * from private.group_lines(p_group, p_viewer, p_from, p_to)
      where user_id is not null and username is not null and not hidden and not lone_hidden
+       and private.member_view(p_group, p_viewer) <> 'own'
   ),
   met as (
     select a.user_id as a_id, b.user_id as b_id, a.ended_at, sign(a.cents - b.cents)::int as s
@@ -423,7 +564,8 @@ as $$
   end;
 $$;
 
--- Same as before, plus a public group's nights for people outside it.
+-- Same as before, plus a public group's nights for people outside it, and less what a discreet
+-- group keeps from its members.
 create or replace function private.session_post_players(p_session uuid, p_viewer uuid, p_subject uuid default null)
 returns jsonb
 language plpgsql
@@ -435,6 +577,7 @@ declare
   v_member boolean := exists (
     select 1 from public.group_members gm join public.sessions s on s.group_id = gm.group_id
      where s.id = p_session and gm.user_id = p_viewer);
+  v_view text := private.night_view(p_session, p_viewer);
   v_out jsonb := '[]'::jsonb;
   v_limit record;
   v_unknown int := 0;
@@ -480,7 +623,7 @@ begin
         );
       end if;
     end if;
-    v_out := v_out || jsonb_build_array(v_line);
+    v_out := v_out || jsonb_build_array(private.inside_line(v_line, v_player, p_viewer, v_view));
   end loop;
   return v_out;
 end;
@@ -497,6 +640,7 @@ declare
   v_member boolean := exists (
     select 1 from public.group_members gm join public.sessions s on s.group_id = gm.group_id
      where s.id = p_session and gm.user_id = p_viewer);
+  v_view text := private.night_view(p_session, p_viewer);
   v_out jsonb := '[]'::jsonb;
   v_limit record;
   v_unknown int := 0;
@@ -524,7 +668,7 @@ begin
     if not v_named then
       v_unknown := v_unknown + 1;
     end if;
-    v_out := v_out || jsonb_build_array(jsonb_build_object(
+    v_out := v_out || jsonb_build_array(private.inside_line(jsonb_build_object(
       'name', case when v_named then v_player.display_name else 'Unknown Player ' || v_unknown end,
       -- Named players are tagged on the post: their profile opens from their name.
       'userId', case when v_named and not private.blocked_between(p_viewer, v_player.user_id) then v_player.user_id end,
@@ -532,7 +676,7 @@ begin
       'avatar', case when v_named then v_line ->> 'avatar' end,
       'results', v_line -> 'results',
       'details', v_line -> 'details'
-    ));
+    ), v_player, p_viewer, v_view));
   end loop;
   return v_out;
 end;
@@ -774,6 +918,316 @@ as $$
      and not private.blocked_between((select auth.uid()), p.id)
    order by length(p.username::text), p.username::text
    limit 20;
+$$;
+
+-- Inside a discreet group, the rest of what members could read about each other: totals and guests'
+-- results come back empty, and the Players tab and graphs leave out nights they can't see in full.
+create or replace function public.group_leaderboard(
+  p_group uuid,
+  p_from timestamptz default null,
+  p_to timestamptz default null
+)
+returns table (user_id uuid, display_name text, sessions_played int, game_kind text, result_cents bigint)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  with players as (
+    select sp.id, sp.session_id, sp.user_id,
+           -- Guests are keyed by guest id; deleted accounts keep their history under the saved name.
+           coalesce(sp.user_id::text, 'guest:' || sp.guest_id::text, 'deleted:' || sp.display_name) as who,
+           coalesce(pr.display_name, gg.display_name, sp.display_name) as name
+      from public.session_players sp
+      join public.sessions s on s.id = sp.session_id
+      left join public.profiles pr on pr.id = sp.user_id and pr.deleted_at is null
+      left join public.group_guests gg on gg.id = sp.guest_id
+     where s.group_id = p_group
+       and s.status = 'ended'
+       and (p_from is null or s.started_at >= p_from)
+       and (p_to is null or s.started_at < p_to)
+       and private.is_group_member(p_group)
+  ),
+  played as (
+    select who, count(distinct session_id)::int as n from players group by who
+  )
+  select (array_agg(p.user_id))[1], max(p.name), pl.n, r.game_kind,
+         case when private.member_view(p_group, auth.uid()) = 'full' or p.who = auth.uid()::text then sum(r.result_cents)::bigint end
+    from players p
+    join public.session_results r on r.player_id = p.id
+    join played pl on pl.who = p.who
+   group by p.who, pl.n, r.game_kind;
+$$;
+
+create or replace function public.group_bankroll_series(
+  p_group uuid,
+  p_from timestamptz default null,
+  p_to timestamptz default null,
+  p_game_kind text default null
+)
+returns table (
+  person_key text,
+  user_id uuid,
+  display_name text,
+  is_me boolean,
+  session_id uuid,
+  ended_at timestamptz,
+  group_id uuid,
+  group_name text,
+  currency char(3),
+  is_personal boolean,
+  result_cents bigint
+)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_me uuid := private.require_user();
+begin
+  if not private.is_group_member(p_group) then
+    raise exception 'not_member';
+  end if;
+
+  return query
+    select coalesce(sp.user_id::text, 'guest:' || sp.guest_id::text, 'deleted:' || sp.display_name),
+           sp.user_id,
+           coalesce(pr.display_name, gg.display_name, sp.display_name),
+           coalesce(sp.user_id = v_me, false),
+           s.id, s.ended_at, g.id, g.name, g.currency, g.is_personal,
+           sum(r.result_cents)::bigint
+      from public.session_results r
+      join public.session_players sp on sp.id = r.player_id
+      join public.sessions s on s.id = sp.session_id
+      join public.groups g on g.id = s.group_id
+      left join public.profiles pr on pr.id = sp.user_id and pr.deleted_at is null
+      left join public.group_guests gg on gg.id = sp.guest_id
+     where s.group_id = p_group
+       and s.status = 'ended'
+       and (sp.user_id = v_me or private.member_view(p_group, v_me) = 'full')
+       and (p_from is null or s.ended_at >= p_from)
+       and (p_to is null or s.ended_at < p_to)
+       and (p_game_kind is null or r.game_kind = p_game_kind)
+     group by sp.user_id, sp.guest_id, sp.display_name, pr.display_name, gg.display_name,
+              s.id, s.ended_at, g.id, g.name, g.currency, g.is_personal
+     order by s.ended_at, s.id;
+end;
+$$;
+
+create or replace function private.shared_sessions(
+  p_me uuid,
+  p_from timestamptz,
+  p_to timestamptz,
+  p_game_kind text
+)
+returns table (
+  other_id uuid,
+  session_id uuid,
+  title text,
+  started_at timestamptz,
+  ended_at timestamptz,
+  group_id uuid,
+  group_name text,
+  currency char(3),
+  my_cents bigint,
+  their_cents bigint
+)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  with mine as (
+    select sp.session_id, sum(r.result_cents)::bigint as cents
+      from public.session_results r
+      join public.session_players sp on sp.id = r.player_id
+     where sp.user_id = p_me
+       and (p_game_kind is null or r.game_kind = p_game_kind)
+     group by sp.session_id
+  ),
+  theirs as (
+    select sp.session_id, sp.user_id, sum(r.result_cents)::bigint as cents
+      from public.session_results r
+      join public.session_players sp on sp.id = r.player_id
+     where sp.session_id in (select m.session_id from mine m)
+       and sp.user_id is not null
+       and sp.user_id <> p_me
+       and (p_game_kind is null or r.game_kind = p_game_kind)
+     group by sp.session_id, sp.user_id
+  )
+  select t.user_id, s.id,
+         coalesce(nullif(trim(s.name), ''), gp.name, g.name),
+         s.started_at, s.ended_at, g.id, g.name, g.currency, m.cents, t.cents
+    from mine m
+    join theirs t on t.session_id = m.session_id
+    join public.sessions s on s.id = m.session_id
+    join public.groups g on g.id = s.group_id
+    join public.profiles pr on pr.id = t.user_id and pr.deleted_at is null
+    left join public.game_presets gp on gp.id = s.preset_id
+   where s.status = 'ended'
+     and not g.is_personal
+     and private.night_view(s.id, p_me) = 'full'
+     and exists (select 1 from public.group_members gm where gm.group_id = g.id and gm.user_id = p_me)
+     and (p_from is null or s.ended_at >= p_from)
+     and (p_to is null or s.ended_at < p_to)
+     and not private.blocked_between(p_me, t.user_id);
+$$;
+
+create or replace function private.shared_guest_sessions(
+  p_me uuid,
+  p_from timestamptz,
+  p_to timestamptz,
+  p_game_kind text
+)
+returns table (
+  guest_id uuid,
+  session_id uuid,
+  title text,
+  started_at timestamptz,
+  ended_at timestamptz,
+  group_id uuid,
+  group_name text,
+  currency char(3),
+  my_cents bigint,
+  their_cents bigint
+)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  with mine as (
+    select sp.session_id, sum(r.result_cents)::bigint as cents
+      from public.session_results r
+      join public.session_players sp on sp.id = r.player_id
+     where sp.user_id = p_me
+       and (p_game_kind is null or r.game_kind = p_game_kind)
+     group by sp.session_id
+  ),
+  theirs as (
+    select sp.session_id, sp.guest_id, sum(r.result_cents)::bigint as cents
+      from public.session_results r
+      join public.session_players sp on sp.id = r.player_id
+     where sp.session_id in (select m.session_id from mine m)
+       and sp.guest_id is not null
+       and (p_game_kind is null or r.game_kind = p_game_kind)
+     group by sp.session_id, sp.guest_id
+  )
+  select t.guest_id, s.id,
+         coalesce(nullif(trim(s.name), ''), gp.name, g.name),
+         s.started_at, s.ended_at, g.id, g.name, g.currency, m.cents, t.cents
+    from mine m
+    join theirs t on t.session_id = m.session_id
+    join public.sessions s on s.id = m.session_id
+    join public.groups g on g.id = s.group_id
+    left join public.game_presets gp on gp.id = s.preset_id
+   where s.status = 'ended'
+     and not g.is_personal
+     and private.night_view(s.id, p_me) = 'full'
+     and exists (select 1 from public.group_members gm where gm.group_id = g.id and gm.user_id = p_me)
+     and (p_from is null or s.ended_at >= p_from)
+     and (p_to is null or s.ended_at < p_to);
+$$;
+
+create or replace function public.member_history(p_group uuid, p_user uuid default null, p_guest uuid default null)
+returns table (session_id uuid, title text, started_at timestamptz, ended_at timestamptz, results jsonb, details jsonb)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  perform private.require_user();
+  if not private.is_group_member(p_group) or num_nonnulls(p_user, p_guest) <> 1
+     or (p_user is distinct from auth.uid() and private.member_view(p_group, auth.uid()) <> 'full') then
+    raise exception 'not_allowed';
+  end if;
+  return query
+    select s.id,
+           coalesce(nullif(trim(s.name), ''), gp.name, g.name),
+           s.started_at,
+           s.ended_at,
+           line.j -> 'results',
+           line.j -> 'details'
+      from public.session_players sp
+      join public.sessions s on s.id = sp.session_id
+      join public.groups g on g.id = s.group_id
+      left join public.game_presets gp on gp.id = s.preset_id
+     cross join lateral (select private.feed_player(sp) as j) line
+     where s.group_id = p_group
+       and s.status = 'ended'
+       and (sp.user_id = p_user or sp.guest_id = p_guest)
+     order by s.ended_at desc, s.id;
+end;
+$$;
+
+create or replace function public.guest_sessions(p_guest uuid)
+returns table (
+  session_id uuid,
+  title text,
+  ended_at timestamptz,
+  result_cents bigint
+)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_me uuid := private.require_user();
+begin
+  if p_guest is null or not private.can_see_guest(v_me, p_guest) then
+    raise exception 'invalid_user';
+  end if;
+
+  return query
+    select s.id,
+           coalesce(nullif(trim(s.name), ''), gp.name, g.name),
+           s.ended_at,
+           case when private.night_view(s.id, v_me) = 'full' then coalesce(sum(r.result_cents), 0)::bigint end
+      from public.session_players sp
+      join public.sessions s on s.id = sp.session_id
+      join public.groups g on g.id = s.group_id
+      left join public.game_presets gp on gp.id = s.preset_id
+      left join public.session_results r on r.player_id = sp.id
+     where sp.guest_id = p_guest
+       and s.status = 'ended'
+     group by s.id, s.name, gp.name, g.name, s.ended_at
+     order by s.ended_at desc, s.id;
+end;
+$$;
+
+create or replace function public.my_guests()
+returns table (
+  id uuid,
+  group_id uuid,
+  group_name text,
+  currency char(3),
+  display_name text,
+  sessions_played int,
+  result_cents bigint,
+  created_at timestamptz
+)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select gg.id, g.id, g.name, g.currency, gg.display_name,
+         (select count(distinct sp.session_id)::int
+            from public.session_players sp join public.sessions s on s.id = sp.session_id
+           where sp.guest_id = gg.id and s.status = 'ended'),
+         (select case when private.member_view(g.id, auth.uid()) = 'full' then coalesce(sum(r.result_cents), 0)::bigint end
+            from public.session_results r
+            join public.session_players sp on sp.id = r.player_id
+            join public.sessions s on s.id = sp.session_id
+           where sp.guest_id = gg.id and s.status = 'ended'),
+         gg.created_at
+    from public.group_guests gg
+    join public.groups g on g.id = gg.group_id
+    join public.group_members gm on gm.group_id = g.id and gm.user_id = auth.uid()
+   order by lower(gg.display_name), g.name;
 $$;
 
 -- 5. The feed ------------------------------------------------------------------------------------
@@ -1110,6 +1564,8 @@ begin
   return jsonb_build_object(
     'id', v_group.id, 'name', v_group.name, 'avatar', v_group.avatar_url, 'description', v_group.description,
     'currency', v_group.currency, 'visibility', v_group.visibility, 'publicSince', v_group.public_since,
+    -- The owner's setting, and what it leaves you.
+    'memberView', v_group.member_view, 'myView', private.member_view(p_group, v_me),
     'isMember', v_member,
     'host', private.shown_name(v_me, v_group.owner_id),
     'followers', (select count(*) from public.group_follows f where f.group_id = p_group and not private.in_group(p_group, f.user_id)),
@@ -1208,7 +1664,7 @@ begin
     continue when v_since is not null and ends_at <= v_since;
     v_board := private.group_board(p_group, v_me, starts_at, ends_at);
     nights := (v_board ->> 'nights')::int;
-    leader := v_board -> 'rows' -> 0 ->> 'name';
+    leader := case when v_board ->> 'view' <> 'own' then v_board -> 'rows' -> 0 ->> 'name' end;
     return next;
   end loop;
 end;
@@ -1299,10 +1755,33 @@ begin
   end if;
   update public.groups
      set visibility = p_visibility,
+         member_view = 'full',
          -- Each time it goes public starts afresh, so nights played in private stay that way.
          public_since = case when p_visibility = 'public' then now() end
    where id = p_group;
   update public.group_members set public_seen_at = now() where group_id = p_group and user_id = v_me;
+end;
+$$;
+
+-- What members of a discreet group see of each other's numbers. The owner only.
+create function public.set_member_view(p_group uuid, p_view text)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_me uuid := private.require_user();
+  v_group public.groups;
+begin
+  select * into v_group from public.groups where id = p_group for update;
+  if not found or v_group.owner_id is distinct from v_me then
+    raise exception 'not_allowed';
+  end if;
+  if p_view is null or p_view not in ('full', 'ranks', 'own') or v_group.visibility <> 'discreet' then
+    raise exception 'invalid_setting';
+  end if;
+  update public.groups set member_view = p_view where id = p_group;
 end;
 $$;
 
@@ -1422,15 +1901,19 @@ begin
     'stats_open(uuid, uuid, uuid)', 'group_lines(uuid, uuid, timestamptz, timestamptz)', 'top_places(bigint)',
     'group_board(uuid, uuid, timestamptz, timestamptz)', 'group_rivalry(uuid, uuid, timestamptz, timestamptz)',
     'night_limits(uuid, uuid)', 'public_line(public.session_players, uuid, text, text)', 'check_can_open_group(uuid)',
-    'season_start(public.seasons)', 'season_end(public.seasons)', 'can_see_session_photo(uuid, uuid, uuid)'
+    'season_start(public.seasons)', 'season_end(public.seasons)', 'can_see_session_photo(uuid, uuid, uuid)',
+    'member_view(uuid, uuid)', 'night_view(uuid, uuid)', 'sees_numbers(uuid, uuid)', 'night_places(uuid)',
+    'inside_line(jsonb, public.session_players, uuid, text)'
   ] loop
     execute format('revoke all on function private.%s from public', f);
   end loop;
   grant execute on function private.can_see_session_photo(uuid, uuid, uuid) to authenticated;
+  grant execute on function private.sees_numbers(uuid, uuid) to authenticated;
   foreach f in array array[
     'toggle_comment_like(uuid)', 'group_page(uuid)', 'group_from_code(text)', 'group_board(uuid, timestamptz, timestamptz)',
     'group_rivalry(uuid, timestamptz, timestamptz)', 'group_seasons(uuid)', 'follow_group(uuid, boolean)', 'ask_to_join(uuid)',
     'search_groups(text)', 'set_group_visibility(uuid, text)', 'set_ask_to_join(uuid, boolean)',
+    'set_member_view(uuid, text)', 'session_seats(uuid)',
     'set_group_on_profile(uuid, boolean)', 'public_group_seen(uuid)', 'save_season(uuid, text, date, date, text, uuid)', 'delete_season(uuid)'
   ] loop
     execute format('revoke all on function public.%s from public, anon', f);

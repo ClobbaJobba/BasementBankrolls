@@ -61,6 +61,11 @@ test('memberRecords adds up each member over game types and skips guests', () =>
   expect([...r.entries()]).toEqual([['a', { sessions: 4, netCents: -600 }]]);
 });
 
+test("a member's net is unknown when the group keeps it from you", () => {
+  const r = memberRecords([{ user_id: 'a', display_name: 'A', sessions_played: 3, game_kind: 'x', result_cents: null }]);
+  expect(r.get('a')).toEqual({ sessions: 3, netCents: null });
+});
+
 test('Members lists people with accounts, with role badges and their net in the group', async () => {
   await render(<GroupMembersScreen />);
   expect(await screen.findByText('Sam')).toBeTruthy();
