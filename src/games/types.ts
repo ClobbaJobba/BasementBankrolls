@@ -59,7 +59,7 @@ export interface GameModule {
   key: GameKind;
   /** Name shown to people, e.g. "Poker". */
   label: string;
-  /** A symbol beside the name on the Start a game page, e.g. "♠". */
+  /** A symbol beside the name on the New game page, e.g. "♠". */
   icon?: string;
   /**
    * Side games would run alongside a session's main game. None do today: every session
@@ -68,6 +68,11 @@ export interface GameModule {
   isSideGame: boolean;
   /** One line about a session's settings, e.g. "NLH $0.10/$0.20 · buy-in $20.00". */
   describeSettings?(settings: unknown, currency: string): string;
+  /**
+   * The settings for another session like this one ("Same as last time"), without what a
+   * host has to choose afresh each time. Left out: exactly the same.
+   */
+  settingsForNext?(settings: unknown): unknown;
   /** Loads this game's data for a session (e.g. buy-ins). */
   load?(sessionId: string): Promise<unknown>;
   /** Database tables whose live changes should refresh the session screen. */

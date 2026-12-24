@@ -3,7 +3,7 @@ import type { GameModule } from '../types';
 import { loadPoker } from './api';
 import { pokerData } from './data';
 import { PokerPanel } from './PokerPanel';
-import { describePokerSettings, type PokerSettings } from './settings';
+import { describePokerSettings, withoutCredit, type PokerSettings } from './settings';
 import { pendingApprovals, summarizePoker } from './summary';
 
 export const pokerCashGame: GameModule = {
@@ -12,8 +12,9 @@ export const pokerCashGame: GameModule = {
   icon: '♠',
   isSideGame: false,
   describeSettings: (settings, currency) => describePokerSettings((settings ?? {}) as PokerSettings, currency),
+  settingsForNext: (settings) => withoutCredit((settings ?? {}) as PokerSettings),
   load: loadPoker,
-  realtimeTables: ['buy_ins', 'buy_in_payments', 'session_banks', 'poker_edits'],
+  realtimeTables: ['buy_ins', 'buy_in_payments', 'cash_out_payments', 'session_banks', 'poker_edits'],
   Panel: PokerPanel,
   preview: ({ players, gameData }) => {
     const summary = summarizePoker(players, pokerData(gameData).buyIns);
