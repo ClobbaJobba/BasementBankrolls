@@ -49,7 +49,7 @@ test('a new log needs a name, a buy-in and a cash-out', async () => {
   expect(save).not.toHaveBeenCalled();
 });
 
-test('posting a new log shows the result, saves it and goes back to the Logs tab', async () => {
+test('posting a new log shows the result, saves it and goes back', async () => {
   mockId = 'new';
   await render(<PersonalLogScreen />);
   await fireEvent.changeText(screen.getByLabelText('Name'), 'Bellagio 1/2');

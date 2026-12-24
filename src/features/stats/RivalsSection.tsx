@@ -9,41 +9,38 @@ import { Avatar } from '../../ui/Avatar';
 import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
 import { Chips } from '../../ui/Chips';
+import { Dropdown } from '../../ui/Dropdown';
 import { colors, radius, space } from '../../ui/theme';
 import { Body } from '../../ui/Title';
-import type { BankrollPeriod } from './bankrollRange';
+import { gameTypeOptions } from '../filters/logFilters';
+import { BANKROLL_PERIODS, bankrollRange, DEFAULT_PERIOD, periodChip, periodLabel, type BankrollPeriod } from './bankrollRange';
 import { RIVAL_SORTS, recordText, rivalSortLabel, rivalsFor, type RivalSort } from './rivals';
 
 /** How many rivals show at first, and how many more each "View more" adds. */
 const FIRST = 5;
 const MORE = 10;
+const PERIODS = BANKROLL_PERIODS.filter((p) => p !== 'custom');
 
 /**
- * The Stats tab's Rivals section: everyone you've sat at a table with, counting only the
- * sessions you both played, for the pinned time frame and game type. Tap one for the rivalry screen.
- * It lives inside a closed Collapsible, so it only asks the database once opened.
+ * Players > Rivals: everyone you've sat at a table with, counting only the sessions you both
+ * played, for the time frame and game type picked here. Tap one for the rivalry screen. The
+ * search box above narrows it by name (`query`).
  */
-export function RivalsSection({
-  range,
-  rangeKey,
-  period,
-  gameKind,
-}: {
-  range: { from?: string; to?: string };
-  /** Changes when the time frame does (not on every render's new "now"). */
-  rangeKey: string;
-  period: BankrollPeriod;
-  gameKind: string | null;
-}) {
+export function RivalsSection({ query = '' }: { query?: string }) {
+  const [period, setPeriod] = useState<BankrollPeriod>(DEFAULT_PERIOD);
+  const [gameKind, setGameKind] = useState<string | null>(null);
   const [sort, setSort] = useState<RivalSort>('played');
   const [shown, setShown] = useState(FIRST);
   // People and guests together. Guests are best-effort, so people still show if that call fails.
   const state = useAsync(async () => {
+    const range = bankrollRange(period, new Date());
     const [people, guests] = await Promise.all([getRivals(range, gameKind), getGuestRivals(range, gameKind).catch(() => [])]);
     return [...people, ...guests];
-  }, [rangeKey, gameKind]);
+  }, [period, gameKind]);
 
-  const rows = rivalsFor(state.data ?? [], sort);
+  const q = query.trim().toLowerCase().replace(/^@/, '');
+  const found = (state.data ?? []).filter((r) => !q || r.display_name.toLowerCase().includes(q) || (r.username ?? '').toLowerCase().includes(q));
+  const rows = rivalsFor(found, sort);
   const multiCurrency = new Set((state.data ?? []).map((r) => r.currency)).size > 1;
 
   const open = (r: RivalRow) =>
@@ -53,7 +50,6 @@ export function RivalsSection({
         id: r.user_id,
         ...(r.guest ? { guest: '1' } : {}),
         period,
-        ...(period === 'custom' && range.from ? { from: range.from, ...(range.to ? { to: range.to } : {}) } : {}),
         ...(gameKind ? { kind: gameKind } : {}),
       },
     });
@@ -61,6 +57,28 @@ export function RivalsSection({
   return (
     <View style={styles.wrap}>
       <Body muted>Only the sessions you both played. Poker money doesn’t go player to player, so this is who does better when you’re both at the table.</Body>
+      <Chips<BankrollPeriod>
+        label="Time frame"
+        hideLabel
+        options={PERIODS}
+        value={period}
+        onChange={setPeriod}
+        format={(p) => periodChip[p]}
+        describe={(p) => periodLabel[p]}
+        fill
+        byText
+      />
+      <View style={styles.filters}>
+        <Dropdown
+          label="Game type"
+          single
+          allLabel="All game types"
+          emptyText="All game types"
+          options={gameTypeOptions()}
+          selected={gameKind ? [gameKind] : []}
+          onChange={(k) => setGameKind(k[0] ?? null)}
+        />
+      </View>
       <Chips<RivalSort>
         label="Sort rivals"
         options={RIVAL_SORTS}
@@ -74,7 +92,8 @@ export function RivalsSection({
       />
       {state.error ? <Body muted>Couldn’t load your rivals. Switch tabs and come back to try again.</Body> : null}
       {state.data && state.data.length === 0 ? <Body muted>Nobody else played a session with you in this time frame.</Body> : null}
-      {state.data && state.data.length > 0 && rows.length === 0 ? (
+      {state.data && state.data.length > 0 && found.length === 0 ? <Body muted>Nobody here matches.</Body> : null}
+      {found.length > 0 && rows.length === 0 ? (
         <Body muted>{sort === 'beat' ? 'You haven’t got the better of anyone yet in this time frame.' : 'Nobody has the better of you in this time frame.'}</Body>
       ) : null}
       {rows.slice(0, shown).map((r) => (
@@ -120,6 +139,7 @@ function RivalItem({ r, showCurrency, onPress }: { r: RivalRow; showCurrency: bo
 
 const styles = StyleSheet.create({
   wrap: { gap: space.sm },
+  filters: { flexDirection: 'row' },
   row: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -4,7 +4,7 @@ import { Dropdown } from '../../ui/Dropdown';
 import { colors, space } from '../../ui/theme';
 import { gameTypeOptions, sourceOptions, type LogFilters } from './logFilters';
 
-/** "Filters: [Game types ▾] [All logs ▾]", used on Logs and on Stats' Win / Loss. */
+/** "Filters: [Game types ▾] [All groups ▾]", used on You > Sessions. */
 export function LogFilterBar({
   filters,
   onChange,
@@ -27,10 +27,10 @@ export function LogFilterBar({
         onChange={(gameKinds) => onChange({ ...filters, gameKinds })}
       />
       <Dropdown
-        label="Logs"
-        emptyText="All logs"
-        title="Which logs"
-        allLabel="All logs"
+        label="Groups"
+        emptyText="All groups"
+        title="Which games"
+        allLabel="All groups"
         options={sourceOptions(groups)}
         selected={filters.sources}
         onChange={(sources) => onChange({ ...filters, sources })}

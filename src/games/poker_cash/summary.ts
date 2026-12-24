@@ -49,6 +49,25 @@ export function summarizePoker(players: SessionPlayer[], buyIns: BuyIn[]): Poker
   };
 }
 
+/** One number waiting for the host to approve: a player's new buy-ins, or their cash-out. */
+export interface PendingApproval {
+  line: PokerPlayerLine;
+  kind: 'buy_in' | 'cash_out';
+  cents: number;
+}
+
+/** Everything waiting on the host, in seat order. The host's own numbers never wait. */
+export function pendingApprovals(summary: PokerSummary, hostUserId: string | null): PendingApproval[] {
+  return summary.lines.flatMap((line) => {
+    if (hostUserId !== null && line.player.user_id === hostUserId) return [];
+    const cents = line.buyIns.filter((b) => !b.approved).reduce((sum, b) => sum + b.amount_cents, 0);
+    return [
+      ...(cents > 0 ? [{ line, kind: 'buy_in' as const, cents }] : []),
+      ...(line.cashOut !== null && !line.approved ? [{ line, kind: 'cash_out' as const, cents: line.cashOut }] : []),
+    ];
+  });
+}
+
 /**
  * Money in the pot that no cash-out has claimed yet: every buy-in minus every cash-out,
  * including any this player already submitted. Negative means the cash-outs add up to

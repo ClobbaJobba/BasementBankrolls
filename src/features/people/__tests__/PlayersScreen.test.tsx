@@ -18,7 +18,7 @@ jest.mock('../../../api/people', () => ({
   unfollowUser: jest.fn(),
   respondFollowRequest: jest.fn(),
 }));
-jest.mock('../../../api/stats', () => ({ getRivals: jest.fn() }));
+jest.mock('../../../api/stats', () => ({ getRivals: jest.fn(), getGuestRivals: () => Promise.resolve([]) }));
 
 const p = (id: string, name: string, iFollow: MyPerson['iFollow'], followsMe: MyPerson['followsMe']): MyPerson => ({
   id,
@@ -113,4 +113,27 @@ test('player search matches names and usernames', () => {
   expect(playerMatches({ displayName: 'Bob Smith', username: 'bobby' }, '@BOBB')).toBe(true);
   expect(playerMatches({ displayName: 'Bob Smith' }, 'smi')).toBe(true);
   expect(playerMatches({ displayName: 'Bob Smith', username: 'bobby' }, 'carol')).toBe(false);
+});
+
+test('Rivals lists the people you played with, sorts them, and opens a rivalry with the picked time frame', async () => {
+  const { router } = jest.requireMock('expo-router');
+  const row = (p: Record<string, unknown>) => ({
+    user_id: 'bob', display_name: 'Bob', username: 'bob', avatar_url: null, currency: 'USD', sessions: 6, wins: 4, losses: 2, ties: 0,
+    my_net_cents: 3000, their_net_cents: -1000, best_margin_cents: 2000, worst_margin_cents: -500, last_played_at: '2026-12-10T00:00:00Z', ...p,
+  });
+  (getRivals as jest.Mock).mockResolvedValue([
+    row({}),
+    row({ user_id: 'amy', display_name: 'Amy', sessions: 3, wins: 1, losses: 2, my_net_cents: -500, their_net_cents: 800 }),
+  ]);
+  await render(<PlayersScreen />);
+  await fireEvent.press(screen.getByRole('tab', { name: 'Rivals' }));
+  await fireEvent.press(screen.getByRole('radio', { name: 'Last 90 days' }));
+  expect(await screen.findByText('4–2 · 6 sessions')).toBeTruthy();
+  expect(screen.getByText('You +$30.00')).toBeTruthy();
+  expect((getRivals as jest.Mock).mock.lastCall[0].from).toBeTruthy();
+  await fireEvent.press(screen.getByRole('radio', { name: 'Beat you' }));
+  expect(screen.queryByText('Bob')).toBeNull();
+  expect(screen.getByText('Amy')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Rivalry with Amy' }));
+  expect(router.push).toHaveBeenCalledWith({ pathname: '/rival/[id]', params: { id: 'amy', period: '90d' } });
 });

@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { ActionSheetIOS, Alert } from 'react-native';
+import { ActionSheetIOS, Alert, Text } from 'react-native';
 
 import type { SessionPlayer } from '../../api/types';
 import { promptMoney } from '../../ui/promptMoney';
@@ -361,5 +361,44 @@ describe('buy-in limits and empty seats', () => {
   test('once there is a buy-in, the seat stays', async () => {
     await render(<PokerPanel {...limited(false, 'p2', [buyIn('b1', 'p2', 2000, false)])} />);
     expect(screen.queryByRole('button', { name: 'Leave session' })).toBeNull();
+  });
+});
+
+describe('the Host tab', () => {
+  const pending = [buyIn('b1', 'p1', 2000, true), buyIn('b2', 'p2', 4000, false)];
+
+  test('only the host of a live session has it', async () => {
+    const player = await render(<PokerPanel {...view(false, 'p2')} />);
+    expect(screen.queryByRole('tab', { name: /Host/ })).toBeNull();
+    await player.unmount();
+    const ended = view(true, 'p1');
+    ended.session = { ...ended.session, status: 'ended' } as SessionView['session'];
+    await render(<PokerPanel {...ended} />);
+    expect(screen.queryByRole('tab', { name: /Host/ })).toBeNull();
+  });
+
+  test('it approves and declines numbers, and holds the session controls', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    const v = view(true, 'p1', false, pending);
+    v.hostTools = <Text>End it here</Text>;
+    await render(<PokerPanel {...v} />);
+    expect(screen.queryByText('End it here')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: "Waiting on you: Carol's buy-in, Carol's cash-out" }));
+    expect(screen.getByRole('tab', { name: 'Host 2' }).props.accessibilityState.selected).toBe(true);
+    expect(screen.getByText('End it here')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: "Approve Carol's cash-out" }));
+    await waitFor(() => expect(approveCashOut).toHaveBeenCalledWith('p2'));
+    await fireEvent.press(screen.getByRole('button', { name: "Approve Carol's buy-in" }));
+    await waitFor(() => expect(approveBuyIns).toHaveBeenCalledWith('p2'));
+    await fireEvent.press(screen.getByRole('button', { name: "Decline Carol's buy-in" }));
+    const buttons = alert.mock.calls[0][2] as { text: string; onPress?: () => void }[];
+    await act(async () => buttons.find((b) => b.text === 'Decline')?.onPress?.());
+    expect(removeBuyIn).toHaveBeenCalledWith('b2');
+    alert.mockRestore();
+  });
+
+  test('a host with no seat starts on it', async () => {
+    await render(<PokerPanel {...view(true, 'nobody')} />);
+    expect(screen.getByRole('tab', { name: 'Host 1' }).props.accessibilityState.selected).toBe(true);
   });
 });

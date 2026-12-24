@@ -1,6 +1,6 @@
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { SymbolView } from 'expo-symbols';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 
@@ -27,11 +27,12 @@ export function searchFilters(search: { query: string; byDate: boolean; from: Da
 }
 
 /**
- * The Logs tab. New entry is the gold + in the top bar. Pinned at the top: a search box (key
- * words in the name or note; the calendar adds a date range) and the Game types and Logs
- * menus. Under it, your logs, newest made first, under a heading per month with its net.
+ * You > Sessions: every game you've played, in your groups or outside them. Pinned at the top:
+ * the You tab's sections (`tabs`), a search box (key words in the name or note; the calendar
+ * adds a date range) and the Game types and Groups menus. Under it, a short row per game,
+ * newest made first, under a heading per month with its net. Tapping a row opens its post.
  */
-export function LogsScreen() {
+export function SessionsView({ tabs }: { tabs?: ReactNode }) {
   const { profile } = useAuth();
   const groups = useAsync(listMyGroups, []);
   const [filters, setFilters] = useState<LogFilters>(NO_FILTERS);
@@ -56,11 +57,12 @@ export function LogsScreen() {
 
   const header = (
     <>
+      {tabs}
       <View style={styles.search}>
         <SymbolView name="magnifyingglass" size={18} tintColor={colors.accent} fallback={<Text style={styles.glyph}>⌕</Text>} />
         <TextInput
-          accessibilityLabel="Search your logs"
-          placeholder="Search your logs"
+          accessibilityLabel="Search your games"
+          placeholder="Search your games"
           placeholderTextColor={colors.muted}
           value={typed}
           onChangeText={setTyped}
@@ -111,15 +113,15 @@ export function LogsScreen() {
           userId={profile.id}
           months
           filters={{ ...toFeedFilters(filters), ...search }}
-          emptyText="No logs match."
+          emptyText="No games match."
           empty={
             narrowed
               ? undefined
               : {
                   emoji: '📒',
-                  title: 'No logs yet',
-                  text: 'Your group sessions show up here when they end. Log games you played elsewhere with New entry.',
-                  action: { title: 'New entry', onPress: () => router.push('/log/new') },
+                  title: 'No games yet',
+                  text: 'Your group sessions show up here when they end. Add games you played elsewhere with +.',
+                  action: { title: 'Add an outside game', onPress: () => router.push('/log/new') },
                 }
           }
         />

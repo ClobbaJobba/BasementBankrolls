@@ -1,5 +1,4 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { ActionSheetIOS, Alert } from 'react-native';
 
 import { cleanInviteCode } from '../../../api/groups';
 import { addGroup, clockSince, HomeScreen, peopleCount } from '../HomeScreen';
@@ -8,7 +7,15 @@ const mockPush = jest.fn();
 jest.mock('expo-router', () => ({ router: { push: (p: string) => mockPush(p) }, useFocusEffect: () => undefined }));
 jest.mock('../../../lib/supabase', () => ({ supabase: {} }));
 let mockLive: unknown = null;
-jest.mock('../../../api/sessions', () => ({ getMyLiveSession: () => Promise.resolve(mockLive) }));
+let mockSession: unknown = null;
+jest.mock('../../../api/sessions', () => ({
+  ...jest.requireActual('../../../api/sessions'),
+  getMyLiveSession: () => Promise.resolve(mockLive),
+  loadSession: () => Promise.resolve(mockSession),
+}));
+jest.mock('../../../lib/auth', () => ({ useAuth: () => ({ profile: { id: 'me' } }) }));
+let mockRequests: unknown[] = [];
+const mockApprove = jest.fn((..._args: string[]) => Promise.resolve());
 jest.mock('../../../api/stats', () => ({
   getMyResults: () =>
     Promise.resolve([
@@ -19,11 +26,15 @@ jest.mock('../../../api/stats', () => ({
 }));
 beforeEach(() => {
   mockLive = null;
+  mockRequests = [];
+  mockSession = { session: { owner_id: 'sam', game_kind: 'poker_cash' }, players: [], gameData: {} };
   mockPush.mockClear();
 });
 jest.mock('../../../api/groups', () => ({
   ...jest.requireActual('../../../api/groups'),
   requestToJoin: jest.fn(),
+  listMyJoinRequests: () => Promise.resolve(mockRequests),
+  approveJoinRequest: (...args: string[]) => mockApprove(...args),
   listMyGroups: () =>
     Promise.resolve([
       { id: 'g1', name: 'Friday crew', currency: 'USD', myRole: 'owner', memberNames: ['Lucas', 'Sam', 'Jo'], hasLiveSession: false },
@@ -73,3 +84,35 @@ test('invite codes ignore case, spaces and dashes, and must be 6 characters', ()
   expect(cleanInviteCode('ABC')).toBeNull();
 });
 
+test('Needs you is hidden when nothing is waiting', async () => {
+  await render(<HomeScreen />);
+  await screen.findByText('Your groups · 2');
+  expect(screen.queryByText(/Needs you/)).toBeNull();
+});
+
+test('Needs you lists join requests, approved right there', async () => {
+  mockRequests = [{ userId: 'mo', username: 'mo', displayName: 'Mo', requestedAt: '', groupId: 'g1', groupName: 'Friday crew' }];
+  await render(<HomeScreen />);
+  expect(await screen.findByText('Needs you · 1')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Approve: Mo wants to join' }));
+  await waitFor(() => expect(mockApprove).toHaveBeenCalledWith('g1', 'mo'));
+});
+
+test('the host sees how many numbers wait at their table; a player does not', async () => {
+  mockLive = { sessionId: 's1', groupId: 'g2', groupName: 'Sunday game', startedAt: new Date().toISOString() };
+  const player = (id: string, cash: number | null) => ({ id, user_id: id, display_name: id, cash_out_cents: cash, cash_out_approved: false });
+  const data = {
+    session: { owner_id: 'me', game_kind: 'poker_cash' },
+    players: [player('me', null), player('ryan', null), player('ethan', 3000)],
+    gameData: { poker_cash: [{ id: 'b1', player_id: 'ryan', amount_cents: 2000, approved: false }] },
+  };
+  mockSession = data;
+  const host = await render(<HomeScreen />);
+  await fireEvent.press(await screen.findByRole('button', { name: '2 numbers to approve, At the table in Sunday game' }));
+  expect(mockPush).toHaveBeenCalledWith('/session/s1');
+  await host.unmount();
+  mockSession = { ...data, session: { ...data.session, owner_id: 'ryan' } };
+  await render(<HomeScreen />);
+  await screen.findByRole('button', { name: 'Back to the table' });
+  expect(screen.queryByText(/to approve/)).toBeNull();
+});
