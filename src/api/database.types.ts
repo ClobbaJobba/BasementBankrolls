@@ -639,14 +639,14 @@ isOneToOne: false
                   ]
                 },"profiles": {
                   Row: {
-                    "avatar_url": string | null,"bio": string | null,"created_at": string,"deleted_at": string | null,"display_name": string,"id": string,"username": string,"visibility": string
+                    "avatar_url": string | null,"bio": string | null,"created_at": string,"deleted_at": string | null,"display_name": string,"id": string,"suggest_me": boolean,"username": string,"visibility": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "avatar_url"?: string | null,"bio"?: string | null,"created_at"?: string,"deleted_at"?: string | null,"display_name": string,"id": string,"username": string,"visibility"?: string
+                    "avatar_url"?: string | null,"bio"?: string | null,"created_at"?: string,"deleted_at"?: string | null,"display_name": string,"id": string,"suggest_me"?: boolean,"username": string,"visibility"?: string
                   }
                   Update: {
-                    "avatar_url"?: string | null,"bio"?: string | null,"created_at"?: string,"deleted_at"?: string | null,"display_name"?: string,"id"?: string,"username"?: string,"visibility"?: string
+                    "avatar_url"?: string | null,"bio"?: string | null,"created_at"?: string,"deleted_at"?: string | null,"display_name"?: string,"id"?: string,"suggest_me"?: boolean,"username"?: string,"visibility"?: string
                   }
                   Relationships: [
                     
@@ -1054,6 +1054,7 @@ isOneToOne: false
 "deleted_at": string | null,
 "display_name": string,
 "id": string,
+"suggest_me": boolean,
 "username": string,
 "visibility": string
             }
@@ -1499,6 +1500,22 @@ isOneToOne: false
                            },
 "set_my_post_title":
 { Args: { "p_session": string,"p_title": string }; Returns: undefined
+                           },
+"people_you_may_know":
+{ Args: { "p_limit"?: number }; Returns: {
+              "avatar_url": string | null,"display_name": string,"group_name": string | null,"mutual_count": number,"mutual_names": string[],"sessions_together": number,"user_id": string,"username": string
+            }[]
+                           },
+"find_people":
+{ Args: { "p_query": string }; Returns: {
+              "avatar_url": string | null,"display_name": string,"follow_status": string | null,"follows_you": boolean,"mutual_count": number,"user_id": string,"username": string
+            }[]
+                           },
+"hide_suggestion":
+{ Args: { "p_kind": string,"p_target": string }; Returns: undefined
+                           },
+"set_suggest_me":
+{ Args: { "p_on": boolean }; Returns: undefined
                            },
 "suggested_people":
 { Args: { "p_limit"?: number }; Returns: {
