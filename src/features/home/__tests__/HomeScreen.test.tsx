@@ -27,7 +27,7 @@ jest.mock('../../../api/stats', () => ({
 beforeEach(() => {
   mockLive = null;
   mockRequests = [];
-  mockSession = { session: { owner_id: 'sam', game_kind: 'poker_cash' }, players: [], gameData: {} };
+  mockSession = { session: { owner_id: 'sam', game_kind: 'poker_cash' }, players: [], gameData: {}, cohosts: [] };
   mockPush.mockClear();
 });
 jest.mock('../../../api/groups', () => ({
@@ -104,7 +104,7 @@ test('the host sees how many numbers wait at their table; a player does not', as
   const data = {
     session: { owner_id: 'me', game_kind: 'poker_cash' },
     players: [player('me', null), player('ryan', null), player('ethan', 3000)],
-    gameData: { poker_cash: [{ id: 'b1', player_id: 'ryan', amount_cents: 2000, approved: false }] },
+    gameData: { poker_cash: { buyIns: [{ id: 'b1', player_id: 'ryan', amount_cents: 2000, approved: false }] } },
   };
   mockSession = data;
   const host = await render(<HomeScreen />);

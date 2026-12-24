@@ -75,7 +75,7 @@ select lives_ok($$ select public.approve_cash_out(pg_temp.p('00000000-0000-0000-
 -- Cash-outs that don't add up block the end, even if the host asks to confirm:
 -- 45 + 25 + 1 = 71, but 70 went in.
 select throws_ok($$ select public.end_session((select id from s)) $$, 'P0001', 'ledger_mismatch', 'cash-outs must match the buy-ins');
-select throws_ok($$ select public.end_session((select id from s), true) $$, 'P0001', 'ledger_mismatch', 'there is no ending anyway with a mismatch');
+select is((select count(*)::int from public.poker_edits where kind = 'ended_with_difference'), 0, 'and nothing is recorded (ending anyway is in bank.test.sql)');
 select is((select status from public.sessions where id = (select id from s)), 'live', 'a refused end leaves the session live');
 
 -- The host fixes Alice's cash-out to 0, so 45 + 25 + 0 = 70 and the session ends.

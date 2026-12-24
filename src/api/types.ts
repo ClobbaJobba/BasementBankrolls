@@ -18,8 +18,22 @@ export interface GroupMember {
 }
 
 export type Session = Tables['sessions']['Row'];
-export type SessionPlayer = Tables['session_players']['Row'];
-export type BuyIn = Tables['buy_ins']['Row'];
+/** Who approved a number, for its line in Activity. Missing once their account is gone. */
+export interface Approver {
+  display_name: string;
+}
+export type SessionPlayer = Tables['session_players']['Row'] & { approver?: Approver | null };
+export type BuyIn = Tables['buy_ins']['Row'] & {
+  approver?: Approver | null;
+  /** How it was paid, if marked. Only the player and whoever runs the session get to see it. */
+  payment?: { paid_by: string } | null;
+};
+export type PokerEdit = Tables['poker_edits']['Row'];
+/** Someone helping the host run a live session. */
+export interface Cohost {
+  userId: string;
+  name: string;
+}
 export type FlipLogRow = Tables['flip_logs']['Row'];
 export type GamePreset = Tables['game_presets']['Row'];
 export type SessionResult = Tables['session_results']['Row'];

@@ -23,7 +23,13 @@ export interface SessionView {
   currency: string;
   /** The signed-in user's seat in this session, if they joined. */
   me: SessionPlayer | null;
+  /** The signed-in user is the host. */
   isOwner: boolean;
+  /**
+   * The signed-in user is helping run this live session: they can do what the host does,
+   * except approve their own numbers, end it or hand it over.
+   */
+  isCohost?: boolean;
   /** The signed-in user's id. */
   myUserId?: string | null;
   /** The signed-in user's role in the session's group, once known. */
@@ -35,16 +41,16 @@ export interface SessionView {
    * session screen. A panel shows it at the top of its own hero card.
    */
   hero?: ReactNode;
-  /** Opens the add-a-guest sheet, for the host of a live session. */
+  /** Opens the add-a-guest sheet, for the host and co-hosts of a live session. */
   onAddGuest?: () => void;
   /**
    * Takes a seat with nothing on it out of a live session, after asking: your own, or
-   * anyone's if you're the host. The panel offers it only where the seat is still unused.
+   * anyone's if you run the session. The panel offers it only where the seat is still unused.
    */
   onRemoveSeat?: (player: SessionPlayer) => void;
   /**
    * The host's controls for the session itself (hand over, end), for whoever runs a live
-   * session. A panel shows them at the bottom of its Host tab, under its own approvals.
+   * session (co-hosts get none). A panel shows them at the bottom of its Host tab, under its own approvals.
    */
   hostTools?: ReactNode;
 }
@@ -70,8 +76,8 @@ export interface GameModule {
   Panel?: ComponentType<SessionView>;
   /** Each player's result so far for this game, or null where it isn't known yet. */
   preview?(view: Pick<SessionView, 'players' | 'gameData'>): Record<string, number | null>;
-  /** How many numbers in a live session wait for its host to approve, for Needs you on the Games tab. */
-  waitingOnHost?(view: Pick<SessionView, 'session' | 'players' | 'gameData'>): number;
+  /** How many numbers in a live session wait for you (its host or a co-host) to approve, for Needs you on the Games tab. */
+  waitingOnHost?(view: Pick<SessionView, 'session' | 'players' | 'gameData' | 'myUserId'>): number;
   /**
    * False for a game that's only ever logged after the fact, never played as a live
    * session (flips). It isn't offered under Start a session and its page has no timer.

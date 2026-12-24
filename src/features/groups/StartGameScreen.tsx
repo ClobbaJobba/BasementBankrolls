@@ -11,7 +11,8 @@ import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
 import { Screen } from '../../ui/Screen';
 import { colors, radius, space } from '../../ui/theme';
-import { startErrorText } from '../sessions/NewSessionScreen';
+import { SegmentedTabs } from '../../ui/SegmentedTabs';
+import { HOST_SEATS, hostSeatLabel, startErrorText, type HostSeat } from '../sessions/NewSessionScreen';
 
 export interface StartGameOption {
   key: string;
@@ -60,6 +61,7 @@ export function lastSetupLines(last: LastSetup, currency: string): { title: stri
 export function StartGameScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [busy, setBusy] = useState(false);
+  const [seat, setSeat] = useState<HostSeat>('playing');
   // A shortcut, so the page works without it: nothing shows until (or unless) it loads.
   const last = useAsync(async () => {
     const [group, setup] = await Promise.all([getGroup(id), getLastSetup(id)]);
@@ -74,6 +76,7 @@ export function StartGameScreen() {
         settings: setup.settings,
         moneyMode: setup.moneyMode,
         ...(setup.presetId ? { presetId: setup.presetId } : {}),
+        ...(seat === 'hosting' ? { playing: false } : {}),
       });
       router.replace(`/session/${session.id}`);
     } catch (e) {
@@ -90,6 +93,7 @@ export function StartGameScreen() {
           <Text style={styles.againLabel}>Same as last time</Text>
           <Text style={styles.title}>{last.title}</Text>
           <Text style={styles.detail}>{last.detail}</Text>
+          <SegmentedTabs<HostSeat> label="Are you playing?" tabs={HOST_SEATS} value={seat} onChange={setSeat} format={hostSeatLabel} />
           <Button title="Start now" onPress={() => void startAgain(last.setup)} busy={busy} />
         </View>
       ) : null}

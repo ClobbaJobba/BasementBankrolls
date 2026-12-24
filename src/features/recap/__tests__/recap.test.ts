@@ -116,7 +116,7 @@ test("an ended session's page builds the card from its own buy-ins, preferring s
   const view = {
     session: { status: 'ended', game_kind: 'poker_cash' },
     players: [sessionPlayer('a', 'Amy', 5000), sessionPlayer('b', 'Bob', 1000)],
-    gameData: { poker_cash: [buyIn('a', 2000), buyIn('a', 2000), buyIn('b', 2000)] },
+    gameData: { poker_cash: { buyIns: [buyIn('a', 2000), buyIn('a', 2000), buyIn('b', 2000)] } },
   } as never;
   const recap = recapFromSession(view, ['poker_cash']);
   expect(recap?.potCents).toBe(6000);

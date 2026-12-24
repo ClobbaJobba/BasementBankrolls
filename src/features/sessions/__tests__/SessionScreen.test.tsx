@@ -23,10 +23,18 @@ jest.mock('../../../api/sessions', () => ({
   setMyLog: jest.fn().mockResolvedValue(undefined),
   renameSession: jest.fn(),
   deleteSession: jest.fn().mockResolvedValue([]),
+  setCohost: jest.fn().mockResolvedValue(undefined),
 }));
 let mockRole: string | null = 'member';
 jest.mock('../SessionPhotos', () => ({ SessionPhotos: () => null }));
-jest.mock('../../../api/groups', () => ({ getMyGroupRole: () => Promise.resolve(mockRole) }));
+jest.mock('../../../api/groups', () => ({
+  getMyGroupRole: () => Promise.resolve(mockRole),
+  listGroupMembers: () =>
+    Promise.resolve([
+      { userId: 'u1', displayName: 'Alice', avatarUrl: null },
+      { userId: 'u9', displayName: 'Nina', avatarUrl: null },
+    ]),
+}));
 
 const mockRefresh = jest.fn().mockResolvedValue(undefined);
 let mockData: unknown;
@@ -48,9 +56,12 @@ function sessionData(status: 'live' | 'ended', results: unknown[] = []) {
   return {
     session: { id: 's1', group_id: 'g1', owner_id: 'u1', status, game_kind: 'poker_cash', settings: {}, started_at: '2026-12-13T00:00:00Z' },
     players: [player('p1', 'Alice', 2500), player('p2', 'Bob', 1500)],
-    gameData: { poker_cash: [], flips: [] },
+    gameData: { poker_cash: { buyIns: [] }, flips: [] },
     currency: 'USD',
     fallbackName: 'Friday',
+    hostName: 'Alice',
+    cohosts: [] as { userId: string; name: string }[],
+    bankDifferenceNote: null as string | null,
     results,
   };
 }
@@ -115,7 +126,7 @@ test('the owner names the session to end it', async () => {
   await fireEvent.press(screen.getByRole('button', { name: 'End session' }));
   expect(promptSpy.mock.calls[0][0]).toBe('Name this session to end it');
   answerPrompt('End session', '  Big Friday ');
-  await waitFor(() => expect(end).toHaveBeenCalledWith('s1'));
+  await waitFor(() => expect(end).toHaveBeenCalledWith('s1', false));
   expect(renameSession).toHaveBeenCalledWith('s1', 'Big Friday');
   expect(mockRefresh).toHaveBeenCalled();
 });
@@ -131,17 +142,21 @@ test('a session cannot end without a name', async () => {
   expect(end).not.toHaveBeenCalled();
 });
 
-test('a ledger mismatch blocks ending, with no way to end anyway', async () => {
-  mockData = sessionData('live');
+test("ending with a difference says how much, shows the group's rule, and asks first", async () => {
+  mockData = { ...sessionData('live'), bankDifferenceNote: 'The host covers it.' };
   end.mockRejectedValueOnce(new ApiError('ledger_mismatch', 'ledger_mismatch', '-500'));
   await render(<SessionScreen />);
   await fireEvent.press(screen.getByRole('tab', { name: /^Host/ }));
   await fireEvent.press(screen.getByRole('button', { name: 'End session' }));
   answerPrompt('End session', 'Friday');
   await waitFor(() =>
-    expect(alertSpy).toHaveBeenLastCalledWith("Can't end the session yet", expect.stringContaining('$5.00 less than the buy-ins')),
+    expect(alertSpy).toHaveBeenLastCalledWith("The bank doesn't add up", expect.stringContaining('$5.00 less than the buy-ins'), expect.anything()),
   );
+  expect(alertSpy.mock.calls[0][1]).toContain('The host covers it.');
   expect(end).toHaveBeenCalledTimes(1);
+  end.mockResolvedValueOnce({});
+  pressAlertButton('End anyway');
+  await waitFor(() => expect(end).toHaveBeenLastCalledWith('s1', true));
 });
 
 test('an ended session shows only its own buy-ins and cash-outs, with no leaderboard', async () => {
@@ -206,6 +221,7 @@ describe('handing over a session', () => {
   function liveData(ownerId: string) {
     const d = sessionData('live');
     d.session.owner_id = ownerId;
+    if (ownerId === 'u3') d.hostName = 'Carol';
     // Alice (you) has cashed out; Bob has too; Carol is still playing.
     d.players = [player('p1', 'Alice', 2500), player('p2', 'Bob', 1500), player('p3', 'Carol', null)];
     return d;
@@ -224,6 +240,16 @@ describe('handing over a session', () => {
     await waitFor(() => expect(transferSessionOwner).toHaveBeenCalledWith('s1', 'u3'));
   });
 
+  test('a co-host can take over without playing', async () => {
+    mockData = { ...liveData('u1'), cohosts: [{ userId: 'u9', name: 'Nina' }] };
+    await render(<SessionScreen />);
+    await pickFromMenu('Hand over session');
+    const [opts, choose] = sheetSpy.mock.calls[sheetSpy.mock.calls.length - 1] as [{ options: string[] }, (i: number) => void];
+    expect(opts.options).toEqual(['Nina', 'Carol', 'Cancel']);
+    choose(0);
+    await waitFor(() => expect(transfer).toHaveBeenCalledWith('s1', 'u9'));
+  });
+
   test('a group admin who is not running it can take over', async () => {
     mockData = liveData('u3');
     mockRole = 'admin';
@@ -238,6 +264,43 @@ describe('handing over a session', () => {
     await render(<SessionScreen />);
     await waitFor(() => expect(screen.getByText(/hosted by Carol/)).toBeTruthy());
     expect(await menuOptions()).not.toContain('Hand over session');
+  });
+});
+
+describe('co-hosts and hosting without playing', () => {
+  test('the host adds a co-host from the Host tab', async () => {
+    const { setCohost } = jest.requireMock('../../../api/sessions') as { setCohost: jest.Mock };
+    mockData = sessionData('live');
+    await render(<SessionScreen />);
+    await fireEvent.press(screen.getByRole('tab', { name: /^Host/ }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Add a co-host' }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Make Nina a co-host' }));
+    await waitFor(() => expect(setCohost).toHaveBeenCalledWith('s1', 'u9', true));
+    expect(screen.queryByRole('button', { name: 'Make Alice a co-host' })).toBeNull(); // the host
+  });
+
+  test('a co-host gets the Host tab, but not Hand over or End session', async () => {
+    const d = sessionData('live');
+    d.session.owner_id = 'u2';
+    mockRole = 'member';
+    mockData = { ...d, hostName: 'Bob', cohosts: [{ userId: 'u1', name: 'Alice' }] };
+    await render(<SessionScreen />);
+    expect(screen.getByText(/hosted by Bob, co-hosted by you/)).toBeTruthy();
+    await fireEvent.press(screen.getByRole('tab', { name: /^Host/ }));
+    expect(screen.getByRole('button', { name: 'Close the table' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'End session' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add a co-host' })).toBeNull();
+  });
+
+  test('a session nobody sat down at is cancelled, not ended', async () => {
+    const { deleteSession } = jest.requireMock('../../../api/sessions') as { deleteSession: jest.Mock };
+    mockData = { ...sessionData('live'), players: [] };
+    await render(<SessionScreen />);
+    expect(screen.getByRole('button', { name: 'Take a seat' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'End session' })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancel session' }));
+    pressAlertButton('Cancel session');
+    await waitFor(() => expect(deleteSession).toHaveBeenCalledWith('s1'));
   });
 });
 
