@@ -81,7 +81,7 @@ export function hostedBy(n: Pick<GameNight, 'hostId' | 'hostName'>, myId: string
 /** The text sent by Invite. It never has the address: that's for people with a seat. */
 export function inviteText(n: Pick<GameNight, 'groupName' | 'startsAt' | 'place'>, inviteCode: string): string {
   const where = n.place ? ` at ${n.place}` : '';
-  return `${n.groupName}, ${nightDate(n.startsAt)}, ${nightTime(n.startsAt)}${where}. Say if you're in on Basement Bankrolls. New to the group? Join with the code ${inviteCode}.`;
+  return `${n.groupName}, ${nightDate(n.startsAt)}, ${nightTime(n.startsAt)}${where}. Say if you're in on Basement Poker. New to the group? Join with the code ${inviteCode}.`;
 }
 
 /** Game night error codes, in words. */

@@ -40,5 +40,5 @@ test('the setup and the host', () => {
 
 test('an invite never has the address', () => {
   const text = inviteText(gameNight({ address: '12 Elm St' }), 'K7QM3P');
-  expect(text).toBe("Friday crew, Fri Jan 1, 8:00 PM at Sam's place. Say if you're in on Basement Bankrolls. New to the group? Join with the code K7QM3P.");
+  expect(text).toBe("Friday crew, Fri Jan 1, 8:00 PM at Sam's place. Say if you're in on Basement Poker. New to the group? Join with the code K7QM3P.");
 });
