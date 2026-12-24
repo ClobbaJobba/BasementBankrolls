@@ -4,6 +4,7 @@ import { ActionSheetIOS, Alert, Modal, Pressable, ScrollView, StyleSheet, Text, 
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { getMyGroupRole, listGroupMembers } from '../../api/groups';
+import { getHistory } from '../../api/history';
 import { listGuestSessions, listMyGuests, mergeGuest, type GuestSession } from '../../api/guests';
 import { toApiError } from '../../api/rpc';
 import type { GroupMember } from '../../api/types';
@@ -20,6 +21,7 @@ import { Screen } from '../../ui/Screen';
 import { SkeletonBlock } from '../../ui/Skeleton';
 import { ErrorView, Loading } from '../../ui/StateViews';
 import { colors, radius, space } from '../../ui/theme';
+import { nightLine } from '../groups/history';
 import { shortDate } from '../stats/bankrollGraph';
 
 /** What went wrong merging a guest, in words. */
@@ -64,6 +66,8 @@ export function GuestScreen() {
   const role = useAsync(async () => (groupId ? getMyGroupRole(groupId) : null), [groupId]);
   const members = useAsync(async () => (groupId ? listGroupMembers(groupId) : []), [groupId]);
   const sessions = useAsync(() => listGuestSessions(id), [id]);
+  // What they bought in for and cashed out each time: extra, so the page doesn't wait for it.
+  const nights = useAsync(async () => (groupId ? getHistory(groupId, { guestId: id }) : []), [groupId, id]);
   const [merging, setMerging] = useState(false);
 
   if (!guests.data) return guests.error ? <ErrorView onRetry={guests.reload} /> : <Loading />;
@@ -73,6 +77,10 @@ export function GuestScreen() {
   const tone = moneyTone(g.resultCents);
   const money = (c: number) => formatMoney(c, g.currency, { sign: true });
   const list = sessions.data ?? [];
+  const lineFor = (sessionId: string) => {
+    const night = nights.data?.find((n) => n.sessionId === sessionId);
+    return night ? nightLine(night, g.currency) : '';
+  };
 
   function confirmMerge(person: GroupMember) {
     Alert.alert(
@@ -152,6 +160,7 @@ export function GuestScreen() {
                 <View style={styles.flex}>
                   <Text style={styles.sessionTitle}>{x.title}</Text>
                   <Text style={styles.sub}>{shortDate(Date.parse(x.endedAt), true)}</Text>
+                  {lineFor(x.sessionId) ? <Text style={styles.sub}>{lineFor(x.sessionId)}</Text> : null}
                 </View>
                 <Text style={[styles.result, moneyTone(x.resultCents) && { color: colors[moneyTone(x.resultCents)!] }]}>{money(x.resultCents)}</Text>
                 <Text style={styles.chev}>›</Text>

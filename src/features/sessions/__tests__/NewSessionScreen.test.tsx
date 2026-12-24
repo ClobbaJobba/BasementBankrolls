@@ -42,11 +42,13 @@ jest.mock('../../../api/presets', () => ({
       mockNothingSaved ? [] : mockGroupEmpty ? [] : [{ id: 'gp1', name: 'Group $20', game_kind: 'poker_cash', money_mode: 'bank', settings: { variant: 'NLH', smallBlindCents: 10, bigBlindCents: 20 } }, ...mockPresets()],
     ),
 }));
-jest.mock('../../../api/sessions', () => ({ startSession: jest.fn() }));
+jest.mock('../../../api/sessions', () => ({ startSession: jest.fn(), getLastSetup: () => Promise.resolve(mockLast) }));
+let mockLast: unknown = null;
 
 const start = startSession as jest.Mock;
 
 beforeEach(() => {
+  mockLast = null;
   mockNothingSaved = false;
   mockGroupEmpty = false;
   mockEditors = 'members';
@@ -216,4 +218,16 @@ test('when only owners and admins add presets, members see no add buttons', asyn
   expect(await screen.findByText('This group has no presets yet.')).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Add one for the group' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Add a chip stack for the group' })).toBeNull();
+});
+
+test("starts from what the group accepted last time, with credit off until the host turns it on", async () => {
+  mockLast = { gameKind: 'poker_cash', settings: { payments: ['cash', 'owed'] }, moneyMode: 'bank' };
+  await render(<NewSessionScreen />);
+  const box = (name: string) => screen.getByRole('checkbox', { name }).props.accessibilityState.checked;
+  await screen.findByRole('checkbox', { name: 'Cash' });
+  expect([box('Cash'), box('Payment app'), box('Owes it')]).toEqual([true, false, false]);
+  await fireEvent.press(screen.getByRole('checkbox', { name: 'Owes it' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Start session' }));
+  await waitFor(() => expect(start).toHaveBeenCalled());
+  expect(start.mock.calls[0][1].settings).toEqual({ payments: ['cash', 'owed'] });
 });

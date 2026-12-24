@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { listBlockedIds } from '../../api/account';
+import { listGuestClaims } from '../../api/claims';
 import { getGroup, liftGroupBan, listGroupBans, listGroupMembers, type GroupBan } from '../../api/groups';
 import { listMyGuests, type Guest } from '../../api/guests';
 import { getGroupLeaderboard, type LeaderboardDbRow } from '../../api/stats';
@@ -21,6 +22,7 @@ import { SkeletonBlock } from '../../ui/Skeleton';
 import { ErrorView } from '../../ui/StateViews';
 import { colors, radius, space } from '../../ui/theme';
 import { promptGuestName } from '../people/addGuestFlow';
+import { GuestClaims } from './GuestClaims';
 import { canRemoveMember, memberActions } from './memberActions';
 
 export const MEMBER_TABS = ['members', 'guests'] as const;
@@ -51,9 +53,9 @@ const tone = (cents: number) => (cents > 0 ? styles.win : cents < 0 ? styles.los
  * Anyone in the group can add a guest (the gold + or the button on the Guests tab).
  */
 export function GroupMembersScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, tab: openTab } = useLocalSearchParams<{ id: string; tab?: string }>();
   const { profile } = useAuth();
-  const [tab, setTab] = useState<MemberTab>('members');
+  const [tab, setTab] = useState<MemberTab>(openTab === 'guests' ? 'guests' : 'members');
   const state = useAsync(async () => {
     const [group, members, blocked, guests, board] = await Promise.all([
       getGroup(id),
@@ -66,7 +68,8 @@ export function GroupMembersScreen() {
     const manages = role === 'owner' || role === 'admin';
     // Best effort: the member list still shows if this can't load.
     const bans = manages ? await listGroupBans(id).catch(() => []) : [];
-    return { group, members, role, bans, blocked, guests: guests.filter((g) => g.groupId === id), records: memberRecords(board) };
+    const claims = manages ? await listGuestClaims(id).catch(() => []) : [];
+    return { group, members, role, bans, claims, blocked, guests: guests.filter((g) => g.groupId === id), records: memberRecords(board) };
   }, [id, profile?.id]);
 
   useFocusEffect(
@@ -120,7 +123,7 @@ export function GroupMembersScreen() {
     );
   }
   if (!state.data) return <ErrorView onRetry={state.reload} />;
-  const { group, members, role, bans, blocked, guests, records } = state.data;
+  const { group, members, role, bans, claims, blocked, guests, records } = state.data;
 
   return (
     <Screen scroll header={header}>
@@ -137,7 +140,7 @@ export function GroupMembersScreen() {
                 blocked={blocked.includes(m.userId)}
                 record={records.get(m.userId)}
                 currency={group.currency}
-                onPress={() => (m.userId === profile?.id ? openProfile(m.userId) : memberActions(m, blocked.includes(m.userId), state.reload, canRemoveMember(role, m.role) ? { id, name: group.name } : undefined))}
+                onPress={() => (m.userId === profile?.id ? openProfile(m.userId) : memberActions(m, blocked.includes(m.userId), state.reload, group, canRemoveMember(role, m.role)))}
               />
             ))}
           </View>
@@ -172,6 +175,7 @@ export function GroupMembersScreen() {
         />
       ) : (
         <>
+          <GuestClaims claims={claims} onChange={state.reload} />
           <View style={styles.sectionLine}>
             <Text style={styles.section}>{`Guests · ${guests.length}`}</Text>
             <Pressable accessibilityRole="button" accessibilityLabel="Add a guest" onPress={() => void addGuest()} hitSlop={8}>

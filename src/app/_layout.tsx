@@ -1,9 +1,11 @@
-import { Stack } from 'expo-router';
+import * as Linking from 'expo-linking';
+import { router, Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 
 import { AuthProvider, useAuth } from '../lib/auth';
+import { joinCodeFrom } from '../lib/links';
 import { colors } from '../ui/theme';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -13,6 +15,7 @@ SplashScreen.preventAutoHideAsync().catch(() => {});
  *  - signed out: only Sign in
  *  - signed in but no username yet: only Choose username
  *  - fully set up: the main tabs
+ * A join link opened before you're set up is kept, and picked up once you are.
  */
 function RootNavigator() {
   const { loading, session, profile } = useAuth();
@@ -20,6 +23,19 @@ function RootNavigator() {
   useEffect(() => {
     if (!loading) SplashScreen.hideAsync().catch(() => {});
   }, [loading]);
+
+  const url = Linking.useLinkingURL();
+  const ready = !loading && !!session && !!profile;
+  const waitingCode = useRef<string | null>(null);
+  useEffect(() => {
+    // Only while signed out or picking a username: once you're set up, the router opens join/[code] by itself.
+    if (!loading && !ready) waitingCode.current = joinCodeFrom(url) ?? waitingCode.current;
+  }, [url, loading, ready]);
+  useEffect(() => {
+    if (!ready || !waitingCode.current) return;
+    router.push(`/join/${waitingCode.current}`);
+    waitingCode.current = null;
+  }, [ready]);
 
   if (loading) return null;
 
@@ -40,9 +56,16 @@ function RootNavigator() {
       </Stack.Protected>
       <Stack.Protected guard={!!session && !!profile}>
         <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="join/[code]" />
+        <Stack.Screen name="group/[id]/history" options={{ headerShown: true, title: 'History' }} />
+        <Stack.Screen name="group/[id]/debts" options={{ headerShown: true, title: 'Debts and credit' }} />
+        <Stack.Screen name="group/[id]/debt" options={{ headerShown: true, title: '' }} />
         <Stack.Screen name="group/new" options={{ headerShown: true, title: 'Add a group', presentation: 'modal' }} />
         <Stack.Screen name="group/[id]/index" options={{ headerShown: true, title: '' }} />
         <Stack.Screen name="group/[id]/manage" options={{ headerShown: true, title: 'Manage' }} />
+        <Stack.Screen name="group/[id]/nights" options={{ headerShown: true, title: 'Game nights' }} />
+        <Stack.Screen name="night/[id]/index" options={{ headerShown: true, title: 'Game night' }} />
+        <Stack.Screen name="night/[id]/edit" options={{ headerShown: true, title: 'Change this game', presentation: 'modal' }} />
         <Stack.Screen name="group/[id]/presets" options={{ headerShown: true, title: 'Presets and chips' }} />
         <Stack.Screen name="group/[id]/settings" options={{ headerShown: true, title: 'Group settings' }} />
         <Stack.Screen name="group/[id]/members" options={{ headerShown: true, title: 'Members' }} />

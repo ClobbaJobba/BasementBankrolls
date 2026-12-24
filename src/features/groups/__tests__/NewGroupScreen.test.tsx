@@ -5,7 +5,9 @@ import { router } from 'expo-router';
 import { NewGroupScreen, typedCode } from '../NewGroupScreen';
 import { createGroup, requestToJoin, setGroupDescription, setGroupRules, updateGroupSettings } from '../../../api/groups';
 
+let mockParams: { code?: string } = {};
 jest.mock('expo-router', () => ({
+  useLocalSearchParams: () => mockParams,
   router: { replace: jest.fn(), push: jest.fn(), back: jest.fn() },
   // Renders the header's buttons, so tests can press them.
   Stack: {
@@ -93,4 +95,14 @@ test('house rules and the bank note are saved with a new group', async () => {
   await fireEvent.changeText(screen.getByLabelText("If the bank doesn't match"), 'We split it');
   await fireEvent.press(screen.getByRole('button', { name: 'Create' }));
   await waitFor(() => expect(setGroupRules).toHaveBeenCalledWith('g1', { houseRules: 'No phones', bankDifferenceNote: 'We split it' }));
+});
+
+test('a join link opens Join with the code filled in, and waits for you to tap Join', async () => {
+  mockParams = { code: 'k7q2mx' };
+  (requestToJoin as jest.Mock).mockClear();
+  await render(<NewGroupScreen />);
+  expect(screen.getByLabelText('Invite code').props.value).toBe('K7Q2MX');
+  expect(screen.getByText('From your link. Tap Join to ask to join.')).toBeTruthy();
+  expect(requestToJoin).not.toHaveBeenCalled();
+  mockParams = {};
 });
