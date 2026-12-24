@@ -1,5 +1,6 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
+import { SymbolView } from 'expo-symbols';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -14,6 +15,8 @@ import { SideMenu } from './SideMenu';
 export interface TopBarAction {
   label: string;
   onPress(): void;
+  /** A round search button just left of the + (Games: Find). */
+  search?: () => void;
 }
 
 /**
@@ -58,6 +61,17 @@ export function TopBar({ title, action }: { title: string; action?: TopBarAction
       <Text style={styles.title} numberOfLines={1} accessibilityRole="header">
         {title}
       </Text>
+      {action?.search ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Search"
+          onPress={action.search}
+          hitSlop={8}
+          style={({ pressed }) => [styles.searchButton, pressed && styles.pressed]}
+        >
+          <SymbolView name="magnifyingglass" size={18} tintColor={colors.accent} fallback={<Text style={styles.searchGlyph}>⌕</Text>} />
+        </Pressable>
+      ) : null}
       {action ? (
         <Pressable
           accessibilityRole="button"
@@ -120,6 +134,17 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   badgeText: { color: colors.background, fontSize: 11, fontWeight: '800' },
+  searchButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  searchGlyph: { color: colors.accent, fontSize: 20 },
   action: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
   actionGlyph: { color: colors.background, fontSize: 26, lineHeight: 28, fontWeight: '800' },
   title: { flex: 1, color: colors.text, fontSize: 24, fontWeight: '800' },

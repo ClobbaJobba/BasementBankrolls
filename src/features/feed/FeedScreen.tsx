@@ -2,14 +2,17 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 
 import type { FeedView } from '../../api/feed';
+import { listSuggestedGroups } from '../../api/groupSearch';
 import { listPeopleYouMayKnow } from '../../api/people';
+import { signPhotoUrls } from '../../api/photos';
 import { useAsync } from '../../lib/useAsync';
 import type { EmptyStateProps } from '../../ui/EmptyState';
 import { Screen } from '../../ui/Screen';
 import { SegmentedTabs } from '../../ui/SegmentedTabs';
 import { PeopleYouMayKnowCard } from '../people/PeopleSuggestions';
+import { GroupSuggestionCard } from '../search/GroupSuggestionCard';
 import { FeedList } from './FeedList';
-import { chunk } from './suggestions';
+import { alternate, chunk } from './suggestions';
 import type { Viewport } from './seen';
 
 const VIEWS: readonly FeedView[] = ['all', 'sessions', 'people'];
@@ -20,7 +23,7 @@ const emptyText: Record<FeedView, string> = {
   people: "Sessions you, your friends and people you follow play in show up here, one post per session, plus their personal logs.",
 };
 
-const findPeople = { title: 'Find people', onPress: () => router.push('/find') };
+const findPeople = { title: 'Find people', onPress: () => router.push('/find?tab=people') };
 const emptyCard: Record<FeedView, EmptyStateProps> = {
   all: { emoji: '🃏', title: 'Your feed is quiet', text: emptyText.all, action: findPeople },
   sessions: { emoji: '🎲', title: 'No sessions yet', text: emptyText.sessions, action: { title: 'Go to Groups', onPress: () => router.navigate('/') } },
@@ -35,10 +38,25 @@ const emptyCard: Record<FeedView, EmptyStateProps> = {
 export function FeedScreen() {
   const [view, setView] = useState<FeedView>('all');
   const [viewport, setViewport] = useState<Viewport>({ top: 0, height: 0 });
-  // Suggestions go in All only, a card of people you may know about every eight posts.
+  // Suggestions go in All only: one card about every eight posts, taking turns between people you may know and a
+  // suggested group (with a photo from its latest night).
   const people = useAsync(() => listPeopleYouMayKnow(18).catch(() => []), []);
+  const groups = useAsync(async () => {
+    const list = await listSuggestedGroups(6).catch(() => []);
+    const paths = list.flatMap((g) => (g.latest?.photoPath ? [g.latest.photoPath] : []));
+    const urls = await signPhotoUrls(paths).catch((): Record<string, string> => ({}));
+    return { list, urls };
+  }, []);
   const suggestions =
-    view === 'all' ? chunk(people.data ?? [], 6).map((group, i) => <PeopleYouMayKnowCard key={`people:${i}`} people={group} />) : undefined;
+    view === 'all'
+      ? alternate(
+          chunk(people.data ?? [], 6).map((group, i) => <PeopleYouMayKnowCard key={`people:${i}`} people={group} />),
+          (groups.data?.list ?? []).map((g) => (
+            <GroupSuggestionCard key={`group:${g.id}`} group={g} photoUrl={g.latest?.photoPath ? groups.data?.urls[g.latest.photoPath] : null} />
+          )),
+        )
+      : undefined;
+
   return (
     <Screen
       scroll

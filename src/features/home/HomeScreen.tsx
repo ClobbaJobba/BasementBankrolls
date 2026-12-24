@@ -1,6 +1,6 @@
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
-import { Alert, StyleSheet, Text, View } from "react-native";
+import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { listGuestClaims } from "../../api/claims";
 import { answerDebtPayment, listDebts } from "../../api/debts";
@@ -16,6 +16,8 @@ import { Avatar } from "../../ui/Avatar";
 import { Button } from "../../ui/Button";
 import { Card } from "../../ui/Card";
 import { EmptyState } from "../../ui/EmptyState";
+import { groupReason, listSuggestedGroups } from "../../api/groupSearch";
+import { FollowGroupPill, GroupLine, useFollowGroup } from "../search/GroupRows";
 import { SkeletonBlock } from "../../ui/Skeleton";
 import { Screen } from "../../ui/Screen";
 import { NeedsYou, type NeedsYouItem } from "./NeedsYou";
@@ -260,7 +262,31 @@ export function HomeScreen() {
           </Card>
         );
       })}
+      <SuggestedGroups />
     </Screen>
+  );
+}
+
+/** Up to three public groups your friends play in or follow, under your own groups, with See all opening Find. */
+function SuggestedGroups() {
+  const suggested = useAsync(() => listSuggestedGroups(3).catch(() => []), []);
+  const follow = useFollowGroup();
+  const groups = suggested.data ?? [];
+  if (groups.length === 0) return null;
+  return (
+    <>
+      <View style={styles.sectionHead}>
+        <Text style={styles.sectionTitle}>Suggested groups</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel="See all suggested groups" onPress={() => router.push("/find")} hitSlop={8}>
+          <Text style={styles.seeAll}>See all</Text>
+        </Pressable>
+      </View>
+      <View style={styles.suggestions}>
+        {groups.map((g, i) => (
+          <GroupLine key={g.id} group={g} reason={groupReason(g)} first={i === 0} right={<FollowGroupPill group={g} state={follow} />} />
+        ))}
+      </View>
+    </>
   );
 }
 
@@ -345,6 +371,14 @@ const styles = StyleSheet.create({
   chevron: { color: colors.muted, fontSize: 22 },
   sectionHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline" },
   sectionTitle: { color: colors.muted, fontSize: 12, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.6 },
+  seeAll: { color: colors.accent, fontSize: 14, fontWeight: "700" },
+  suggestions: {
+    paddingHorizontal: space.md,
+    borderRadius: radius.md,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
   muted: { color: colors.muted, fontSize: 14 },
   label: { color: colors.muted, fontSize: 12, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.6, marginTop: space.xs },
   clock: { color: colors.text, fontSize: 44, fontWeight: "800", fontVariant: ["tabular-nums"] },

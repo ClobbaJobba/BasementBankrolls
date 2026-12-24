@@ -47,8 +47,8 @@ export function typedCode(text: string): string {
  * Request sent card with the group's rules. A join link opens Join with the code filled in.
  */
 export function NewGroupScreen() {
-  const { code: linkCode } = useLocalSearchParams<{ code?: string }>();
-  const [mode, setMode] = useState<Mode>(linkCode ? 'join' : 'create');
+  const { code: linkCode, tab } = useLocalSearchParams<{ code?: string; tab?: string }>();
+  const [mode, setMode] = useState<Mode>(linkCode || tab === 'join' ? 'join' : 'create');
 
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
