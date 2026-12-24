@@ -1,8 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import { FriendRequestsScreen, requestCount } from '../FriendRequestsScreen';
-import { approveJoinRequest, listMyJoinRequests } from '../../../api/groups';
-import { listIncomingRequests } from '../../../api/people';
+import { approveJoinRequest, declineJoinRequest, listMyJoinRequests } from '../../../api/groups';
+import { listIncomingRequests, respondFollowRequest } from '../../../api/people';
 
 jest.mock('expo-router', () => ({ router: { push: jest.fn() }, useFocusEffect: () => undefined }));
 jest.mock('expo-image', () => ({ Image: () => null }));
@@ -23,13 +23,25 @@ test('lists follow requests and group join requests, and approves a join', async
   (listMyJoinRequests as jest.Mock).mockResolvedValue([
     { groupId: 'g1', groupName: 'Friday Game', userId: 'u3', username: 'carol', displayName: 'Carol', requestedAt: '2026-12-01T00:00:00Z' },
   ]);
-  (approveJoinRequest as jest.Mock).mockResolvedValue(undefined);
+  for (const f of [approveJoinRequest, declineJoinRequest, respondFollowRequest]) (f as jest.Mock).mockResolvedValue(undefined);
   await render(<FriendRequestsScreen />);
-  expect(await screen.findByText('@bob wants to follow you')).toBeTruthy();
-  expect(screen.getByText('Group join requests')).toBeTruthy();
-  expect(screen.getByText('@carol wants to join Friday Game')).toBeTruthy();
-  await fireEvent.press(screen.getAllByRole('button', { name: 'Accept' })[1]);
+  expect(await screen.findByText('Follow requests · 1')).toBeTruthy();
+  expect(screen.getByText('@bob')).toBeTruthy();
+  expect(screen.getByText('Join requests · 1')).toBeTruthy();
+  expect(screen.getByText('@carol · Friday Game')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Accept Bob' }));
+  expect(respondFollowRequest).toHaveBeenCalledWith('u2', true);
+  await fireEvent.press(screen.getByRole('button', { name: 'Approve Carol' }));
   expect(approveJoinRequest).toHaveBeenCalledWith('g1', 'u3');
+  await fireEvent.press(screen.getByRole('button', { name: 'Decline Carol' }));
+  expect(declineJoinRequest).toHaveBeenCalledWith('g1', 'u3');
+});
+
+test('nothing waiting shows All caught up', async () => {
+  (listIncomingRequests as jest.Mock).mockResolvedValue({ follows: [] });
+  (listMyJoinRequests as jest.Mock).mockResolvedValue([]);
+  await render(<FriendRequestsScreen />);
+  expect(await screen.findByText('All caught up')).toBeTruthy();
 });
 
 test('counts every kind of request', () => {
