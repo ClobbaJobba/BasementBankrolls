@@ -12,6 +12,7 @@ import {
 } from '../../api/groups';
 import { toApiError } from '../../api/rpc';
 import type { SessionStarters } from '../../api/types';
+import { joinLink } from '../../lib/links';
 import { useAsync } from '../../lib/useAsync';
 import { Avatar } from '../../ui/Avatar';
 import { Button } from '../../ui/Button';
@@ -29,7 +30,7 @@ const EDITORS: readonly SessionStarters[] = ['members', 'admins'];
 const editorsLabel = (s: SessionStarters) => (s === 'members' ? 'Any member' : 'Owner and admins');
 
 /**
- * Invite people (route /group/<id>/invite, owners and admins): the invite code big in a hero card with Share code and
+ * Invite people (route /group/<id>/invite, owners and admins): the invite code big in a hero card with Share invite (a link and the code) and
  * New code, who can add presets and chips, then join requests with Approve and ✕.
  */
 export function GroupInviteScreen() {
@@ -68,12 +69,12 @@ export function GroupInviteScreen() {
 
   async function share() {
     await Share.share({
-      message: `Join ${group.name} on Basement Bankrolls: open the Games tab, tap + then Join, and enter ${group.invite_token}`,
+      message: `Join ${group.name} on Basement Bankrolls: ${joinLink(group.invite_token)}\n\nOr open the Games tab, tap + then Join, and enter ${group.invite_token}`,
     });
   }
 
   function newCode() {
-    Alert.alert('Make a new invite code?', 'The old code stops working.', [
+    Alert.alert('Make a new invite code?', 'The old code and its link stop working.', [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Make new code', onPress: () => void run('code', () => resetInviteToken(group.id)) },
     ]);
@@ -102,7 +103,7 @@ export function GroupInviteScreen() {
         <Text style={styles.detail}>{`${group.name} · you approve who joins`}</Text>
         <View style={styles.buttons}>
           <View style={styles.flex}>
-            <Button title="Share code" onPress={share} />
+            <Button title="Share invite" onPress={share} />
           </View>
           <View style={styles.flex}>
             <Button title="New code" variant="secondary" onPress={newCode} busy={busy === 'code'} />

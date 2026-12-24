@@ -5,9 +5,11 @@ import {
   useLocalSearchParams,
 } from "expo-router";
 import { useCallback, useState } from "react";
-import { ActionSheetIOS, StyleSheet, Text, View } from "react-native";
+import { ActionSheetIOS, Pressable, StyleSheet, Text, View } from "react-native";
 
+import { listGuestClaims } from "../../api/claims";
 import { getGroup, listGroupMembers, listJoinRequests } from "../../api/groups";
+import { listMyGuests } from "../../api/guests";
 import { listGroupSessions } from "../../api/sessions";
 import { getMyResults } from "../../api/stats";
 import { getGame } from "../../games/registry";
@@ -32,6 +34,7 @@ import { ErrorView, Loading } from "../../ui/StateViews";
 import { colors, radius, space } from "../../ui/theme";
 import { LeaderboardSection } from "../stats/LeaderboardSection";
 import { groupTiers } from "../stats/tiers";
+import { ClaimGuest } from "./ClaimGuest";
 import { GroupRules } from "./GroupRules";
 import { ManageButton } from "./ManageButton";
 
@@ -69,15 +72,18 @@ export function GroupScreen() {
   const [sessionCount, setSessionCount] = useState(SESSIONS_PAGE);
   const [tab, setTab] = useState<GroupTab>("leaderboard");
   const state = useAsync(async () => {
-    const [group, members, sessions, requests, mine] = await Promise.all([
+    const [group, members, sessions, requests, mine, guests, claims] = await Promise.all([
       getGroup(id),
       listGroupMembers(id),
       listGroupSessions(id),
       listJoinRequests(id),
       // Your own results, for your sessions and net in this group (the hero card's rows).
       getMyResults().catch(() => null),
+      // Extras: the page works without them.
+      listMyGuests().catch(() => []),
+      listGuestClaims(id).catch(() => []),
     ]);
-    return { group, members, sessions, requests, mine };
+    return { group, members, sessions, requests, mine, guests: guests.filter((g) => g.groupId === id && g.sessionsPlayed > 0), claims };
   }, [id]);
 
   useFocusEffect(
@@ -90,7 +96,7 @@ export function GroupScreen() {
   if (state.loading && !state.data) return <Loading />;
   if (!state.data) return <ErrorView onRetry={state.reload} />;
 
-  const { group, members, sessions, requests } = state.data;
+  const { group, members, sessions, requests, guests, claims } = state.data;
   const myRole = members.find((m) => m.userId === profile?.id)?.role;
   const canManage = myRole === "owner" || myRole === "admin";
   const liveSessions = sessions.filter((s) => s.status === "live");
@@ -118,9 +124,16 @@ export function GroupScreen() {
   const mine = (state.data.mine ?? []).filter((r) => r.group_id === group.id);
   const myNet = mine.reduce((sum, r) => sum + r.result_cents, 0);
   const mySessions = new Set(mine.map((r) => r.session_id)).size;
+  const myClaim = claims.find((c) => c.userId === profile?.id) ?? null;
+  // Owners and admins merge a guest themselves, from the guest's page.
+  const canClaim = !!myRole && !canManage && (!!myClaim || (state.data.mine !== null && mySessions === 0 && guests.length > 0));
   const last = pastSessions[0];
-  const board: { label: string; value: string; color?: string }[] = [
-    { label: "Your sessions", value: String(mySessions) },
+  const board: { label: string; value: string; color?: string; onPress?: () => void }[] = [
+    {
+      label: "Your sessions",
+      value: mySessions > 0 ? `${mySessions} ›` : "0",
+      onPress: mySessions > 0 ? () => router.push(`/group/${group.id}/history?user=${profile?.id}`) : undefined,
+    },
     ...(mySessions > 0
       ? [{ label: "Your net", value: formatMoney(myNet, group.currency, { sign: true }), color: myNet > 0 ? colors.win : myNet < 0 ? colors.loss : undefined }]
       : []),
@@ -138,7 +151,7 @@ export function GroupScreen() {
           headerShown: true,
           headerRight: () =>
             canManage ? (
-              <ManageButton waiting={requests.length} onPress={() => router.push(`/group/${group.id}/manage`)} />
+              <ManageButton waiting={requests.length + claims.length} onPress={() => router.push(`/group/${group.id}/manage`)} />
             ) : (
               <IconButton symbol="ellipsis" fallback="•••" label="Group options" onPress={showMenu} size={20} />
             ),
@@ -166,10 +179,17 @@ export function GroupScreen() {
         ) : null}
         <View style={styles.board}>
           {board.map((r, i) => (
-            <View key={r.label} style={[styles.boardRow, i > 0 && styles.divider]}>
+            <Pressable
+              key={r.label}
+              accessibilityRole={r.onPress ? "button" : undefined}
+              accessibilityLabel={r.onPress ? "Your history here" : undefined}
+              disabled={!r.onPress}
+              onPress={r.onPress}
+              style={[styles.boardRow, i > 0 && styles.divider]}
+            >
               <Text style={styles.boardLabel}>{r.label}</Text>
               <Text style={[styles.boardValue, r.color ? { color: r.color } : null]}>{r.value}</Text>
-            </View>
+            </Pressable>
           ))}
         </View>
         <View style={styles.actions}>
@@ -181,6 +201,7 @@ export function GroupScreen() {
           </View>
         </View>
       </View>
+      {canClaim && profile ? <ClaimGuest groupId={group.id} myId={profile.id} guests={guests} claim={myClaim} onChange={state.reload} /> : null}
       {liveSessions.map((s) => (
         <Card key={s.id} onPress={() => router.push(`/session/${s.id}`)} label="Open live session">
           <View style={styles.live}>

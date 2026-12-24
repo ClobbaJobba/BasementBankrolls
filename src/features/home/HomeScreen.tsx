@@ -2,6 +2,7 @@ import { router, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { Alert, StyleSheet, Text, View } from "react-native";
 
+import { listGuestClaims } from "../../api/claims";
 import { approveJoinRequest, listMyGroups, listMyJoinRequests } from "../../api/groups";
 import { toApiError } from "../../api/rpc";
 import { gamesForSession, getMyLiveSession, loadSession } from "../../api/sessions";
@@ -65,6 +66,7 @@ export function HomeScreen() {
   const { profile } = useAuth();
   const myId = profile?.id;
   const requests = useAsync(listMyJoinRequests, []);
+  const claims = useAsync(() => listGuestClaims(), []);
   const toApprove = useAsync(() => countToApprove(myId), [myId]);
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -72,6 +74,7 @@ export function HomeScreen() {
     useCallback(() => {
       void requests.reload();
       void toApprove.reload();
+      void claims.reload();
       void groups.reload();
       void liveSession.reload();
       void results.reload();
@@ -113,6 +116,15 @@ export function HomeScreen() {
       onPress: () => router.push(`/group/${r.groupId}/invite`),
       action: { title: "Approve", busy: busy === r.userId, onPress: () => void approve(r.groupId, r.userId) },
     })),
+    // Your own claim waits on them, not on you.
+    ...(claims.data ?? [])
+      .filter((c) => c.userId !== myId)
+      .map((c) => ({
+        key: `claim:${c.groupId}:${c.userId}`,
+        title: `${c.userName} says they were ${c.guestName}`,
+        detail: c.groupName,
+        onPress: () => router.push(`/group/${c.groupId}/members?tab=guests`),
+      })),
   ];
 
   return (

@@ -379,6 +379,38 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"guest_claims": {
+                  Row: {
+                    "created_at": string,"group_id": string,"guest_id": string,"id": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"group_id": string,"guest_id": string,"id"?: string,"user_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"group_id"?: string,"guest_id"?: string,"id"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "guest_claims_group_id_user_id_fkey"
+      columns: ["group_id","user_id"]
+isOneToOne: false
+      referencedRelation: "group_members"
+      referencedColumns: ["group_id","user_id"]
+    },{
+      foreignKeyName: "guest_claims_guest_id_fkey"
+      columns: ["guest_id"]
+isOneToOne: false
+      referencedRelation: "group_guests"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "guest_claims_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"group_join_requests": {
                   Row: {
                     "created_at": string,"group_id": string,"user_id": string
@@ -1260,6 +1292,17 @@ isOneToOne: false
 "guest_rivalry_sessions":
 { Args: { "p_from"?: string,"p_game_kind"?: string,"p_guest": string,"p_to"?: string }; Returns: {
               "currency": string,"ended_at": string,"group_id": string,"group_name": string,"my_result_cents": number,"session_id": string,"started_at": string,"their_result_cents": number,"title": string
+            }[]
+                           },
+"claim_guest":
+{ Args: { "p_guest": string }; Returns: undefined
+                           },
+"drop_guest_claim":
+{ Args: { "p_group": string,"p_user": string }; Returns: undefined
+                           },
+"member_history":
+{ Args: { "p_group": string,"p_guest"?: string,"p_user"?: string }; Returns: {
+              "details": Json,"ended_at": string,"results": Json,"session_id": string,"started_at": string,"title": string
             }[]
                            },
 "guest_sessions":

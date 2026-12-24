@@ -2,6 +2,7 @@ import { router, useFocusEffect, useLocalSearchParams, type Href } from 'expo-ro
 import { useCallback } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { listGuestClaims } from '../../api/claims';
 import { getGroup, listGroupMembers, listJoinRequests } from '../../api/groups';
 import { useAuth } from '../../lib/auth';
 import { useAsync } from '../../lib/useAsync';
@@ -20,8 +21,13 @@ export function ManageScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { profile } = useAuth();
   const state = useAsync(async () => {
-    const [group, members, requests] = await Promise.all([getGroup(id), listGroupMembers(id), listJoinRequests(id)]);
-    return { group, members, requests };
+    const [group, members, requests, claims] = await Promise.all([
+      getGroup(id),
+      listGroupMembers(id),
+      listJoinRequests(id),
+      listGuestClaims(id).catch(() => []),
+    ]);
+    return { group, members, requests, claims };
   }, [id]);
 
   useFocusEffect(
@@ -33,7 +39,7 @@ export function ManageScreen() {
 
   if (state.loading && !state.data) return <Loading />;
   if (!state.data) return <ErrorView onRetry={state.reload} />;
-  const { group, members, requests } = state.data;
+  const { group, members, requests, claims } = state.data;
   const role = members.find((m) => m.userId === profile?.id)?.role;
   if (role !== 'owner' && role !== 'admin') {
     return (
@@ -60,6 +66,14 @@ export function ManageScreen() {
           detail={`${members.length} ${members.length === 1 ? 'person' : 'people'} · ${admins} ${admins === 1 ? 'admin' : 'admins'}`}
           onPress={open('members')}
         />
+        {claims.length > 0 ? (
+          <ManageRow
+            title="Guests who joined"
+            detail={claims.map((c) => `${c.userName} says they were ${c.guestName}`).join(', ')}
+            count={claims.length}
+            onPress={open('members?tab=guests')}
+          />
+        ) : null}
         <ManageRow title="Invite people" detail={`Code ${group.invite_token}`} onPress={open('invite')} />
       </FormGroup>
 
