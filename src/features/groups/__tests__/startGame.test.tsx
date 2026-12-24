@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import { getLastSetup, startSession } from '../../../api/sessions';
+import { gameNight } from '../../nights/testNight';
 import { primaryGameAction } from '../GroupScreen';
 import { StartGameScreen, startGameOptions } from '../StartGameScreen';
 
@@ -11,11 +12,18 @@ jest.mock('../../../api/sessions', () => ({
   getLastSetup: jest.fn().mockResolvedValue(null),
   startSession: jest.fn(),
 }));
+let mockNights: unknown[] = [];
+const mockStartNight = jest.fn((..._args: unknown[]) => Promise.resolve({ id: 's7' }));
+jest.mock('../../../api/nights', () => ({
+  listGameNights: () => Promise.resolve(mockNights),
+  startGameNight: (id: string) => mockStartNight(id),
+}));
 const mockPush = jest.fn();
 const mockReplace = jest.fn();
 jest.mock('expo-router', () => ({
   router: { push: (p: string) => mockPush(p), replace: (p: string) => mockReplace(p), back: jest.fn() },
   useLocalSearchParams: () => ({ id: 'g1' }),
+  Stack: { Screen: () => null },
 }));
 
 test('Start a game offers each live game, then each logged game', () => {
@@ -29,14 +37,14 @@ test('Start a game offers each live game, then each logged game', () => {
 
 test('tapping a game goes straight on to setting it up', async () => {
   await render(<StartGameScreen />);
-  expect(screen.getByText('Live')).toBeTruthy();
+  expect(await screen.findByText('Live')).toBeTruthy();
   expect(screen.getByText('Log it')).toBeTruthy();
   await fireEvent.press(screen.getByRole('button', { name: 'Flip' }));
   expect(mockPush).toHaveBeenCalledWith('/group/g1/start/log/flips');
 });
 
-test('the main button is Start a game unless a session is live, then Join live session', () => {
-  expect(primaryGameAction([])).toEqual({ title: 'Start a game', sessionId: null });
+test('the main button is New game unless a session is live, then Join live session', () => {
+  expect(primaryGameAction([])).toEqual({ title: 'New game', sessionId: null });
   expect(primaryGameAction(['s2', 's1'])).toEqual({ title: 'Join live session', sessionId: 's2' });
 });
 
@@ -56,4 +64,40 @@ test("a group that hasn't played yet has no Same as last time", async () => {
   await render(<StartGameScreen />);
   await waitFor(() => expect(getLastSetup).toHaveBeenCalled());
   expect(screen.queryByText('Same as last time')).toBeNull();
+});
+
+describe('with a game scheduled today', () => {
+  const today = new Date();
+  today.setHours(23, 0, 0, 0);
+  beforeEach(() => {
+    jest.useFakeTimers({ now: new Date(today.getTime() - 3 * 3_600_000), doNotFake: ['setTimeout', 'setInterval', 'setImmediate', 'queueMicrotask', 'nextTick'] });
+    mockNights = [gameNight({ startsAt: today.toISOString(), inCount: 5, canManage: true })];
+  });
+  afterEach(() => {
+    mockNights = [];
+    jest.useRealTimers();
+  });
+
+  test('Now offers to start that one', async () => {
+    await render(<StartGameScreen />);
+    expect(await screen.findByText('You have a game tonight')).toBeTruthy();
+    expect(screen.getByText(/set for 11:00 PM with 5 people in/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Poker' })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: "Start tonight's game" }));
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/session/s7'));
+    expect(mockStartNight).toHaveBeenCalledWith('n1');
+  });
+
+  test('a separate game is still one tap away', async () => {
+    await render(<StartGameScreen />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Start a separate game' }));
+    expect(screen.getByRole('button', { name: 'Poker' })).toBeTruthy();
+  });
+
+  test("someone who can't start it is sent to it instead", async () => {
+    mockNights = [gameNight({ startsAt: today.toISOString(), canManage: false })];
+    await render(<StartGameScreen />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'See that game' }));
+    expect(mockReplace).toHaveBeenCalledWith('/night/n1');
+  });
 });

@@ -1225,6 +1225,54 @@ isOneToOne: false
 "set_profile_visibility":
 { Args: { "p_visibility": string }; Returns: undefined
                            },
+"schedule_game":
+{ Args: { "p_address"?: string; "p_game_kind"?: string; "p_group": string; "p_money_mode"?: string; "p_note"?: string; "p_place"?: string; "p_preset"?: string; "p_seats"?: number; "p_settings"?: Json; "p_starts_at": string }; Returns: {
+              "created_at": string,"game_kind": string,"group_id": string,"host_id": string | null,"id": string,"money_mode": string,"note": string | null,"place": string | null,"preset_id": string | null,"seats": number | null,"session_id": string | null,"settings": NonNullable<Json>,"starts_at": string,"status": string
+            }
+                           },
+"update_game_night":
+{ Args: { "p_address"?: string; "p_game_kind"?: string; "p_night": string; "p_money_mode"?: string; "p_note"?: string; "p_place"?: string; "p_preset"?: string; "p_seats"?: number; "p_settings"?: Json; "p_starts_at": string }; Returns: {
+              "created_at": string,"game_kind": string,"group_id": string,"host_id": string | null,"id": string,"money_mode": string,"note": string | null,"place": string | null,"preset_id": string | null,"seats": number | null,"session_id": string | null,"settings": NonNullable<Json>,"starts_at": string,"status": string
+            }
+                           },
+"cancel_game_night":
+{ Args: { "p_night": string }; Returns: undefined
+                           },
+"answer_game_night":
+{ Args: { "p_answer": string; "p_night": string }; Returns: undefined
+                           },
+"my_game_nights":
+{ Args: { "p_group"?: string; "p_night"?: string }; Returns: {
+              "address": string | null,"can_manage": boolean,"currency": string,"game_kind": string,"group_id": string,"group_name": string,"host_id": string | null,"host_name": string | null,"id": string,"in_count": number,"money_mode": string,"my_answer": string | null,"my_place": number | null,"note": string | null,"place": string | null,"preset_id": string | null,"preset_name": string | null,"seats": number | null,"session_id": string | null,"settings": NonNullable<Json>,"starts_at": string,"status": string
+            }[]
+                           },
+"game_night_people":
+{ Args: { "p_night": string }; Returns: {
+              "answer": string | null,"avatar_url": string | null,"display_name": string,"place": number | null,"seated": boolean,"user_id": string,"username": string
+            }[]
+                           },
+"start_game_night":
+{ Args: { "p_night": string }; Returns: {
+              "created_at": string,
+"created_by": string | null,
+"ended_at": string | null,
+"game_kind": string,
+"group_id": string,
+"id": string,
+"money_mode": string,
+"name": string | null,
+"owner_id": string | null,
+"preset_id": string | null,
+"settings": NonNullable<Json>,
+"started_at": string,
+"status": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "sessions"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
 "start_session":
 { Args: { "p_game_kind"?: string,"p_group": string,"p_money_mode"?: string,"p_preset"?: string,"p_settings"?: Json }; Returns: {
               "created_at": string,

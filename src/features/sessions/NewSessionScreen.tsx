@@ -107,7 +107,7 @@ export function startErrorText(code: string): string {
 
 /** Pick the game (only games played live; flips are logged from the group page), then a preset or none, then start. */
 export function NewSessionScreen() {
-  // `game` comes from the Start a game page.
+  // `game` comes from the New game page.
   const { id, game: gameParam } = useLocalSearchParams<{ id: string; game?: string }>();
   const state = useAsync(async () => {
     const [group, members, myPresets, myStacks, groupPresets, groupStacks] = await Promise.all([
