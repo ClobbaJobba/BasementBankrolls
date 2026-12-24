@@ -1,3 +1,4 @@
+import { gameNight } from '../../nights/testNight';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { ActionSheetIOS } from 'react-native';
 
@@ -22,6 +23,8 @@ jest.mock('../../../api/groups', () => ({
   listJoinRequests: () => Promise.resolve([{ userId: 'mo' }]),
 }));
 jest.mock('../../../api/sessions', () => ({ listGroupSessions: () => Promise.resolve([]) }));
+let mockNights: unknown[] = [];
+jest.mock('../../../api/nights', () => ({ listGameNights: () => Promise.resolve(mockNights) }));
 jest.mock('../../../api/stats', () => ({
   getMyResults: () =>
     Promise.resolve([
@@ -39,7 +42,7 @@ beforeEach(() => {
 test('the hero card shows the group, your sessions and net there, and its buttons', async () => {
   await render(<GroupScreen />);
   expect(await screen.findByText('Friday crew')).toBeTruthy();
-  expect(screen.getByText('2 people · USD')).toBeTruthy();
+  expect(screen.getByText('2 people · hosted by you')).toBeTruthy();
   expect(screen.getByText('Every other Friday.')).toBeTruthy();
   expect(screen.getByText('+$20.00')).toBeTruthy();
   expect(screen.getByText('None yet')).toBeTruthy();
@@ -80,4 +83,15 @@ test('Rules shows the house rules, or offers to add them if you run the group', 
   await render(<GroupScreen />);
   await fireEvent.press(await screen.findByRole('tab', { name: 'Rules' }));
   expect(screen.getByText('No rebuys after midnight.')).toBeTruthy();
+});
+
+test('a scheduled night shows in the hero and at the top of Nights', async () => {
+  mockNights = [gameNight({ seats: 6, inCount: 7 })];
+  await render(<GroupScreen />);
+  expect(await screen.findByText('Next night')).toBeTruthy();
+  expect(screen.getByText('Fri Jan 1 · 6 of 6 in')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('tab', { name: 'Nights' }));
+  await fireEvent.press(screen.getByRole('button', { name: /^Friday crew, Fri Jan 1, 8:00 PM/ }));
+  expect(mockPush).toHaveBeenCalledWith('/night/n1');
+  mockNights = [];
 });

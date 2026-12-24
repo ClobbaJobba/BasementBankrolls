@@ -8,6 +8,7 @@ import { useCallback, useState } from "react";
 import { ActionSheetIOS, StyleSheet, Text, View } from "react-native";
 
 import { getGroup, listGroupMembers, listJoinRequests } from "../../api/groups";
+import { listGameNights } from "../../api/nights";
 import { listGroupSessions } from "../../api/sessions";
 import { getMyResults } from "../../api/stats";
 import { getGame } from "../../games/registry";
@@ -23,7 +24,7 @@ import { useAsync } from "../../lib/useAsync";
 import { Avatar } from "../../ui/Avatar";
 import { Badge } from "../../ui/Badge";
 import { Button } from "../../ui/Button";
-import { Card, Row } from "../../ui/Card";
+import { Card, Row, SectionTitle } from "../../ui/Card";
 import { EmptyState } from "../../ui/EmptyState";
 import { IconButton } from "../../ui/IconButton";
 import { Screen } from "../../ui/Screen";
@@ -32,6 +33,8 @@ import { ErrorView, Loading } from "../../ui/StateViews";
 import { colors, radius, space } from "../../ui/theme";
 import { LeaderboardSection } from "../stats/LeaderboardSection";
 import { groupTiers } from "../stats/tiers";
+import { NightCard } from "../nights/NightCard";
+import { nightDay, seatsText } from "../nights/nightText";
 import { GroupRules } from "./GroupRules";
 import { ManageButton } from "./ManageButton";
 
@@ -44,7 +47,7 @@ const groupTabName: Record<GroupTab, string> = { leaderboard: "Leaderboard", nig
 export const SESSIONS_PAGE = 5;
 
 /**
- * The hero card's main button: "Start a game" normally, but while the group has a live
+ * The hero card's main button: "New game" normally, but while the group has a live
  * session it's "Join live session" and opens that session (the newest, if there are more).
  */
 export function primaryGameAction(liveSessionIds: string[]): {
@@ -53,11 +56,11 @@ export function primaryGameAction(liveSessionIds: string[]): {
 } {
   return liveSessionIds.length > 0
     ? { title: "Join live session", sessionId: liveSessionIds[0] }
-    : { title: "Start a game", sessionId: null };
+    : { title: "New game", sessionId: null };
 }
 
 /**
- * A group's page, the same for everyone in it: the hero card with Start a game (or Join live
+ * A group's page, the same for everyone in it: the hero card with New game (or Join live
  * session while one is running) and Members; any live session; then three tabs: the
  * leaderboard, past nights (five at a time) and the group's rules. Owners and admins also get
  * Manage in the header (with a count of join requests); members get a ••• menu instead, with
@@ -69,15 +72,16 @@ export function GroupScreen() {
   const [sessionCount, setSessionCount] = useState(SESSIONS_PAGE);
   const [tab, setTab] = useState<GroupTab>("leaderboard");
   const state = useAsync(async () => {
-    const [group, members, sessions, requests, mine] = await Promise.all([
+    const [group, members, sessions, requests, mine, nights] = await Promise.all([
       getGroup(id),
       listGroupMembers(id),
       listGroupSessions(id),
       listJoinRequests(id),
       // Your own results, for your sessions and net in this group (the hero card's rows).
       getMyResults().catch(() => null),
+      listGameNights(id).catch(() => []),
     ]);
-    return { group, members, sessions, requests, mine };
+    return { group, members, sessions, requests, mine, nights };
   }, [id]);
 
   useFocusEffect(
@@ -119,7 +123,11 @@ export function GroupScreen() {
   const myNet = mine.reduce((sum, r) => sum + r.result_cents, 0);
   const mySessions = new Set(mine.map((r) => r.session_id)).size;
   const last = pastSessions[0];
+  const nights = state.data.nights;
+  const next = nights[0];
+  const owner = members.find((m) => m.role === "owner");
   const board: { label: string; value: string; color?: string }[] = [
+    ...(next ? [{ label: "Next night", value: `${nightDay(next.startsAt, new Date())} · ${seatsText(next)}`, color: colors.accent }] : []),
     { label: "Your sessions", value: String(mySessions) },
     ...(mySessions > 0
       ? [{ label: "Your net", value: formatMoney(myNet, group.currency, { sign: true }), color: myNet > 0 ? colors.win : myNet < 0 ? colors.loss : undefined }]
@@ -156,7 +164,7 @@ export function GroupScreen() {
               </Text>
               {canManage ? <Badge title={myRole === "owner" ? "Owner" : "Admin"} /> : null}
             </View>
-            <Text style={styles.detail}>{`${members.length} ${members.length === 1 ? "person" : "people"} · ${group.currency}`}</Text>
+            <Text style={styles.detail}>{`${members.length} ${members.length === 1 ? "person" : "people"} · hosted by ${owner?.userId === profile?.id ? "you" : (owner?.displayName ?? "no one")}`}</Text>
           </View>
         </View>
         {group.description ? (
@@ -213,7 +221,12 @@ export function GroupScreen() {
         )
       ) : (
         <>
-          {pastSessions.length === 0 ? (
+          {nights.length > 0 ? <SectionTitle>Coming up</SectionTitle> : null}
+          {nights.map((n) => (
+            <NightCard key={n.id} night={n} myId={profile?.id} showGroup={false} />
+          ))}
+          {nights.length > 0 && pastSessions.length > 0 ? <SectionTitle>Played</SectionTitle> : null}
+          {pastSessions.length === 0 && nights.length === 0 ? (
             <EmptyState
               emoji="🎲"
               title="No finished sessions yet"

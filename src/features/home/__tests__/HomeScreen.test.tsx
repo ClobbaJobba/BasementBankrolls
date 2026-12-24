@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
+import { gameNight } from '../../nights/testNight';
 import { cleanInviteCode } from '../../../api/groups';
 import { addGroup, clockSince, HomeScreen, peopleCount } from '../HomeScreen';
 
@@ -12,6 +13,12 @@ jest.mock('../../../api/sessions', () => ({
   ...jest.requireActual('../../../api/sessions'),
   getMyLiveSession: () => Promise.resolve(mockLive),
   loadSession: () => Promise.resolve(mockSession),
+}));
+let mockNights: unknown[] = [];
+const mockAnswer = jest.fn((..._args: string[]) => Promise.resolve());
+jest.mock('../../../api/nights', () => ({
+  listGameNights: () => Promise.resolve(mockNights),
+  answerGameNight: (...args: string[]) => mockAnswer(...args),
 }));
 jest.mock('../../../lib/auth', () => ({ useAuth: () => ({ profile: { id: 'me' } }) }));
 let mockRequests: unknown[] = [];
@@ -27,6 +34,7 @@ jest.mock('../../../api/stats', () => ({
 beforeEach(() => {
   mockLive = null;
   mockRequests = [];
+  mockNights = [];
   mockSession = { session: { owner_id: 'sam', game_kind: 'poker_cash' }, players: [], gameData: {}, cohosts: [] };
   mockPush.mockClear();
 });
@@ -115,4 +123,17 @@ test('the host sees how many numbers wait at their table; a player does not', as
   await render(<HomeScreen />);
   await screen.findByRole('button', { name: 'Back to the table' });
   expect(screen.queryByText(/to approve/)).toBeNull();
+});
+
+test('a game you have not answered asks under Needs you, and shows under Coming up', async () => {
+  mockNights = [gameNight({ seats: 6, inCount: 5, myAnswer: null })];
+  await render(<HomeScreen />);
+  expect(await screen.findByText('Fri Jan 1: are you in?')).toBeTruthy();
+  expect(screen.getByText('Friday crew · 1 seat left')).toBeTruthy();
+  expect(screen.getByText('Coming up')).toBeTruthy();
+  mockNights = [gameNight({ seats: 6, inCount: 6, myAnswer: 'in', myPlace: 6 })];
+  await fireEvent.press(screen.getByRole('radio', { name: 'In' }));
+  expect(mockAnswer).toHaveBeenCalledWith('n1', 'in');
+  await waitFor(() => expect(screen.queryByText(/are you in/)).toBeNull());
+  expect(screen.getByText('6 of 6 in')).toBeTruthy();
 });
