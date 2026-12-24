@@ -2,6 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import type { Json } from '../../api/database.types';
 import { getGroup } from '../../api/groups';
 import { toApiError } from '../../api/rpc';
 import { getLastSetup, startSession, type LastSetup } from '../../api/sessions';
@@ -64,7 +65,9 @@ export function StartGameScreen() {
   const [seat, setSeat] = useState<HostSeat>('playing');
   // A shortcut, so the page works without it: nothing shows until (or unless) it loads.
   const last = useAsync(async () => {
-    const [group, setup] = await Promise.all([getGroup(id), getLastSetup(id)]);
+    const [group, found] = await Promise.all([getGroup(id), getLastSetup(id)]);
+    const next = found && getGame(found.gameKind).settingsForNext;
+    const setup = found && next ? { ...found, settings: next(found.settings) as Json } : found;
     return setup ? { setup, ...lastSetupLines(setup, group.currency) } : null;
   }, [id]).data;
 

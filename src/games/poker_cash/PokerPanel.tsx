@@ -23,10 +23,12 @@ import {
   setBankFloat,
   setBuyInPaidBy,
   setCashOut,
+  setCashOutPaid,
   setCashOuts,
+  setSessionPayments,
 } from "./api";
 import { ActivityLog } from "./ActivityLog";
-import { cashOutWithDebt, lastPaidBy, owedOn, PAID_BY, paidByLabel, paidByOf, type PaidBy } from "./bank";
+import { cashOutWithDebt, lastPaidBy, owedOn, paidByLabel, paidByOf, type PaidBy } from "./bank";
 import { BankCard } from "./BankCard";
 import { addCounts, chipLedger, chipsOf, countsOf, describeCounts, standardCounts, type ChipCounts } from "./chips";
 import { ChipLedgerCard } from "./ChipLedgerCard";
@@ -34,7 +36,7 @@ import { useChipCount } from "./ChipCountSheet";
 import { closeChanges } from "./closeTable";
 import { CloseTableSheet } from "./CloseTableSheet";
 import { pokerData } from "./data";
-import { buyInLimit, describePokerSettings, type PokerSettings } from "./settings";
+import { acceptedPayments, buyInLimit, describePokerSettings, type PokerSettings } from "./settings";
 import { pendingApprovals, summarizePoker, unaccountedFor, type PendingApproval, type PokerPlayerLine, type PokerSummary } from "./summary";
 
 type PanelTab = "table" | "pot" | "activity" | "host";
@@ -85,12 +87,15 @@ export function potMessage(unaccounted: number, money: (cents: number) => string
 
 export function PokerPanel(view: SessionView) {
   const { players, gameData, currency, me, isOwner, session, refresh } = view;
-  const { buyIns, edits, floatCents } = pokerData(gameData);
+  const { buyIns, edits, floatCents, appPayouts } = pokerData(gameData);
   const summary = summarizePoker(players, buyIns);
   const live = session.status === "live";
   const settings = (session.settings ?? {}) as PokerSettings;
   const money = (c: number, sign = false) => formatMoney(c, currency, { sign });
   const chips = chipsOf(settings);
+  const accepted = acceptedPayments(settings);
+  // What money can actually change hands in: what's accepted, or either when only credit is.
+  const payable = accepted.some((p) => p !== "owed") ? accepted.filter((p) => p !== "owed") : (["cash", "app"] as const);
   const chipCount = useChipCount();
   // Co-hosts run the table too; only their own numbers wait for the host.
   const isCohost = !!view.isCohost && live;
@@ -188,7 +193,8 @@ export function PokerPanel(view: SessionView) {
       const save = async () => {
         if (!hasBank) return act(() => addBuyIn(line.player.id, r.cents, r.counts));
         const who = isMe ? "you" : line.player.display_name;
-        const paidBy = await askPaidBy(`How ${isMe ? "are" : "is"} ${who} paying ${money(r.cents)}?`, PAID_BY, lastPaidBy(line.buyIns));
+        // Only one way to pay: nothing to ask.
+        const paidBy = accepted.length === 1 ? accepted[0] : await askPaidBy(`How ${isMe ? "are" : "is"} ${who} paying ${money(r.cents)}?`, accepted, lastPaidBy(line.buyIns));
         if (paidBy === null) return false;
         return act(() => addBuyIn(line.player.id, r.cents, r.counts, paidBy));
       };
@@ -211,6 +217,38 @@ export function PokerPanel(view: SessionView) {
         { text: "Add anyway", onPress: () => void save() },
       ]);
     };
+    /**
+     * After a cash-out is settled: says what to actually hand them once what they owe comes
+     * off, and marks how it's paid: cash, app, or some of each. Cancelling leaves it unmarked,
+     * to do later from the menu.
+     */
+    const payOut = async (cents: number) => {
+      if (!hasBank) return;
+      const { pay, stillOwes } = cashOutWithDebt(cents, owed);
+      const why = owed > 0 ? `They owed ${money(owed)} and cashed out ${money(cents)}.` : undefined;
+      if (pay === 0) {
+        if (owed > 0) Alert.alert(stillOwes > 0 ? `${line.player.display_name} still owes ${money(stillOwes)}` : `${line.player.display_name} is all square`, why);
+        return;
+      }
+      const title = `Pay ${isMe ? "yourself" : line.player.display_name} ${money(pay)}`;
+      const how = await new Promise<number>((resolve) =>
+        ActionSheetIOS.showActionSheetWithOptions(
+          { title, message: why, options: [paidByLabel("cash"), paidByLabel("app"), "Some of each", "Cancel"], cancelButtonIndex: 3 },
+          resolve,
+        ),
+      );
+      if (how > 2) return;
+      const byApp = how === 0 ? 0 : how === 1 ? pay : await promptMoney("How much by payment app?", `The rest of ${money(pay)} is cash.`);
+      if (byApp === null) return;
+      if (byApp > pay) {
+        Alert.alert("That's too much", `There's only ${money(pay)} to pay out.`);
+        return;
+      }
+      await act(() => setCashOutPaid(line.player.id, byApp));
+    };
+    const approveOut = async () => {
+      if (await act(() => approveCashOut(line.player.id))) await payOut(line.cashOut ?? 0);
+    };
     const cashOutAction = async () => {
       const mine = countsOf(line.player.cash_out_chips);
       // The chips still in the pot, counting this player's earlier cash-out as back in it.
@@ -232,15 +270,7 @@ export function PokerPanel(view: SessionView) {
       if (r === null) return;
       const { cents, counts } = r;
       if (!isMe) {
-        const saved = await act(() => setCashOut(line.player.id, cents, counts));
-        // They still owe for a buy-in: say what to actually hand them.
-        if (saved && owed > 0) {
-          const { pay, stillOwes } = cashOutWithDebt(cents, owed);
-          Alert.alert(
-            stillOwes > 0 ? `${line.player.display_name} still owes ${money(stillOwes)}` : `Pay ${line.player.display_name} ${money(pay)}`,
-            `They owed ${money(owed)} and cashed out ${money(cents)}.`,
-          );
-        }
+        if (await act(() => setCashOut(line.player.id, cents, counts))) await payOut(cents);
         return;
       }
       // Your own cash-out: confirm it, then open your note and photos.
@@ -262,15 +292,17 @@ export function PokerPanel(view: SessionView) {
 
     // They've paid up: every buy-in they owed for is marked with how they paid.
     const paidUp = async () => {
-      const how = await askPaidBy(`How did ${line.player.display_name} pay?`, ["cash", "app"]);
+      const how = await askPaidBy(`How did ${line.player.display_name} pay?`, payable);
       if (how === null) return;
       await act(async () => {
         for (const b of line.buyIns.filter((x) => paidByOf(x) === "owed")) await setBuyInPaidBy(b.id, how);
+        // Their cash-out went towards what they owed, so it goes out the same way and only the rest came in.
+        if (line.cashOut) await setCashOutPaid(line.player.id, how === "app" ? line.cashOut : 0);
       });
     };
     const lastPaid = lastBuyIn ? paidByOf(lastBuyIn) : null;
     const changePaidBy = async () => {
-      const how = await askPaidBy(`How was the ${money(lastBuyIn.amount_cents)} buy-in paid?`, PAID_BY);
+      const how = await askPaidBy(`How was the ${money(lastBuyIn.amount_cents)} buy-in paid?`, accepted);
       if (how !== null) await act(() => setBuyInPaidBy(lastBuyIn.id, how));
     };
 
@@ -281,6 +313,12 @@ export function PokerPanel(view: SessionView) {
     const removeSeat = () => view.onRemoveSeat?.(line.player);
 
     const bankItems: MenuItem[] = [];
+    if (hasBank && approves && canEdit && line.cashOut !== null) {
+      const { pay } = cashOutWithDebt(line.cashOut, owed);
+      const byApp = appPayouts[line.player.id];
+      const how = byApp === undefined ? "Not marked" : byApp >= pay ? paidByLabel("app") : byApp > 0 ? `${money(byApp)} app, rest cash` : paidByLabel("cash");
+      if (pay > 0) bankItems.push({ label: `Paid out by: ${how}`, run: () => void payOut(line.cashOut ?? 0) });
+    }
     if (hasBank && approves && canEdit && lastBuyIn) {
       const { stillOwes } = cashOutWithDebt(line.cashOut ?? 0, owed);
       if (stillOwes > 0) bankItems.push({ label: `Paid what ${isMe ? "you" : "they"} owe (${money(stillOwes)})`, run: () => void paidUp() });
@@ -293,7 +331,7 @@ export function PokerPanel(view: SessionView) {
       if (pendingBuyIns.length > 0)
         menu.push({ label: `Approve buy-ins (${money(pendingCents)})`, run: () => void act(() => approveBuyIns(line.player.id)) });
       if (cashOutPending)
-        menu.push({ label: `Approve cash-out (${money(line.cashOut ?? 0)})`, run: () => void act(() => approveCashOut(line.player.id)) });
+        menu.push({ label: `Approve cash-out (${money(line.cashOut ?? 0)})`, run: () => void approveOut() });
       menu.push({ label: "Add buy-in", run: () => void buyInAction() });
       menu.push({ label: line.cashOut === null ? "Cash out" : "Edit cash-out", run: () => void cashOutAction() });
       menu.push(...bankItems);
@@ -323,7 +361,7 @@ export function PokerPanel(view: SessionView) {
       cashOutPending ? "cash-out" : null,
     ].filter((w): w is string => w !== null);
 
-    return { line, isMe, canEdit, name, waiting, menu, showMenu, buyInAction, cashOutAction, undoAction, canCashOut, canUndoBuyIn, cashOutTitle, canRemoveSeat, removeSeat };
+    return { line, isMe, canEdit, name, waiting, menu, showMenu, buyInAction, cashOutAction, undoAction, approveOut, canCashOut, canUndoBuyIn, cashOutTitle, canRemoveSeat, removeSeat };
   }
 
   const seats = summary.lines.map(seat);
@@ -346,15 +384,19 @@ export function PokerPanel(view: SessionView) {
   const stakes = [describePokerSettings(settings, currency), session.money_mode === "settle" ? "Settle up" : "Bank"].join(" · ");
 
   const bankCard = (
-    <BankCard summary={summary} floatCents={floatCents} currency={currency} onSetFloat={(cents) => act(() => setBankFloat(session.id, cents))} />
+    <BankCard summary={summary} floatCents={floatCents} appPayouts={appPayouts} accepted={accepted}
+      onSetAccepted={isOwner && live ? (next) => act(() => setSessionPayments(session.id, next)) : undefined}
+      currency={currency}
+      onSetFloat={(cents) => act(() => setBankFloat(session.id, cents))} />
   );
 
-  /** Saves everyone's final chips, then approves the ones that were already right. */
-  const closeTable = (counted: Record<string, number>) =>
+  /** Saves everyone's final chips, approves the ones that were already right, then marks how each was paid. */
+  const closeTable = (counted: Record<string, number>, byApp: Record<string, number>) =>
     act(async () => {
       const changes = closeChanges(summary.lines, counted, (l) => isOwner || l.player.id !== me?.id);
       if (changes.set.length > 0) await setCashOuts(session.id, changes.set);
       for (const id of changes.approve) await approveCashOut(id);
+      for (const [id, cents] of Object.entries(byApp)) await setCashOutPaid(id, cents);
     });
 
   return (
@@ -365,6 +407,7 @@ export function PokerPanel(view: SessionView) {
           lines={summary.lines}
           currency={currency}
           lockedId={!isOwner && mine?.line.approved ? me?.id : null}
+          payouts={hasBank ? { payable, marked: appPayouts, skipId: isOwner ? null : me?.id } : null}
           onSave={closeTable}
           onClose={() => setClosing(false)}
         />
@@ -484,7 +527,8 @@ export function PokerPanel(view: SessionView) {
     const what = a.kind === "buy_in" ? "buy-in" : "cash-out";
     const approve = async () => {
       setApproving(key);
-      await act(() => (a.kind === "buy_in" ? approveBuyIns(player.id) : approveCashOut(player.id)));
+      const st = seats.find((x) => x.line.player.id === player.id);
+      await (a.kind === "buy_in" || !st ? act(() => approveBuyIns(player.id)) : st.approveOut());
       setApproving(null);
     };
     const decline = () =>
@@ -576,6 +620,8 @@ function messageFor(code: string): string {
   switch (code) {
     case "not_allowed":
       return "Only the player, the host or a co-host can change these numbers.";
+    case "payment_not_accepted":
+      return "This session doesn't take that way of paying.";
     case "own_numbers":
       return "The host has to approve your own numbers.";
     case "session_ended":

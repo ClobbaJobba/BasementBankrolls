@@ -29,39 +29,59 @@ export function cashOutWithDebt(cashOut: number, owed: number): { pay: number; s
   return { pay: Math.max(0, cashOut - owed), stillOwes: Math.max(0, owed - cashOut) };
 }
 
+/** What came in and went out one way. */
+export interface PaymentFlow {
+  by: PaidBy;
+  /** Buy-ins paid this way. */
+  inCents: number;
+  /** Cash-outs paid this way. For owed, what was settled by taking it off a cash-out. */
+  outCents: number;
+}
+
 export interface Bank {
-  /** Buy-ins paid in cash. Ones nobody marked count here, since cash is what a home game assumes. */
-  cashIn: number;
-  /** The part of cashIn that nobody marked. */
-  unmarked: number;
-  /** Buy-ins paid by app: not in the box. */
-  appIn: number;
-  /** What players who cashed out were paid, after what they owed came off. */
-  paidOut: number;
-  /** Starting cash, plus cash in, minus paid out. Null until the starting cash is set. */
+  /**
+   * Every way of paying, in the usual order. Anything nobody marked counts as cash, since
+   * that's what a home game assumes.
+   */
+  flows: Record<PaidBy, PaymentFlow>;
+  /** The buy-ins nobody marked. */
+  unmarkedIn: number;
+  /** The payouts nobody marked. */
+  unmarkedOut: number;
+  /** Starting cash, plus cash in, minus cash out. Null until the starting cash is set. */
   inBox: number | null;
   /** Who still owes, after any cash-out. */
   owes: { line: PokerPlayerLine; cents: number }[];
 }
 
-/** What should be in the cash box right now. Cash-outs are taken as paid from the box. */
-export function bankNow(summary: PokerSummary, floatCents: number | null): Bank {
+/** What came in and went out each way so far, and what should be in the cash box right now. */
+export function bankNow(summary: PokerSummary, floatCents: number | null, appPayouts: Record<string, number> = {}): Bank {
   const buyIns = summary.lines.flatMap((l) => l.buyIns);
-  const unmarked = total(buyIns.filter((b) => paidByOf(b) === null));
-  const cashIn = total(buyIns.filter((b) => paidByOf(b) === 'cash')) + unmarked;
-  let paidOut = 0;
+  const paidIn = (by: PaidBy | null) => total(buyIns.filter((b) => paidByOf(b) === by));
+  const unmarkedIn = paidIn(null);
+  const flows: Bank['flows'] = {
+    cash: { by: 'cash', inCents: paidIn('cash') + unmarkedIn, outCents: 0 },
+    app: { by: 'app', inCents: paidIn('app'), outCents: 0 },
+    owed: { by: 'owed', inCents: paidIn('owed'), outCents: 0 },
+  };
+  let unmarkedOut = 0;
   const owes: Bank['owes'] = [];
   for (const line of summary.lines) {
-    const { pay, stillOwes } = cashOutWithDebt(line.cashOut ?? 0, owedOn(line.buyIns));
-    paidOut += pay;
+    const owed = owedOn(line.buyIns);
+    const { pay, stillOwes } = cashOutWithDebt(line.cashOut ?? 0, owed);
+    // The cash-out may have been corrected since, so never more by app than there is to pay.
+    const byApp = Math.min(appPayouts[line.player.id] ?? 0, pay);
+    flows.app.outCents += byApp;
+    flows.cash.outCents += pay - byApp;
+    flows.owed.outCents += owed - stillOwes;
+    if (appPayouts[line.player.id] === undefined) unmarkedOut += pay;
     if (stillOwes > 0) owes.push({ line, cents: stillOwes });
   }
   return {
-    cashIn,
-    unmarked,
-    appIn: total(buyIns.filter((b) => paidByOf(b) === 'app')),
-    paidOut,
-    inBox: floatCents === null ? null : floatCents + cashIn - paidOut,
+    flows,
+    unmarkedIn,
+    unmarkedOut,
+    inBox: floatCents === null ? null : floatCents + flows.cash.inCents - flows.cash.outCents,
     owes,
   };
 }

@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { Modal, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { formatMoney } from '../../lib/money';
 import { Button } from '../../ui/Button';
 import { colors, radius, space } from '../../ui/theme';
-import { cashOutWithDebt, owedOn } from './bank';
-import { closeTally, tallyLine } from './closeTable';
+import { cashOutWithDebt, owedOn, paidByLabel, type PaidBy } from './bank';
+import { closePayouts, closeTally, tallyLine } from './closeTable';
 import type { PokerPlayerLine } from './summary';
 
 /**
@@ -17,6 +17,7 @@ export function CloseTableSheet({
   lines,
   currency,
   lockedId,
+  payouts,
   onSave,
   onClose,
 }: {
@@ -24,13 +25,17 @@ export function CloseTableSheet({
   currency: string;
   /** A co-host's own seat, once approved: only the host can change it. */
   lockedId?: string | null;
-  /** Saves everyone counted; false if it failed (after saying why). */
-  onSave(counted: Record<string, number>): Promise<boolean>;
+  /** For a bank: the ways it pays out, what's marked so far (the part by app), and whose payout you can't mark. */
+  payouts?: { payable: readonly PaidBy[]; marked: Record<string, number>; skipId?: string | null } | null;
+  /** Saves everyone counted, and how much of each payout goes by app; false if it failed (after saying why). */
+  onSave(counted: Record<string, number>, byApp: Record<string, number>): Promise<boolean>;
   onClose(): void;
 }) {
   const [typed, setTyped] = useState<Record<string, string>>(() =>
     Object.fromEntries(lines.flatMap((l) => (l.cashOut === null ? [] : [[l.player.id, (l.cashOut / 100).toFixed(2)]]))),
   );
+  // How each payout is going, where you've picked.
+  const [how, setHow] = useState<Record<string, PaidBy>>({});
   const [busy, setBusy] = useState(false);
   const money = (cents: number) => formatMoney(cents, currency);
   const tally = closeTally(lines, typed);
@@ -38,7 +43,7 @@ export function CloseTableSheet({
 
   async function save() {
     setBusy(true);
-    const ok = await onSave(tally.counted);
+    const ok = await onSave(tally.counted, payouts ? closePayouts(lines, tally.counted, how, payouts) : {});
     setBusy(false);
     if (ok) onClose();
   }
@@ -58,6 +63,10 @@ export function CloseTableSheet({
               const cents = tally.counted[player.id];
               const debt = owed > 0 && cents !== undefined ? cashOutWithDebt(cents, owed) : null;
               const locked = player.id === lockedId;
+              const pay = cents === undefined ? 0 : cashOutWithDebt(cents, owed).pay;
+              const marked = cents === l.cashOut ? payouts?.marked[player.id] : undefined;
+              const picked = how[player.id] ?? (marked === undefined ? payouts?.payable[0] : marked === 0 ? 'cash' : marked >= pay ? 'app' : null);
+              const choices = payouts && payouts.payable.length > 1 && pay > 0 && player.id !== payouts.skipId ? payouts.payable : [];
               return (
                 <View key={player.id} style={[styles.row, i > 0 && styles.divider]}>
                   <View style={styles.flex}>
@@ -68,6 +77,23 @@ export function CloseTableSheet({
                     </Text>
                     {debt ? (
                       <Text style={styles.debt}>{debt.stillOwes > 0 ? `Still owes ${money(debt.stillOwes)}` : `Pay ${money(debt.pay)}`}</Text>
+                    ) : null}
+                    {choices.length > 0 ? (
+                      <View style={styles.choices}>
+                        {choices.map((p) => (
+                          <Pressable
+                            key={p}
+                            accessibilityRole="radio"
+                            accessibilityLabel={`Pay ${player.display_name} by ${paidByLabel(p).toLowerCase()}`}
+                            accessibilityState={{ checked: picked === p }}
+                            onPress={() => setHow((v) => ({ ...v, [player.id]: p }))}
+                            hitSlop={6}
+                            style={[styles.choice, picked === p && styles.choiceOn]}
+                          >
+                            <Text style={[styles.choiceText, picked === p && styles.choiceTextOn]}>{paidByLabel(p)}</Text>
+                          </Pressable>
+                        ))}
+                      </View>
                     ) : null}
                   </View>
                   <TextInput
@@ -122,6 +148,11 @@ const styles = StyleSheet.create({
   name: { color: colors.text, fontSize: 16, fontWeight: '700' },
   detail: { color: colors.muted, fontSize: 13.5 },
   debt: { color: colors.accent, fontSize: 13.5, fontWeight: '600' },
+  choices: { flexDirection: 'row', gap: 6, marginTop: 4 },
+  choice: { paddingVertical: 4, paddingHorizontal: 10, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.border },
+  choiceOn: { borderColor: colors.accent },
+  choiceText: { color: colors.muted, fontSize: 12.5, fontWeight: '700' },
+  choiceTextOn: { color: colors.accent },
   input: {
     minWidth: 104,
     textAlign: 'right',

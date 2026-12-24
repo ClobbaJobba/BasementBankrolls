@@ -5,14 +5,14 @@ import type { PaidBy } from './bank';
 import type { ChipCounts } from './chips';
 import type { PokerData } from './data';
 
-addKnownErrors(['invalid_amount', 'session_ended', 'not_in_session', 'not_found', 'wrong_game', 'no_cash_out', 'already_approved', 'invalid_chips', 'buy_in_above_max', 'buy_in_below_min', 'own_numbers', 'invalid_paid_by']);
+addKnownErrors(['invalid_amount', 'session_ended', 'not_in_session', 'not_found', 'wrong_game', 'no_cash_out', 'already_approved', 'invalid_chips', 'buy_in_above_max', 'buy_in_below_min', 'own_numbers', 'invalid_paid_by', 'payment_not_accepted', 'session_not_live', 'invalid_settings']);
 
 /**
  * A session's buy-ins (with who approved each and, where you may see it, how it was paid),
- * its corrections, and the bank's starting cash (null when it isn't set, or isn't yours to see).
+ * its corrections, how cash-outs were paid (where you may see it), and the bank's starting cash (null when it isn't set, or isn't yours to see).
  */
 export async function loadPoker(sessionId: string): Promise<PokerData> {
-  const [buyIns, edits, bank] = await Promise.all([
+  const [buyIns, edits, bank, payouts] = await Promise.all([
     supabase
       .from('buy_ins')
       .select('*, approver:profiles!buy_ins_approved_by_fkey(display_name), payment:buy_in_payments(paid_by)')
@@ -21,8 +21,14 @@ export async function loadPoker(sessionId: string): Promise<PokerData> {
       .then(unwrap),
     supabase.from('poker_edits').select('*').eq('session_id', sessionId).order('created_at').then(unwrap),
     supabase.from('session_banks').select('float_cents').eq('session_id', sessionId).then(unwrap),
+    supabase.from('cash_out_payments').select('player_id, app_cents').eq('session_id', sessionId).then(unwrap),
   ]);
-  return { buyIns: buyIns as BuyIn[], edits: edits as PokerEdit[], floatCents: bank[0]?.float_cents ?? null };
+  return {
+    buyIns: buyIns as BuyIn[],
+    edits: edits as PokerEdit[],
+    floatCents: bank[0]?.float_cents ?? null,
+    appPayouts: Object.fromEntries(payouts.map((p) => [p.player_id, p.app_cents])),
+  };
 }
 
 /** A buy-in, with the chips handed out by colour when they were counted (they must be worth amountCents) and how it was paid if that's kept. */
@@ -40,6 +46,16 @@ export async function addBuyIn(playerId: string, amountCents: number, chipCounts
 /** Marks how a buy-in was paid, e.g. once a player settles what they owed. */
 export async function setBuyInPaidBy(buyInId: string, paidBy: PaidBy): Promise<void> {
   unwrap(await supabase.rpc('set_buy_in_paid_by', { p_buy_in: buyInId, p_paid_by: paidBy }));
+}
+
+/** Marks how a cash-out was paid: this much by payment app, the rest in cash. Host and co-hosts only. */
+export async function setCashOutPaid(playerId: string, appCents: number): Promise<void> {
+  unwrap(await supabase.rpc('set_cash_out_paid', { p_player: playerId, p_app_cents: appCents }));
+}
+
+/** Changes the ways of paying a live session accepts. The host only. */
+export async function setSessionPayments(sessionId: string, payments: readonly PaidBy[]): Promise<void> {
+  unwrap(await supabase.rpc('set_session_payments', { p_session: sessionId, p_payments: [...payments] }));
 }
 
 /** The cash the bank started with (null forgets it). Host and co-hosts only. */

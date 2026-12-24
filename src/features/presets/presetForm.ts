@@ -66,7 +66,9 @@ export function settingsFromForm(
       min_buy_in: 'minBuyIn',
       max_buy_in: 'maxBuyIn',
       max_below_min: 'maxBuyIn',
+      // Neither is on this form.
       chips: 'defaultBuyIn',
+      payments: 'defaultBuyIn',
     };
     return { ok: false, error, field: field[error] };
   }

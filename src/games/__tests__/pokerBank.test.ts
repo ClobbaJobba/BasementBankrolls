@@ -1,6 +1,7 @@
 import type { BuyIn, SessionPlayer } from '../../api/types';
 import { bankNow, cashOutWithDebt, lastPaidBy } from '../poker_cash/bank';
-import { closeChanges, closeTally, tallyLine } from '../poker_cash/closeTable';
+import { closeChanges, closePayouts, closeTally, tallyLine } from '../poker_cash/closeTable';
+import { acceptedPayments, validatePokerSettings, withoutCredit } from '../poker_cash/settings';
 import { pendingApprovals, summarizePoker } from '../poker_cash/summary';
 
 const player = (id: string, cashOut: number | null, approved = true) =>
@@ -19,7 +20,12 @@ test('the box holds the starting cash and cash buy-ins, less what was paid out',
     [buyIn('1', 'a', 2000, 'owed'), buyIn('2', 'b', 2000, 'owed'), buyIn('3', 'c', 5000, 'cash'), buyIn('4', 'c', 3000, 'app'), buyIn('5', 'c', 1000, null)],
   );
   const bank = bankNow(summary, 10000);
-  expect(bank).toMatchObject({ cashIn: 6000, unmarked: 1000, appIn: 3000, paidOut: 6000, inBox: 10000 });
+  expect(bank).toMatchObject({ unmarkedIn: 1000, unmarkedOut: 6000, inBox: 10000 });
+  expect(bank.flows).toEqual({
+    cash: { by: 'cash', inCents: 6000, outCents: 6000 },
+    app: { by: 'app', inCents: 3000, outCents: 0 },
+    owed: { by: 'owed', inCents: 4000, outCents: 2500 },
+  });
   expect(bank.owes.map((o) => [o.line.player.id, o.cents])).toEqual([['b', 1500]]);
   expect(bankNow(summary, null).inBox).toBeNull();
 });
@@ -28,6 +34,34 @@ test('paying up in cash after busting short puts the money in the box', () => {
   // b owed $20 and cashed out $5: once marked paid in cash, the box is up the $15 they handed over.
   const paid = bankNow(summarizePoker([player('b', 500)], [buyIn('2', 'b', 2000, 'cash')]), 0);
   expect(paid.inBox).toBe(1500);
+});
+
+test('a payout by app, or part of one, stays out of the box', () => {
+  const summary = summarizePoker([player('a', 8000), player('b', 5000)], [buyIn('1', 'a', 2000, 'owed'), buyIn('2', 'b', 11000, 'cash')]);
+  const bank = bankNow(summary, 0, { a: 2500, b: 5000 });
+  expect(bank.flows.app.outCents).toBe(7500);
+  expect(bank.flows.cash.outCents).toBe(3500); // a is due 60 after the 20 owed, 25 of it by app
+  expect(bank).toMatchObject({ unmarkedOut: 0, inBox: 7500 });
+});
+
+test('credit is off unless the host turns it on, and never carries over', () => {
+  expect(acceptedPayments({})).toEqual(['cash', 'app']);
+  expect(acceptedPayments({ payments: ['owed', 'cash'] })).toEqual(['cash', 'owed']);
+  expect(withoutCredit({ variant: 'NLH', payments: ['cash', 'owed'] })).toEqual({ variant: 'NLH', payments: ['cash'] });
+  expect(withoutCredit({ payments: ['owed'] })).toEqual({});
+  expect(validatePokerSettings({ payments: [] })).toBe('payments');
+  expect(validatePokerSettings({ payments: ['cash'] })).toBeNull();
+});
+
+test('closing the table marks the payouts that need it', () => {
+  const { lines } = summarizePoker(
+    [player('a', null), player('b', 5000), player('c', 5000), player('d', null), player('me', null)],
+    [buyIn('1', 'a', 2000, 'owed')],
+  );
+  const counted = { a: 5000, b: 5000, c: 6000, d: 0, me: 1000 };
+  const opts = { payable: ['cash', 'app'] as const, marked: { b: 2000, c: 5000 }, skipId: 'me' };
+  // a gets 30 by app after the 20 owed; b is marked already; c's amount changed; d gets nothing.
+  expect(closePayouts(lines, counted, { a: 'app' }, opts)).toEqual({ a: 3000, c: 0 });
 });
 
 test('the last marked choice is remembered', () => {

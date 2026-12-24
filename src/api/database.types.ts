@@ -81,6 +81,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"cash_out_payments": {
+                  Row: {
+                    "app_cents": number,"player_id": string,"session_id": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "app_cents": number,"player_id": string,"session_id": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "app_cents"?: number,"player_id"?: string,"session_id"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "cash_out_payments_player_id_fkey"
+      columns: ["player_id"]
+isOneToOne: true
+      referencedRelation: "session_players"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "cash_out_payments_session_id_fkey"
+      columns: ["session_id"]
+isOneToOne: false
+      referencedRelation: "sessions"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"buy_ins": {
                   Row: {
                     "amount_cents": number,"approved": boolean,"approved_by": string | null,"chip_counts": Json | null,"created_at": string,"entered_by": string | null,"id": string,"player_id": string,"session_id": string
@@ -1403,6 +1429,12 @@ isOneToOne: false
                            },
 "set_buy_in_paid_by":
 { Args: { "p_buy_in": string,"p_paid_by": string | null }; Returns: undefined
+                           },
+"set_session_payments":
+{ Args: { "p_payments": string[],"p_session": string }; Returns: undefined
+                           },
+"set_cash_out_paid":
+{ Args: { "p_app_cents": number | null,"p_player": string }; Returns: undefined
                            },
 "set_cash_outs":
 { Args: { "p_cash_outs": Json,"p_session": string }; Returns: undefined

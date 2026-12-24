@@ -3,7 +3,7 @@ import { ActionSheetIOS, Alert, Text } from 'react-native';
 
 import type { SessionPlayer } from '../../api/types';
 import { promptMoney } from '../../ui/promptMoney';
-import { addBuyIn, approveBuyIns, approveCashOut, removeBuyIn, setBankFloat, setBuyInPaidBy, setCashOut, setCashOuts } from '../poker_cash/api';
+import { addBuyIn, approveBuyIns, approveCashOut, removeBuyIn, setBankFloat, setBuyInPaidBy, setCashOut, setCashOutPaid, setCashOuts, setSessionPayments } from '../poker_cash/api';
 import { PokerPanel } from '../poker_cash/PokerPanel';
 import type { SessionView } from '../types';
 
@@ -17,6 +17,8 @@ jest.mock('../poker_cash/api', () => ({
   addBuyIn: jest.fn(),
   removeBuyIn: jest.fn(),
   setBankFloat: jest.fn().mockResolvedValue(undefined),
+  setCashOutPaid: jest.fn().mockResolvedValue(undefined),
+  setSessionPayments: jest.fn().mockResolvedValue(undefined),
   setBuyInPaidBy: jest.fn().mockResolvedValue(undefined),
   setCashOuts: jest.fn().mockResolvedValue(undefined),
   setCashOut: jest.fn().mockResolvedValue({}),
@@ -408,9 +410,9 @@ describe('the Host tab', () => {
 
 describe('with a bank', () => {
   const paid = (id: string, player: string, cents: number, how: string) => ({ ...buyIn(id, player, cents, true), payment: { paid_by: how } });
-  const bankView = (isOwner: boolean, meId: string, buyIns: unknown[], floatCents: number | null = null): SessionView => ({
+  const bankView = (isOwner: boolean, meId: string, buyIns: unknown[], floatCents: number | null = null, payments = ['cash', 'app', 'owed']): SessionView => ({
     ...view(isOwner, meId, true),
-    session: { id: 's1', status: 'live', settings: {}, money_mode: 'bank', owner_id: 'u-p1' } as SessionView['session'],
+    session: { id: 's1', status: 'live', settings: { payments }, money_mode: 'bank', owner_id: 'u-p1' } as unknown as SessionView['session'],
     gameData: { poker_cash: { buyIns, floatCents } },
   });
 
@@ -478,7 +480,43 @@ describe('with a bank', () => {
     choose(1);
     await waitFor(() => expect(setBuyInPaidBy).toHaveBeenCalledWith('b1', 'app'));
     expect(setBuyInPaidBy).toHaveBeenCalledTimes(1);
+    // Carol's $30 cash-out went towards the debt, so it's marked as going the same way.
+    await waitFor(() => expect(setCashOutPaid).toHaveBeenCalledWith('p2', 3000));
     sheet.mockRestore();
+  });
+
+  test("a buy-in doesn't ask when there's only one way to pay", async () => {
+    (promptMoney as jest.Mock).mockReset().mockResolvedValue(2000);
+    (addBuyIn as jest.Mock).mockReset().mockResolvedValue({});
+    const sheet = jest.spyOn(ActionSheetIOS, 'showActionSheetWithOptions').mockImplementation(() => undefined);
+    await render(<PokerPanel {...bankView(true, 'p1', [], null, ['cash'])} />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Buy in' }));
+    await waitFor(() => expect(addBuyIn).toHaveBeenCalledWith('p1', 2000, null, 'cash'));
+    expect(sheet).not.toHaveBeenCalled();
+    sheet.mockRestore();
+  });
+
+  test('a payout can be split between cash and the app', async () => {
+    (promptMoney as jest.Mock).mockReset().mockResolvedValue(1000);
+    (setCashOutPaid as jest.Mock).mockClear();
+    const sheet = jest.spyOn(ActionSheetIOS, 'showActionSheetWithOptions').mockImplementation(() => undefined);
+    await render(<PokerPanel {...bankView(true, 'p1', [paid('b1', 'p2', 500, 'owed')])} />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Options for Carol' }));
+    const [menu, pick] = sheet.mock.calls[0];
+    pick(menu.options.indexOf('Paid out by: Not marked'));
+    const [ask, choose] = sheet.mock.calls[1];
+    expect(ask).toMatchObject({ title: 'Pay Carol $25.00', options: ['Cash', 'Payment app', 'Some of each', 'Cancel'] });
+    choose(2);
+    await waitFor(() => expect(setCashOutPaid).toHaveBeenCalledWith('p2', 1000));
+    sheet.mockRestore();
+  });
+
+  test('the host turns credit on mid-game from the bank card', async () => {
+    await render(<PokerPanel {...bankView(true, 'p1', [paid('b1', 'p1', 4000, 'app')], null, ['cash', 'app'])} />);
+    await fireEvent.press(screen.getByRole('tab', { name: /^Host/ }));
+    expect(screen.getByLabelText('Payment app: $40.00 bought in, $0.00 paid out')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('checkbox', { name: 'Owes it' }));
+    await waitFor(() => expect(setSessionPayments).toHaveBeenCalledWith('s1', ['cash', 'app', 'owed']));
   });
 });
 
