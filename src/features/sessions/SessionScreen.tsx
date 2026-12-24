@@ -10,12 +10,14 @@ import {
   endSession,
   gamesForSession,
   joinSession,
+  removeSeat,
   renameSession,
   setMyLog,
   setMyPostTitle,
   transferSessionOwner,
 } from '../../api/sessions';
 import { toApiError } from '../../api/rpc';
+import type { SessionPlayer } from '../../api/types';
 import type { SessionView } from '../../games/types';
 import { useAuth } from '../../lib/auth';
 import { sessionTitle } from '../../lib/sessionTitle';
@@ -112,6 +114,7 @@ export function SessionScreen() {
   if (!logged) {
     view.hero = heroTop;
     if (isLive && isOwner) view.onAddGuest = () => setGuestSheet(true);
+    if (isLive) view.onRemoveSeat = confirmRemoveSeat;
   }
   const hasPanel = gamesForSession(session).some((g) => !!g.Panel);
   // No bank: losers pay winners directly, so the ended session lists who pays who.
@@ -141,6 +144,32 @@ export function SessionScreen() {
   async function seatGuest(guestId: string) {
     await addGuestToSession(session.id, guestId);
     await live.refresh();
+  }
+
+  /** Takes a seat with nothing on it away: yours (joined by mistake), or anyone's if you're the host. */
+  function confirmRemoveSeat(player: SessionPlayer) {
+    const mine = player.user_id !== null && player.user_id === profile?.id;
+    Alert.alert(
+      mine ? 'Leave this session?' : `Take ${player.display_name} off the table?`,
+      mine ? "You haven't bought in, so nothing is saved for you. You can join again while it's live." : "They haven't bought in, so nothing is lost. They can be added again.",
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: mine ? 'Leave' : 'Take off',
+          style: 'destructive',
+          onPress: () =>
+            void removeSeat(player.id).then(live.refresh, async (e: unknown) => {
+              await live.refresh();
+              Alert.alert(
+                mine ? "Couldn't leave" : "Couldn't take them off",
+                toApiError(e).code === 'seat_in_use'
+                  ? 'There are buy-ins or a cash-out on this seat now, so it has to stay.'
+                  : 'Check your connection and try again.',
+              );
+            }),
+        },
+      ],
+    );
   }
 
   async function end(name: string) {

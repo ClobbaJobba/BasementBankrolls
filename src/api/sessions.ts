@@ -1,10 +1,10 @@
-import { allGames, getGame } from '../games/registry';
+import { allGames, getGame, liveGames } from '../games/registry';
 import { supabase } from '../lib/supabase';
 import { addKnownErrors, unwrap } from './rpc';
 import type { Json } from './database.types';
 import type { MoneyMode, Session, SessionPlayer, SessionResult } from './types';
 
-addKnownErrors(['already_in_live_session', 'session_ended', 'unknown_game', 'players_not_cashed_out', 'buy_ins_not_approved', 'cash_outs_not_approved', 'ledger_mismatch', 'invalid_new_owner', 'text_too_long', 'session_live', 'invalid_money_mode']);
+addKnownErrors(['already_in_live_session', 'session_ended', 'unknown_game', 'players_not_cashed_out', 'buy_ins_not_approved', 'cash_outs_not_approved', 'ledger_mismatch', 'invalid_new_owner', 'text_too_long', 'session_live', 'invalid_money_mode', 'seat_in_use', 'host_cannot_leave']);
 
 /**
  * Starts a session. With a preset, the game type and settings come from the preset.
@@ -54,6 +54,11 @@ export async function joinSession(sessionId: string): Promise<SessionPlayer> {
   return unwrap(await supabase.rpc('join_session', { p_session: sessionId }));
 }
 
+/** Takes an empty seat (no buy-ins, no cash-out) out of a live session: your own, or anyone's if you're the host. */
+export async function removeSeat(playerId: string): Promise<void> {
+  unwrap(await supabase.rpc('remove_seat', { p_player: playerId }));
+}
+
 export interface LiveSessionInfo {
   sessionId: string;
   groupId: string;
@@ -68,10 +73,10 @@ export async function getMyLiveSession(): Promise<LiveSessionInfo | null> {
   return r ? { sessionId: r.session_id, groupId: r.group_id, groupName: r.group_name, startedAt: r.started_at } : null;
 }
 
-/** A group's sessions, newest first. */
 /** A session in a group's list, with the name of whoever ran it (null if they deleted their account). */
 export type GroupSession = Session & { hostName: string | null; presetName: string | null };
 
+/** A group's sessions, newest first. */
 export async function listGroupSessions(groupId: string, limit = 30): Promise<GroupSession[]> {
   const rows = unwrap(
     await supabase
@@ -86,6 +91,41 @@ export async function listGroupSessions(groupId: string, limit = 30): Promise<Gr
     hostName: host?.display_name ?? null,
     presetName: preset?.name ?? null,
   }));
+}
+
+/** What the group's most recent session was played with, for "Same as last time". */
+export interface LastSetup {
+  gameKind: string;
+  settings: Json;
+  moneyMode: MoneyMode;
+  presetName: string | null;
+  /** The preset to start with again, if it's one you can use (the group's, or your own). */
+  presetId: string | null;
+}
+
+/** The setup of the group's newest session in a game that's played live, or null if there hasn't been one. */
+export async function getLastSetup(groupId: string): Promise<LastSetup | null> {
+  const [rows, auth] = await Promise.all([
+    supabase
+      .from('sessions')
+      .select('game_kind, settings, money_mode, preset_id, preset:game_presets(name, owner_id, group_id)')
+      .eq('group_id', groupId)
+      .in('game_kind', liveGames().map((g) => g.key))
+      .order('started_at', { ascending: false })
+      .limit(1)
+      .then(unwrap),
+    supabase.auth.getUser(),
+  ]);
+  const last = rows[0];
+  if (!last) return null;
+  const usable = !!last.preset && (last.preset.group_id === groupId || last.preset.owner_id === auth.data.user?.id);
+  return {
+    gameKind: last.game_kind,
+    settings: last.settings,
+    moneyMode: last.money_mode as MoneyMode,
+    presetName: last.preset?.name ?? null,
+    presetId: usable ? last.preset_id : null,
+  };
 }
 
 export interface SessionData {

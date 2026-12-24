@@ -21,6 +21,7 @@ import {
   leaveGroup,
   listGroupMembers,
   setGroupDescription,
+  setGroupRules,
   setGroupTiers,
   setMemberRole,
   updateGroupSettings,
@@ -47,6 +48,7 @@ import {
   MAX_TIER_NAME,
   type Tier,
 } from "../stats/tiers";
+import { BankNoteField, GroupRules, HouseRulesField } from "./GroupRules";
 import { groupErrorText } from "./messages";
 
 /** What share of the ranked players each tier holds, best first. */
@@ -99,6 +101,8 @@ function SettingsForm({
   const [name, setName] = useState(group.name);
   const [currency, setCurrency] = useState(group.currency);
   const [description, setDescription] = useState(group.description ?? "");
+  const [houseRules, setHouseRules] = useState(group.house_rules ?? "");
+  const [bankNote, setBankNote] = useState(group.bank_difference_note ?? "");
   const [starters, setStarters] = useState<SessionStarters>(
     group.session_starters as SessionStarters,
   );
@@ -200,6 +204,11 @@ function SettingsForm({
       });
       if (description.trim() !== (group.description ?? ""))
         await setGroupDescription(group.id, description);
+      if (
+        houseRules.trim() !== (group.house_rules ?? "") ||
+        bankNote.trim() !== (group.bank_difference_note ?? "")
+      )
+        await setGroupRules(group.id, { houseRules, bankDifferenceNote: bankNote });
       if (tiersChanged) {
         const cleaned = tiers.map(trimTier);
         await setGroupTiers(group.id, isDefaultTiers(cleaned) ? null : cleaned);
@@ -276,6 +285,8 @@ function SettingsForm({
             multiline
             placeholder="What's this group about?"
           />
+          <HouseRulesField value={houseRules} onChange={setHouseRules} />
+          <BankNoteField value={bankNote} onChange={setBankNote} />
           <ChoiceRow
             label="Currency"
             options={COMMON_CURRENCIES}
@@ -286,6 +297,7 @@ function SettingsForm({
       ) : (
         <Card>
           {group.description ? <Text style={styles.description}>{group.description}</Text> : null}
+          <GroupRules houseRules={group.house_rules} bankDifferenceNote={group.bank_difference_note} />
           <Row left="Currency" right={group.currency} />
         </Card>
       )}

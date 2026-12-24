@@ -1,11 +1,17 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { liveGames, loggedGames } from '../../games/registry';
+import { getGroup } from '../../api/groups';
+import { toApiError } from '../../api/rpc';
+import { getLastSetup, startSession, type LastSetup } from '../../api/sessions';
+import { getGame, liveGames, loggedGames } from '../../games/registry';
+import { useAsync } from '../../lib/useAsync';
 import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
 import { Screen } from '../../ui/Screen';
 import { colors, radius, space } from '../../ui/theme';
+import { startErrorText } from '../sessions/NewSessionScreen';
 
 export interface StartGameOption {
   key: string;
@@ -36,14 +42,57 @@ export function startGameOptions(): StartGameOption[] {
   ];
 }
 
+/** What "Same as last time" will start: the preset's name or the game, then its stakes and how money works. */
+export function lastSetupLines(last: LastSetup, currency: string): { title: string; detail: string } {
+  const game = getGame(last.gameKind);
+  const stakes = game.describeSettings?.(last.settings, currency);
+  return {
+    title: last.presetName ?? game.label,
+    detail: [stakes, last.moneyMode === 'settle' ? 'Settle up' : 'Bank'].filter(Boolean).join(' · '),
+  };
+}
+
 /**
  * The Start a game page (route /group/<id>/start), laid out like the Game type sheet on
- * Stats: one row per game, and tapping one goes straight on to setting it up.
+ * Stats: one row per game, and tapping one goes straight on to setting it up. Above
+ * them, "Same as last time" starts a session with the group's last setup in one tap.
  */
 export function StartGameScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const [busy, setBusy] = useState(false);
+  // A shortcut, so the page works without it: nothing shows until (or unless) it loads.
+  const last = useAsync(async () => {
+    const [group, setup] = await Promise.all([getGroup(id), getLastSetup(id)]);
+    return setup ? { setup, ...lastSetupLines(setup, group.currency) } : null;
+  }, [id]).data;
+
+  async function startAgain(setup: LastSetup) {
+    setBusy(true);
+    try {
+      const session = await startSession(id, {
+        gameKind: setup.gameKind,
+        settings: setup.settings,
+        moneyMode: setup.moneyMode,
+        ...(setup.presetId ? { presetId: setup.presetId } : {}),
+      });
+      router.replace(`/session/${session.id}`);
+    } catch (e) {
+      Alert.alert("Couldn't start a session", startErrorText(toApiError(e).code));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <Screen scroll footer={<Button title="Cancel" variant="secondary" onPress={() => router.back()} />}>
+      {last ? (
+        <View style={styles.again}>
+          <Text style={styles.againLabel}>Same as last time</Text>
+          <Text style={styles.title}>{last.title}</Text>
+          <Text style={styles.detail}>{last.detail}</Text>
+          <Button title="Start now" onPress={() => void startAgain(last.setup)} busy={busy} />
+        </View>
+      ) : null}
       {startGameOptions().map((o) => (
         <Pressable
           key={o.key}
@@ -53,7 +102,7 @@ export function StartGameScreen() {
           style={({ pressed }) => [styles.row, pressed && styles.pressed]}
         >
           {o.icon ? <Text style={styles.icon}>{o.icon}</Text> : null}
-          <Text style={styles.title}>{o.title}</Text>
+          <Text style={styles.rowTitle}>{o.title}</Text>
           <Badge title={o.live ? 'Live' : 'Log it'} tone={o.live ? 'live' : 'muted'} />
           <Text style={styles.chev}>›</Text>
         </Pressable>
@@ -74,8 +123,19 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
   },
+  again: {
+    gap: space.sm,
+    padding: space.md,
+    borderRadius: radius.md,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.accent,
+  },
+  againLabel: { color: colors.accent, fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.6 },
+  title: { color: colors.text, fontSize: 18, fontWeight: '700' },
+  detail: { color: colors.muted, fontSize: 14 },
   icon: { fontSize: 24, color: colors.accent, width: 28, textAlign: 'center' },
-  title: { flex: 1, color: colors.text, fontSize: 17, fontWeight: '700' },
+  rowTitle: { flex: 1, color: colors.text, fontSize: 17, fontWeight: '700' },
   chev: { color: colors.muted, fontSize: 22 },
   pressed: { opacity: 0.6 },
 });

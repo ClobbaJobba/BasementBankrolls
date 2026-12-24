@@ -12,6 +12,8 @@ addKnownErrors([
   "invalid_user",
   "invalid_description",
   "invalid_tiers",
+  "rules_too_long",
+  "member_in_live_session",
 ]);
 
 export interface MyGroup extends Group {
@@ -116,6 +118,9 @@ export interface JoinResult {
   groupName: string;
   /** 'requested': waiting for an owner or admin to approve; 'member': already in. */
   status: "requested" | "member";
+  /** The group's own rules, to read while you wait. */
+  houseRules: string | null;
+  bankDifferenceNote: string | null;
 }
 
 /** Entering an invite code sends a join request (or says you're already in). */
@@ -128,6 +133,8 @@ export async function requestToJoin(token: string): Promise<JoinResult> {
     groupId: r.group_id,
     groupName: r.group_name,
     status: r.status as JoinResult["status"],
+    houseRules: r.house_rules ?? null,
+    bankDifferenceNote: r.bank_difference_note ?? null,
   };
 }
 
@@ -250,6 +257,73 @@ export async function setGroupDescription(
       p_group: groupId,
       p_description: description,
     }),
+  );
+}
+
+/** Longest house rules and bank differences note a group can save (the database checks the same). */
+export const MAX_HOUSE_RULES = 2000;
+export const MAX_BANK_NOTE = 500;
+
+/** Sets the house rules and what happens when the bank doesn't match, both part of the group's bio. Blank clears one. Owners and admins only. */
+export async function setGroupRules(
+  groupId: string,
+  rules: { houseRules: string; bankDifferenceNote: string },
+): Promise<void> {
+  unwrap(
+    await supabase.rpc("set_group_rules", {
+      p_group: groupId,
+      p_house_rules: rules.houseRules,
+      p_bank_difference_note: rules.bankDifferenceNote,
+    }),
+  );
+}
+
+/**
+ * Takes someone out of a group; their results stay in its history. With `ban`, the invite
+ * code stops working for them. The owner can remove anyone, admins only members.
+ */
+export async function removeGroupMember(
+  groupId: string,
+  userId: string,
+  ban: boolean,
+): Promise<void> {
+  unwrap(
+    await supabase.rpc("remove_group_member", {
+      p_group: groupId,
+      p_user: userId,
+      p_ban: ban,
+    }),
+  );
+}
+
+/** Someone a group won't let back in. */
+export interface GroupBan {
+  userId: string;
+  username: string;
+  displayName: string;
+  avatarUrl: string | null;
+}
+
+/** Who can't rejoin, newest first. Owners and admins only. */
+export async function listGroupBans(groupId: string): Promise<GroupBan[]> {
+  const rows = unwrap(
+    await supabase.rpc("list_group_bans", { p_group: groupId }),
+  );
+  return rows.map((r) => ({
+    userId: r.user_id,
+    username: r.username,
+    displayName: r.display_name,
+    avatarUrl: r.avatar_url,
+  }));
+}
+
+/** Lets someone ask to join again. It doesn't add them back. */
+export async function liftGroupBan(
+  groupId: string,
+  userId: string,
+): Promise<void> {
+  unwrap(
+    await supabase.rpc("lift_group_ban", { p_group: groupId, p_user: userId }),
   );
 }
 

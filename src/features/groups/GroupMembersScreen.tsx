@@ -1,9 +1,9 @@
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { listBlockedIds } from '../../api/account';
-import { getGroup, listGroupMembers } from '../../api/groups';
+import { getGroup, liftGroupBan, listGroupBans, listGroupMembers, type GroupBan } from '../../api/groups';
 import { listMyGuests, type Guest } from '../../api/guests';
 import { getGroupLeaderboard, type LeaderboardDbRow } from '../../api/stats';
 import type { GroupMember } from '../../api/types';
@@ -21,7 +21,7 @@ import { SkeletonBlock } from '../../ui/Skeleton';
 import { ErrorView } from '../../ui/StateViews';
 import { colors, radius, space } from '../../ui/theme';
 import { promptGuestName } from '../people/addGuestFlow';
-import { memberActions } from './memberActions';
+import { canRemoveMember, memberActions } from './memberActions';
 
 export const MEMBER_TABS = ['members', 'guests'] as const;
 export type MemberTab = (typeof MEMBER_TABS)[number];
@@ -45,7 +45,8 @@ const tone = (cents: number) => (cents > 0 ? styles.win : cents < 0 ? styles.los
 /**
  * Members (route /group/<id>/members): Members and Guests tabs with counts. Members are the
  * people with accounts (owner, then admins, then everyone else) with their role badge and
- * all-time net in the group; tap one for their profile, compare, block or report. Guests
+ * all-time net in the group; tap one for their profile, compare, block or report, and owners and admins can
+ * remove people (anyone they stopped from rejoining is listed underneath). Guests
  * are the group's players without an account, with their record; tap one for their page.
  * Anyone in the group can add a guest (the gold + or the button on the Guests tab).
  */
@@ -61,8 +62,12 @@ export function GroupMembersScreen() {
       listMyGuests(),
       getGroupLeaderboard(id, { from: null, to: null }),
     ]);
-    return { group, members, blocked, guests: guests.filter((g) => g.groupId === id), records: memberRecords(board) };
-  }, [id]);
+    const role = members.find((m) => m.userId === profile?.id)?.role;
+    const manages = role === 'owner' || role === 'admin';
+    // Best effort: the member list still shows if this can't load.
+    const bans = manages ? await listGroupBans(id).catch(() => []) : [];
+    return { group, members, role, bans, blocked, guests: guests.filter((g) => g.groupId === id), records: memberRecords(board) };
+  }, [id, profile?.id]);
 
   useFocusEffect(
     useCallback(() => {
@@ -77,6 +82,17 @@ export function GroupMembersScreen() {
     if (!guestId) return;
     setTab('guests');
     await state.reload();
+  }
+
+  function allowBack(b: GroupBan) {
+    Alert.alert(`Let ${b.displayName} ask to join again?`, 'The invite code will work for them. An owner or admin still approves them.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Allow',
+        onPress: () =>
+          void liftGroupBan(id, b.userId).then(state.reload, () => Alert.alert('Something went wrong', 'Check your connection and try again.')),
+      },
+    ]);
   }
 
   const counts = { members: state.data?.members.length, guests: state.data?.guests.length };
@@ -104,26 +120,49 @@ export function GroupMembersScreen() {
     );
   }
   if (!state.data) return <ErrorView onRetry={state.reload} />;
-  const { group, members, blocked, guests, records } = state.data;
+  const { group, members, role, bans, blocked, guests, records } = state.data;
 
   return (
     <Screen scroll header={header}>
       {stackHeader}
       {tab === 'members' ? (
-        <View style={styles.card}>
-          {members.map((m, i) => (
-            <MemberRow
-              key={m.userId}
-              member={m}
-              first={i === 0}
-              me={m.userId === profile?.id}
-              blocked={blocked.includes(m.userId)}
-              record={records.get(m.userId)}
-              currency={group.currency}
-              onPress={() => (m.userId === profile?.id ? openProfile(m.userId) : memberActions(m, blocked.includes(m.userId), state.reload))}
-            />
-          ))}
-        </View>
+        <>
+          <View style={styles.card}>
+            {members.map((m, i) => (
+              <MemberRow
+                key={m.userId}
+                member={m}
+                first={i === 0}
+                me={m.userId === profile?.id}
+                blocked={blocked.includes(m.userId)}
+                record={records.get(m.userId)}
+                currency={group.currency}
+                onPress={() => (m.userId === profile?.id ? openProfile(m.userId) : memberActions(m, blocked.includes(m.userId), state.reload, canRemoveMember(role, m.role) ? { id, name: group.name } : undefined))}
+              />
+            ))}
+          </View>
+          {bans.length > 0 ? (
+            <>
+              <Text style={styles.section}>{`Can't rejoin · ${bans.length}`}</Text>
+              <View style={styles.card}>
+                {bans.map((b, i) => (
+                  <View key={b.userId} style={[styles.row, i > 0 && styles.divider]}>
+                    <Avatar name={b.displayName} path={b.avatarUrl} size={40} />
+                    <View style={styles.flex}>
+                      <Text style={styles.name} numberOfLines={1}>
+                        {b.displayName}
+                      </Text>
+                      <Text style={styles.sub}>{`@${b.username}`}</Text>
+                    </View>
+                    <Pressable accessibilityRole="button" accessibilityLabel={`Let ${b.displayName} rejoin`} onPress={() => allowBack(b)} hitSlop={8}>
+                      <Text style={styles.addLink}>Allow</Text>
+                    </Pressable>
+                  </View>
+                ))}
+              </View>
+            </>
+          ) : null}
+        </>
       ) : guests.length === 0 ? (
         <EmptyState
           emoji="🪑"

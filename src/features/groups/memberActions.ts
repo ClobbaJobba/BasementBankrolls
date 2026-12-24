@@ -2,37 +2,72 @@ import { router } from 'expo-router';
 import { ActionSheetIOS, Alert } from 'react-native';
 
 import { blockUser, reportUser, unblockUser } from '../../api/account';
-import type { GroupMember } from '../../api/types';
+import { removeGroupMember } from '../../api/groups';
+import { toApiError } from '../../api/rpc';
+import type { GroupMember, GroupRole } from '../../api/types';
+import { groupErrorText } from './messages';
 
-/** View profile, compare with me (the rivalry screen), block or unblock, or report another member (App Store rules require both). */
-export function memberActions(m: GroupMember, isBlocked: boolean, onChange: () => void) {
-  const options = ['View profile', 'Compare with me', isBlocked ? 'Unblock' : 'Block', 'Report', 'Cancel'];
-  ActionSheetIOS.showActionSheetWithOptions(
-    { title: m.displayName, options, cancelButtonIndex: 4, destructiveButtonIndex: isBlocked ? undefined : 2 },
-    (index) => {
-      if (index === 0) {
-        router.push(`/user/${m.userId}`);
-      } else if (index === 1) {
-        router.push({ pathname: '/rival/[id]', params: { id: m.userId } });
-      } else if (index === 2) {
+/** The owner can remove anyone else; an admin can remove members, not other admins. */
+export function canRemoveMember(mine: GroupRole | undefined, theirs: GroupRole): boolean {
+  if (theirs === 'owner') return false;
+  return mine === 'owner' || (mine === 'admin' && theirs === 'member');
+}
+
+/** Asks how to remove someone: they can ask to join again, or the invite code stops working for them. */
+function confirmRemove(m: GroupMember, group: { id: string; name: string }, onChange: () => void) {
+  const remove = (ban: boolean) =>
+    void removeGroupMember(group.id, m.userId, ban).then(onChange, (e: unknown) =>
+      Alert.alert(`Couldn't remove ${m.displayName}`, groupErrorText(toApiError(e).code)),
+    );
+  Alert.alert(`Remove ${m.displayName} from ${group.name}?`, "Their past results stay in the group's history. They aren't told.", [
+    { text: 'Remove', style: 'destructive', onPress: () => remove(false) },
+    { text: "Remove and don't let them rejoin", style: 'destructive', onPress: () => remove(true) },
+    { text: 'Cancel', style: 'cancel' },
+  ]);
+}
+
+/**
+ * View profile, compare with me (the rivalry screen), block or unblock, or report another
+ * member (App Store rules require both). Pass `removeFrom` when you may remove them.
+ */
+export function memberActions(m: GroupMember, isBlocked: boolean, onChange: () => void, removeFrom?: { id: string; name: string }) {
+  const actions: { label: string; run(): void }[] = [
+    { label: 'View profile', run: () => router.push(`/user/${m.userId}`) },
+    { label: 'Compare with me', run: () => router.push({ pathname: '/rival/[id]', params: { id: m.userId } }) },
+    {
+      label: isBlocked ? 'Unblock' : 'Block',
+      run: () =>
         void (isBlocked ? unblockUser(m.userId) : blockUser(m.userId)).then(onChange, () =>
           Alert.alert('Something went wrong', 'Check your connection and try again.'),
-        );
-      } else if (index === 3) {
-        Alert.prompt(`Report ${m.displayName}`, "What happened? We'll review it.", [
-          { text: 'Cancel', style: 'cancel' },
-          {
-            text: 'Send report',
-            onPress: (reason?: string) => {
-              if (!reason?.trim()) return;
-              reportUser(m.userId, reason).then(
-                () => Alert.alert('Thanks', 'Your report was sent.'),
-                () => Alert.alert("Couldn't send the report", 'Check your connection and try again.'),
-              );
-            },
-          },
-        ]);
-      }
+        ),
     },
+    { label: 'Report', run: () => report(m) },
+  ];
+  if (removeFrom) actions.push({ label: 'Remove from group', run: () => confirmRemove(m, removeFrom, onChange) });
+  const red = actions.flatMap((a, i) => (a.label === 'Block' || a.label === 'Remove from group' ? [i] : []));
+  ActionSheetIOS.showActionSheetWithOptions(
+    {
+      title: m.displayName,
+      options: [...actions.map((a) => a.label), 'Cancel'],
+      cancelButtonIndex: actions.length,
+      destructiveButtonIndex: red,
+    },
+    (index) => actions[index]?.run(),
   );
+}
+
+function report(m: GroupMember) {
+  Alert.prompt(`Report ${m.displayName}`, "What happened? We'll review it.", [
+    { text: 'Cancel', style: 'cancel' },
+    {
+      text: 'Send report',
+      onPress: (reason?: string) => {
+        if (!reason?.trim()) return;
+        reportUser(m.userId, reason).then(
+          () => Alert.alert('Thanks', 'Your report was sent.'),
+          () => Alert.alert("Couldn't send the report", 'Check your connection and try again.'),
+        );
+      },
+    },
+  ]);
 }

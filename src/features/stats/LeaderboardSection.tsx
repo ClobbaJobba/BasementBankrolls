@@ -68,7 +68,7 @@ export function leaderboardWindow(period: LeaderboardPeriod, now: Date): DateWin
 
 /**
  * A group's leaderboard: Weekly / Monthly / Yearly / All time, a game type / Combined switch, top 5 then View more.
- * With 3 or more ranked players, each gets a tier (Shark down to ATM by default, or the group's own
+ * With 3 or more ranked players, each gets a tier (Shark down to Rebuilding by default, or the group's own
  * names) by fifths, and each tier is its own card; players who haven't played enough in the period
  * are listed in a "Not ranked yet" card.
  */

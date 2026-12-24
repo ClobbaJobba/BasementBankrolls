@@ -3,7 +3,7 @@ import { ActionSheetIOS } from 'react-native';
 import { router } from 'expo-router';
 
 import { NewGroupScreen, typedCode } from '../NewGroupScreen';
-import { createGroup, requestToJoin, setGroupDescription, updateGroupSettings } from '../../../api/groups';
+import { createGroup, requestToJoin, setGroupDescription, setGroupRules, updateGroupSettings } from '../../../api/groups';
 
 jest.mock('expo-router', () => ({
   router: { replace: jest.fn(), push: jest.fn(), back: jest.fn() },
@@ -20,6 +20,7 @@ jest.mock('../../../api/groups', () => ({
   createGroup: jest.fn(),
   requestToJoin: jest.fn(),
   setGroupDescription: jest.fn(),
+  setGroupRules: jest.fn(),
   updateGroupSettings: jest.fn(),
 }));
 jest.mock('../../../lib/supabase', () => ({ supabase: {} }));
@@ -57,7 +58,7 @@ test('creates the group with its description, currency and starters, and opens i
 });
 
 test('joining with a code sends a request and says so', async () => {
-  (requestToJoin as jest.Mock).mockResolvedValue({ groupId: 'g2', groupName: 'Sunday', status: 'requested' });
+  (requestToJoin as jest.Mock).mockResolvedValue({ groupId: 'g2', groupName: 'Sunday', status: 'requested', houseRules: 'No phones', bankDifferenceNote: 'We split it' });
   await render(<NewGroupScreen />);
   await fireEvent.press(screen.getByRole('tab', { name: 'Join' }));
   await fireEvent.changeText(screen.getByLabelText('Invite code'), 'k7q-m3p');
@@ -65,6 +66,8 @@ test('joining with a code sends a request and says so', async () => {
   await fireEvent.press(screen.getByRole('button', { name: 'Join' }));
   expect(await screen.findByText('Request sent')).toBeTruthy();
   expect(screen.getByText('Sunday')).toBeTruthy();
+  expect(screen.getByText('No phones')).toBeTruthy();
+  expect(screen.getByText('We split it')).toBeTruthy();
   expect(requestToJoin).toHaveBeenCalledWith('K7QM3P');
 });
 
@@ -79,4 +82,15 @@ test('a code for a group you are in opens it', async () => {
 
 test('code boxes take letters and digits only, six at most', () => {
   expect(typedCode(' k7q-m3p9 ')).toBe('K7QM3P');
+});
+
+test('house rules and the bank note are saved with a new group', async () => {
+  create.mockResolvedValue({ id: 'g1' });
+  (setGroupRules as jest.Mock).mockResolvedValue(undefined);
+  await render(<NewGroupScreen />);
+  await fireEvent.changeText(screen.getByLabelText('Name'), 'Friday');
+  await fireEvent.changeText(screen.getByLabelText('House rules'), ' No phones ');
+  await fireEvent.changeText(screen.getByLabelText("If the bank doesn't match"), 'We split it');
+  await fireEvent.press(screen.getByRole('button', { name: 'Create' }));
+  await waitFor(() => expect(setGroupRules).toHaveBeenCalledWith('g1', { houseRules: 'No phones', bankDifferenceNote: 'We split it' }));
 });

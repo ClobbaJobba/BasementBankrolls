@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 import { GroupSettingsScreen } from '../GroupSettingsScreen';
 import { ActionSheetIOS, Alert } from 'react-native';
 
-import { getGroup, listGroupMembers, setGroupTiers, setMemberRole, updateGroupSettings } from '../../../api/groups';
+import { getGroup, listGroupMembers, setGroupRules, setGroupTiers, setMemberRole, updateGroupSettings } from '../../../api/groups';
 
 jest.mock('expo-router', () => ({
   router: { replace: jest.fn(), push: jest.fn() },
@@ -20,6 +20,7 @@ jest.mock('../../../api/groups', () => ({
   leaveGroup: jest.fn(),
   listGroupMembers: jest.fn(),
   setGroupDescription: jest.fn(),
+  setGroupRules: jest.fn().mockResolvedValue(undefined),
   setGroupTiers: jest.fn(),
   setMemberRole: jest.fn(),
   updateGroupSettings: jest.fn(),
@@ -52,8 +53,8 @@ test('an admin renames a tier and saves all five', async () => {
       { name: 'Whale', badge: '🐳' },
       { name: 'Grinder', badge: '🔥' },
       { name: 'Regular', badge: '♠️' },
-      { name: 'Fish', badge: '🐟' },
-      { name: 'ATM', badge: '💵' },
+      { name: 'Underdog', badge: '🐶' },
+      { name: 'Rebuilding', badge: '🧱' },
     ]),
   );
 });
@@ -73,7 +74,7 @@ test('a member sees the tiers but cannot change them', async () => {
   (listGroupMembers as jest.Mock).mockResolvedValue(member('member'));
   await render(<GroupSettingsScreen />);
   expect(await screen.findByText('🦈 Shark')).toBeTruthy();
-  expect(screen.getByText('💵 ATM')).toBeTruthy();
+  expect(screen.getByText('🧱 Rebuilding')).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
 });
 
@@ -107,4 +108,18 @@ test('the owner adds an admin from the members, and can remove one', async () =>
   await waitFor(() => expect(setMemberRole).toHaveBeenCalledWith('g1', 'ry', 'member'));
   sheet.mockRestore();
   alert.mockRestore();
+});
+
+test('an admin writes the house rules, and a member only reads them', async () => {
+  (getGroup as jest.Mock).mockResolvedValue({ ...group, house_rules: 'No phones', bank_difference_note: null });
+  (listGroupMembers as jest.Mock).mockResolvedValue(member('admin'));
+  const { unmount } = await render(<GroupSettingsScreen />);
+  await fireEvent.changeText(await screen.findByLabelText("If the bank doesn't match"), 'We split it');
+  await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(setGroupRules).toHaveBeenCalledWith('g1', { houseRules: 'No phones', bankDifferenceNote: 'We split it' }));
+  await unmount();
+  (listGroupMembers as jest.Mock).mockResolvedValue(member('member'));
+  await render(<GroupSettingsScreen />);
+  expect(await screen.findByText('No phones')).toBeTruthy();
+  expect(screen.queryByLabelText('House rules')).toBeNull();
 });

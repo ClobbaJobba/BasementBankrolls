@@ -11,8 +11,8 @@ export const DEFAULT_TIERS: readonly Tier[] = [
   { name: 'Shark', badge: '🦈' },
   { name: 'Grinder', badge: '🔥' },
   { name: 'Regular', badge: '♠️' },
-  { name: 'Fish', badge: '🐟' },
-  { name: 'ATM', badge: '💵' },
+  { name: 'Underdog', badge: '🐶' },
+  { name: 'Rebuilding', badge: '🧱' },
 ];
 
 /** Longest tier name and badge a group can save (the database checks the same). */
@@ -57,7 +57,7 @@ export interface TieredLeaderboard {
 
 const BOTTOM: TierIndex = 4;
 
-/** Places a player by the middle of their slot, so small groups split fairly (3 players: Shark, Regular, ATM). */
+/** Places a player by the middle of their slot, so small groups split fairly (3 players: Shark, Regular, Rebuilding). */
 export function tierForPosition(position: number, players: number): TierIndex {
   return Math.min(BOTTOM, Math.floor(((position + 0.5) / players) * 5)) as TierIndex;
 }
@@ -68,7 +68,7 @@ export function tierForPosition(position: number, players: number): TierIndex {
  * - Players with fewer than `minSessions` sessions, or no result in a one-game view, aren't ranked.
  * - Tiers only show with at least 3 ranked players; otherwise `ranked` is empty.
  * - Players with the same result share the better tier.
- * - A Shark must be up and an ATM must be down; otherwise they move to the nearest middle tier.
+ * - The top tier must be up and the bottom tier must be down; otherwise they move to the nearest middle tier.
  */
 export function tierLeaderboard(sorted: LeaderboardEntry[], view: ResultView, minSessions: number): TieredLeaderboard {
   const isRanked = (e: LeaderboardEntry) =>

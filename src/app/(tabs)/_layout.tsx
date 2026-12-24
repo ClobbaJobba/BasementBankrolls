@@ -23,10 +23,10 @@ export default function TabsLayout() {
         sceneStyle: { backgroundColor: colors.background },
       }}
     >
+      <Tabs.Screen name="index" options={{ title: 'Groups' }} />
       <Tabs.Screen name="feed" options={{ title: 'Feed' }} />
       <Tabs.Screen name="stats" options={{ title: 'Stats' }} />
       <Tabs.Screen name="logs" options={{ title: 'Logs' }} />
-      <Tabs.Screen name="index" options={{ title: 'Groups' }} />
       <Tabs.Screen name="players" options={{ title: 'Players' }} />
     </Tabs>
   );

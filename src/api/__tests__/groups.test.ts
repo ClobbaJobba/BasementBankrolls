@@ -18,8 +18,14 @@ test('a bad invite becomes an invalid_invite error', async () => {
 });
 
 test('entering an invite code sends a request', async () => {
-  rpc.mockResolvedValue({ data: [{ group_id: 'g1', group_name: 'Friday', status: 'requested' }], error: null });
-  expect(await requestToJoin('tok')).toEqual({ groupId: 'g1', groupName: 'Friday', status: 'requested' });
+  rpc.mockResolvedValue({ data: [{ group_id: 'g1', group_name: 'Friday', status: 'requested', house_rules: 'No phones', bank_difference_note: null }], error: null });
+  expect(await requestToJoin('tok')).toEqual({
+    groupId: 'g1',
+    groupName: 'Friday',
+    status: 'requested',
+    houseRules: 'No phones',
+    bankDifferenceNote: null,
+  });
   expect(rpc).toHaveBeenCalledWith('request_to_join', { p_token: 'tok' });
 });
 

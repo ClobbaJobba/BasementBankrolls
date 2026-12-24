@@ -1,5 +1,9 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
+import { ActionSheetIOS, Alert } from 'react-native';
+
+import { liftGroupBan, removeGroupMember } from '../../../api/groups';
+import { canRemoveMember } from '../memberActions';
 import { GroupMembersScreen, memberRecords } from '../GroupMembersScreen';
 import { promptGuestName } from '../../people/addGuestFlow';
 
@@ -14,7 +18,11 @@ jest.mock('expo-router', () => ({
 jest.mock('../../../lib/supabase', () => ({ supabase: {} }));
 jest.mock('../../../lib/auth', () => ({ useAuth: () => ({ profile: { id: 'me' } }) }));
 jest.mock('../../../api/account', () => ({ listBlockedIds: () => Promise.resolve([]) }));
+const mockBans = jest.fn();
 jest.mock('../../../api/groups', () => ({
+  listGroupBans: () => mockBans(),
+  liftGroupBan: jest.fn().mockResolvedValue(undefined),
+  removeGroupMember: jest.fn().mockResolvedValue(undefined),
   getGroup: () => Promise.resolve({ id: 'g1', name: 'Friday crew', currency: 'USD' }),
   listGroupMembers: () =>
     Promise.resolve([
@@ -40,6 +48,7 @@ const DAVE = { id: 'gu1', groupId: 'g1', groupName: 'Friday crew', currency: 'US
 
 beforeEach(() => {
   mockPush.mockReset();
+  mockBans.mockReset().mockResolvedValue([]);
   mockGuests.mockReset().mockResolvedValue([DAVE, { ...DAVE, id: 'gu9', groupId: 'other', displayName: 'Elsewhere' }]);
 });
 
@@ -85,4 +94,42 @@ test('the gold + adds a guest and switches to Guests', async () => {
   await fireEvent.press(screen.getByRole('button', { name: 'Add a guest' }));
   await waitFor(() => expect(promptGuestName).toHaveBeenCalledWith('g1', 'Friday crew'));
   expect(await screen.findByText('No guests yet')).toBeTruthy();
+});
+
+test('the owner can remove anyone else, an admin only members', () => {
+  expect(canRemoveMember('owner', 'admin')).toBe(true);
+  expect(canRemoveMember('owner', 'member')).toBe(true);
+  expect(canRemoveMember('admin', 'member')).toBe(true);
+  expect(canRemoveMember('admin', 'admin')).toBe(false);
+  expect(canRemoveMember('admin', 'owner')).toBe(false);
+  expect(canRemoveMember('member', 'member')).toBe(false);
+  expect(canRemoveMember(undefined, 'member')).toBe(false);
+});
+
+test('an admin removes a member and stops them rejoining, but is not offered it for the owner', async () => {
+  const sheet = jest.spyOn(ActionSheetIOS, 'showActionSheetWithOptions').mockImplementation(() => undefined);
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  await render(<GroupMembersScreen />);
+  await fireEvent.press(await screen.findByRole('button', { name: 'Options for Sam' }));
+  expect(sheet.mock.calls[0][0].options).toEqual(['View profile', 'Compare with me', 'Block', 'Report', 'Cancel']);
+  await fireEvent.press(screen.getByRole('button', { name: 'Options for Ed' }));
+  const [opts, choose] = sheet.mock.calls[1];
+  choose(opts.options.indexOf('Remove from group'));
+  expect(alert.mock.calls[0][0]).toBe('Remove Ed from Friday crew?');
+  const buttons = alert.mock.calls[0][2] as { text: string; onPress?: () => void }[];
+  buttons.find((b) => b.text === "Remove and don't let them rejoin")?.onPress?.();
+  await waitFor(() => expect(removeGroupMember).toHaveBeenCalledWith('g1', 'ed', true));
+  sheet.mockRestore();
+  alert.mockRestore();
+});
+
+test("people who can't rejoin are listed, and can be allowed back", async () => {
+  mockBans.mockResolvedValue([{ userId: 'zed', username: 'zed', displayName: 'Zed', avatarUrl: null }]);
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  await render(<GroupMembersScreen />);
+  expect(await screen.findByText("Can't rejoin · 1")).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Let Zed rejoin' }));
+  (alert.mock.calls[0][2] as { text: string; onPress?: () => void }[]).find((b) => b.text === 'Allow')?.onPress?.();
+  await waitFor(() => expect(liftGroupBan).toHaveBeenCalledWith('g1', 'zed'));
+  alert.mockRestore();
 });

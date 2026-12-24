@@ -17,13 +17,13 @@ test('small groups are placed by the middle of their slot', () => {
   expect(Array.from({ length: 10 }, (_, i) => tierForPosition(i, 10))).toEqual([0, 0, 1, 1, 2, 2, 3, 3, 4, 4]);
 });
 
-test('three players get Shark, Regular, ATM', () => {
-  expect(tierNames(names([500, 0, -500]))).toEqual(['Shark', 'Regular', 'ATM']);
+test('three players get Shark, Regular, Rebuilding', () => {
+  expect(tierNames(names([500, 0, -500]))).toEqual(['Shark', 'Regular', 'Rebuilding']);
 });
 
 test('ten players get two per tier', () => {
   expect(tierNames(names([90, 70, 50, 30, 10, -10, -30, -50, -70, -90]))).toEqual([
-    'Shark', 'Shark', 'Grinder', 'Grinder', 'Regular', 'Regular', 'Fish', 'Fish', 'ATM', 'ATM',
+    'Shark', 'Shark', 'Grinder', 'Grinder', 'Regular', 'Regular', 'Underdog', 'Underdog', 'Rebuilding', 'Rebuilding',
   ]);
 });
 
@@ -47,14 +47,14 @@ test('a one-game view only ranks players who played that game', () => {
   expect(result.notRanked.map((e) => e.displayName)).toEqual(['A']);
 });
 
-test('a Shark must be up and an ATM must be down', () => {
-  expect(tierNames(names([-100, -200, -300]))).toEqual(['Grinder', 'Regular', 'ATM']);
-  expect(tierNames(names([300, 200, 100]))).toEqual(['Shark', 'Regular', 'Fish']);
+test('the top tier must be up and the bottom tier must be down', () => {
+  expect(tierNames(names([-100, -200, -300]))).toEqual(['Grinder', 'Regular', 'Rebuilding']);
+  expect(tierNames(names([300, 200, 100]))).toEqual(['Shark', 'Regular', 'Underdog']);
   expect(tierNames(names([0, 0, 0]))).toEqual(['Grinder', 'Grinder', 'Grinder']);
 });
 
 test('ties share the better tier', () => {
-  expect(tierNames(names([500, 200, 200, -100, -400]))).toEqual(['Shark', 'Grinder', 'Grinder', 'Fish', 'ATM']);
+  expect(tierNames(names([500, 200, 200, -100, -400]))).toEqual(['Shark', 'Grinder', 'Grinder', 'Underdog', 'Rebuilding']);
 });
 
 test('a group without its own tiers uses the defaults', () => {

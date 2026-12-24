@@ -3,7 +3,7 @@ import type { BuyIn, SessionPlayer } from '../../api/types';
 import { supabase } from '../../lib/supabase';
 import type { ChipCounts } from './chips';
 
-addKnownErrors(['invalid_amount', 'session_ended', 'not_in_session', 'not_found', 'wrong_game', 'no_cash_out', 'already_approved', 'invalid_chips']);
+addKnownErrors(['invalid_amount', 'session_ended', 'not_in_session', 'not_found', 'wrong_game', 'no_cash_out', 'already_approved', 'invalid_chips', 'buy_in_above_max', 'buy_in_below_min']);
 
 export async function loadBuyIns(sessionId: string): Promise<BuyIn[]> {
   return unwrap(await supabase.from('buy_ins').select('*').eq('session_id', sessionId).order('created_at'));

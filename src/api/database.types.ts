@@ -415,14 +415,14 @@ isOneToOne: false
                   ]
                 },"groups": {
                   Row: {
-                    "avatar_url": string | null,"created_at": string,"currency": string,"description": string | null,"id": string,"invite_token": string,"is_personal": boolean,"name": string,"owner_id": string | null,"preset_editors": string,"session_starters": string,"tiers": Json | null,"visibility": string
+                    "avatar_url": string | null,"bank_difference_note": string | null,"created_at": string,"currency": string,"description": string | null,"house_rules": string | null,"id": string,"invite_token": string,"is_personal": boolean,"name": string,"owner_id": string | null,"preset_editors": string,"session_starters": string,"tiers": Json | null,"visibility": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "avatar_url"?: string | null,"created_at"?: string,"currency"?: string,"description"?: string | null,"id"?: string,"invite_token": string,"is_personal"?: boolean,"name": string,"owner_id"?: string | null,"preset_editors"?: string,"session_starters"?: string,"tiers"?: Json | null,"visibility"?: string
+                    "avatar_url"?: string | null,"bank_difference_note"?: string | null,"created_at"?: string,"currency"?: string,"description"?: string | null,"house_rules"?: string | null,"id"?: string,"invite_token": string,"is_personal"?: boolean,"name": string,"owner_id"?: string | null,"preset_editors"?: string,"session_starters"?: string,"tiers"?: Json | null,"visibility"?: string
                   }
                   Update: {
-                    "avatar_url"?: string | null,"created_at"?: string,"currency"?: string,"description"?: string | null,"id"?: string,"invite_token"?: string,"is_personal"?: boolean,"name"?: string,"owner_id"?: string | null,"preset_editors"?: string,"session_starters"?: string,"tiers"?: Json | null,"visibility"?: string
+                    "avatar_url"?: string | null,"bank_difference_note"?: string | null,"created_at"?: string,"currency"?: string,"description"?: string | null,"house_rules"?: string | null,"id"?: string,"invite_token"?: string,"is_personal"?: boolean,"name"?: string,"owner_id"?: string | null,"preset_editors"?: string,"session_starters"?: string,"tiers"?: Json | null,"visibility"?: string
                   }
                   Relationships: [
                     {
@@ -769,9 +769,11 @@ isOneToOne: false
 "create_group":
 { Args: { "p_currency"?: string,"p_name": string }; Returns: {
               "avatar_url": string | null,
+"bank_difference_note": string | null,
 "created_at": string,
 "currency": string,
 "description": string | null,
+"house_rules": string | null,
 "id": string,
 "invite_token": string,
 "is_personal": boolean,
@@ -1008,6 +1010,23 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"lift_group_ban":
+{ Args: { "p_group": string; "p_user": string }; Returns: undefined
+                           },
+"list_group_bans":
+{ Args: { "p_group": string }; Returns: {
+              "avatar_url": string | null,"display_name": string,"user_id": string,"username": string
+            }[]
+                           },
+"remove_group_member":
+{ Args: { "p_ban"?: boolean; "p_group": string; "p_user": string }; Returns: undefined
+                           },
+"remove_seat":
+{ Args: { "p_player": string }; Returns: undefined
+                           },
+"set_group_rules":
+{ Args: { "p_bank_difference_note": string; "p_group": string; "p_house_rules": string }; Returns: undefined
+                           },
 "leave_group":
 { Args: { "p_group": string }; Returns: undefined
                            },
@@ -1089,7 +1108,7 @@ isOneToOne: false
                            },
 "request_to_join":
 { Args: { "p_token": string }; Returns: {
-              "group_id": string,"group_name": string,"status": string
+              "bank_difference_note": string | null,"group_id": string,"group_name": string,"house_rules": string | null,"status": string
             }[]
                            },
 "reset_invite_token":
@@ -1259,9 +1278,11 @@ isOneToOne: false
 "update_group_settings":
 { Args: { "p_currency": string,"p_group": string,"p_name": string,"p_preset_editors"?: string | null,"p_session_starters": string }; Returns: {
               "avatar_url": string | null,
+"bank_difference_note": string | null,
 "created_at": string,
 "currency": string,
 "description": string | null,
+"house_rules": string | null,
 "id": string,
 "invite_token": string,
 "is_personal": boolean,
