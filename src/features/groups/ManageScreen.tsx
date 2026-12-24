@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { listGuestClaims } from '../../api/claims';
 import { getGroup, listGroupMembers, listJoinRequests } from '../../api/groups';
+import { listGameNights } from '../../api/nights';
 import { useAuth } from '../../lib/auth';
 import { useAsync } from '../../lib/useAsync';
 import { SectionTitle } from '../../ui/Card';
@@ -12,6 +13,7 @@ import { Screen } from '../../ui/Screen';
 import { ErrorView, Loading } from '../../ui/StateViews';
 import { colors, space } from '../../ui/theme';
 import { Body } from '../../ui/Title';
+import { nightDate } from '../nights/nightText';
 
 /**
  * Manage (route /group/<id>/manage): everything an owner or admin runs a group with, in one
@@ -21,13 +23,14 @@ export function ManageScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { profile } = useAuth();
   const state = useAsync(async () => {
-    const [group, members, requests, claims] = await Promise.all([
+    const [group, members, requests, claims, nights] = await Promise.all([
       getGroup(id),
       listGroupMembers(id),
       listJoinRequests(id),
       listGuestClaims(id).catch(() => []),
+      listGameNights(id).catch(() => []),
     ]);
-    return { group, members, requests, claims };
+    return { group, members, requests, claims, nights };
   }, [id]);
 
   useFocusEffect(
@@ -39,7 +42,7 @@ export function ManageScreen() {
 
   if (state.loading && !state.data) return <Loading />;
   if (!state.data) return <ErrorView onRetry={state.reload} />;
-  const { group, members, requests, claims } = state.data;
+  const { group, members, requests, claims, nights } = state.data;
   const role = members.find((m) => m.userId === profile?.id)?.role;
   if (role !== 'owner' && role !== 'admin') {
     return (
@@ -79,6 +82,7 @@ export function ManageScreen() {
 
       <SectionTitle>Games</SectionTitle>
       <FormGroup>
+        <ManageRow title="Game nights" detail={nights[0] ? `Next: ${nightDate(nights[0].startsAt)}` : 'Nothing scheduled'} onPress={open('nights')} />
         <ManageRow title="Presets and chips" detail="Ready-made stakes and chip stacks" onPress={open('presets')} />
         <ManageRow
           title="Who can start a game"

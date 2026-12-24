@@ -1,8 +1,11 @@
+import { pokerCashGame } from '../poker_cash';
 import type { BuyIn, SessionPlayer } from '../../api/types';
 import { bankNow, cashOutWithDebt, lastPaidBy } from '../poker_cash/bank';
 import { closeChanges, closePayouts, closeTally, tallyLine } from '../poker_cash/closeTable';
 import { acceptedPayments, validatePokerSettings, withoutCredit } from '../poker_cash/settings';
 import { pendingApprovals, summarizePoker } from '../poker_cash/summary';
+
+jest.mock('../../lib/supabase', () => ({ supabase: {} }));
 
 const player = (id: string, cashOut: number | null, approved = true) =>
   ({ id, user_id: `u-${id}`, display_name: id, cash_out_cents: cashOut, cash_out_approved: approved }) as unknown as SessionPlayer;
@@ -56,6 +59,7 @@ test('credit is off unless the host turns it on, and never carries over', () => 
   expect(acceptedPayments({ payments: ['owed', 'cash'] })).toEqual(['cash', 'owed']);
   expect(withoutCredit({ variant: 'NLH', payments: ['cash', 'owed'] })).toEqual({ variant: 'NLH', payments: ['cash'] });
   expect(withoutCredit({ payments: ['owed'] })).toEqual({});
+  expect(pokerCashGame.settingsForNext?.({ payments: ['app', 'owed'] })).toEqual({ payments: ['app'] });
   expect(validatePokerSettings({ payments: [] })).toBe('payments');
   expect(validatePokerSettings({ payments: ['cash'] })).toBeNull();
 });

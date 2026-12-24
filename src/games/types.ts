@@ -59,7 +59,7 @@ export interface GameModule {
   key: GameKind;
   /** Name shown to people, e.g. "Poker". */
   label: string;
-  /** A symbol beside the name on the Start a game page, e.g. "♠". */
+  /** A symbol beside the name on the New game page, e.g. "♠". */
   icon?: string;
   /**
    * Side games would run alongside a session's main game. None do today: every session

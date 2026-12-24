@@ -2,7 +2,7 @@ import { Stack } from 'expo-router';
 
 import { colors } from '../../../../ui/theme';
 
-/** Start a game: pick the game, then set it up, in one sheet with a back button between them. */
+/** New game: start one now or schedule it for later. Now picks the game, then sets it up, in one sheet with a back button between them. */
 export default function StartLayout() {
   return (
     <Stack
@@ -13,7 +13,7 @@ export default function StartLayout() {
         headerTintColor: colors.text,
       }}
     >
-      <Stack.Screen name="index" options={{ title: 'Start a game' }} />
+      <Stack.Screen name="index" options={{ title: 'New game' }} />
       <Stack.Screen name="session" options={{ title: 'Start a session', headerBackTitle: 'Games' }} />
       <Stack.Screen name="log/[kind]" options={{ title: '', headerBackTitle: 'Games' }} />
     </Stack>

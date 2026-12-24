@@ -63,6 +63,9 @@ function RootNavigator() {
         <Stack.Screen name="group/new" options={{ headerShown: true, title: 'Add a group', presentation: 'modal' }} />
         <Stack.Screen name="group/[id]/index" options={{ headerShown: true, title: '' }} />
         <Stack.Screen name="group/[id]/manage" options={{ headerShown: true, title: 'Manage' }} />
+        <Stack.Screen name="group/[id]/nights" options={{ headerShown: true, title: 'Game nights' }} />
+        <Stack.Screen name="night/[id]/index" options={{ headerShown: true, title: 'Game night' }} />
+        <Stack.Screen name="night/[id]/edit" options={{ headerShown: true, title: 'Change this game', presentation: 'modal' }} />
         <Stack.Screen name="group/[id]/presets" options={{ headerShown: true, title: 'Presets and chips' }} />
         <Stack.Screen name="group/[id]/settings" options={{ headerShown: true, title: 'Group settings' }} />
         <Stack.Screen name="group/[id]/members" options={{ headerShown: true, title: 'Members' }} />
