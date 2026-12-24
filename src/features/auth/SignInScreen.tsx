@@ -30,7 +30,7 @@ export function SignInScreen() {
   return (
     <Screen scroll>
       <View style={styles.hero}>
-        <Title>Basement Bankrolls</Title>
+        <Title>Basement Poker</Title>
         <Body muted>Track your home game: buy-ins, flips, leaderboards and bankroll.</Body>
       </View>
       <View style={styles.options}>

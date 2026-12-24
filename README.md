@@ -1,4 +1,4 @@
-# Basement Bankrolls
+# Basement Poker
 
 An iPhone app for tracking poker bankrolls and home game stats with friends.
 

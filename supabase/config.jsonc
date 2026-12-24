@@ -288,11 +288,11 @@
       // ({{ .Token }}) instead of a link. Do the same in the hosted dashboard.
       "template": {
         "magic_link": {
-          "subject": "Your Basement Bankrolls sign-in code",
+          "subject": "Your Basement Poker sign-in code",
           "content_path": "./supabase/templates/email-code.html"
         },
         "confirmation": {
-          "subject": "Your Basement Bankrolls sign-in code",
+          "subject": "Your Basement Poker sign-in code",
           "content_path": "./supabase/templates/email-code.html"
         }
       },

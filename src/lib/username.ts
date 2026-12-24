@@ -18,6 +18,8 @@ const RESERVED = new Set([
   'official',
   'basementbankrolls',
   'basement_bankrolls',
+  'basementpoker',
+  'basement_poker',
   'system',
   'root',
   'null',
