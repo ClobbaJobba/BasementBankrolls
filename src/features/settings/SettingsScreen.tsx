@@ -1,13 +1,14 @@
 import { useState } from 'react';
-import { Alert, Linking } from 'react-native';
+import { Alert, Linking, StyleSheet, Switch, Text, View } from 'react-native';
 
-import { setProfileVisibility } from '../../api/people';
+import { setProfileVisibility, setSuggestMe } from '../../api/people';
 import { useAuth } from '../../lib/auth';
 import { GAMBLING_HELP_URL } from '../../lib/links';
 import { Button } from '../../ui/Button';
 import { SectionTitle } from '../../ui/Card';
 import { Chips } from '../../ui/Chips';
 import { Screen } from '../../ui/Screen';
+import { colors, space } from '../../ui/theme';
 import { Body } from '../../ui/Title';
 import { runDeleteAccountFlow, usesApple } from './deleteAccountFlow';
 
@@ -26,6 +27,15 @@ export function SettingsScreen() {
   async function changeVisibility(v: Visibility) {
     try {
       await setProfileVisibility(v);
+      await refreshProfile();
+    } catch {
+      Alert.alert("Couldn't change that", 'Check your connection and try again.');
+    }
+  }
+
+  async function changeSuggestMe(on: boolean) {
+    try {
+      await setSuggestMe(on);
       await refreshProfile();
     } catch {
       Alert.alert("Couldn't change that", 'Check your connection and try again.');
@@ -69,6 +79,14 @@ export function SettingsScreen() {
           ? 'Anyone can follow you and see your results. Hide a session from its session page.'
           : 'Only friends and followers you approve can see your results.'}
       </Body>
+      <View style={styles.line}>
+        <Text style={styles.label}>Suggest me to people I may know</Text>
+        <Switch
+          value={profile?.suggest_me ?? true}
+          onValueChange={(on) => void changeSuggestMe(on)}
+          accessibilityLabel="Suggest me to people I may know"
+        />
+      </View>
       <SectionTitle>Support</SectionTitle>
       <Body muted>If poker stops being fun for you or someone you know, free and confidential help is available in the US by phone, text or chat.</Body>
       <Button title="Problem gambling help" variant="secondary" onPress={() => void Linking.openURL(GAMBLING_HELP_URL)} />
@@ -77,3 +95,8 @@ export function SettingsScreen() {
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  line: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md },
+  label: { color: colors.text, fontSize: 16, flexShrink: 1 },
+});

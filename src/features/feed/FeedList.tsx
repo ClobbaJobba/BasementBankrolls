@@ -1,5 +1,5 @@
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { getFeed, markFeedSeen, type FeedFilters, type FeedPost as Post, type FeedView } from '../../api/feed';
@@ -19,6 +19,8 @@ import { FeedPost } from './FeedPost';
 import { newlySeen, splitBySeen, type Viewport } from './seen';
 
 const PAGE = 20;
+/** A suggestion card goes after every this many posts. */
+export const SUGGEST_EVERY = 8;
 
 async function withUrls(posts: Post[], hostedBy?: string) {
   const paths = posts.flatMap((p) => p.players.flatMap((pl) => pl.photos.map((ph) => ph.path)));
@@ -46,6 +48,7 @@ export function FeedList({
   filters,
   viewport,
   months,
+  suggestions,
 }: {
   view: FeedView;
   userId?: string;
@@ -56,6 +59,8 @@ export function FeedList({
   months?: boolean;
   filters?: FeedFilters;
   viewport?: Viewport;
+  /** Suggestion cards, one after every SUGGEST_EVERY posts (never first); with no posts, they fill the feed. */
+  suggestions?: ReactNode[];
 }) {
   const { profile } = useAuth();
   const filterKey = JSON.stringify(filters ?? {});
@@ -130,7 +135,14 @@ export function FeedList({
     }
   }
 
-  const render = (p: Post, track: boolean) => (
+  // One suggestion card after every SUGGEST_EVERY posts; `n` is where the post is drawn, from 1 (0: no card).
+  const slots = suggestions ?? [];
+  const afterPost = (n: number) => {
+    const slot = n > 0 && n % SUGGEST_EVERY === 0 ? slots[n / SUGGEST_EVERY - 1] : undefined;
+    return slot ? <View key={`suggestion:${n}`}>{slot}</View> : null;
+  };
+
+  const render = (p: Post, track: boolean, n = 0) => [
     <View
       key={postKey(p)}
       onLayout={
@@ -140,10 +152,22 @@ export function FeedList({
       }
     >
       <FeedPost post={p} urls={urls} myUserId={profile?.id ?? null} onChange={refresh} tagKind={!!userId} />
-    </View>
-  );
+    </View>,
+    afterPost(n),
+  ];
 
-  if (posts.length === 0) return empty ? <EmptyState {...empty} /> : <Body muted>{emptyText}</Body>;
+  if (posts.length === 0) {
+    const fallback = empty ? <EmptyState {...empty} /> : <Body muted>{emptyText}</Body>;
+    if (slots.length === 0) return fallback;
+    return (
+      <>
+        {fallback}
+        {slots.map((slot, i) => (
+          <View key={`suggestion:${i}`}>{slot}</View>
+        ))}
+      </>
+    );
+  }
 
   if (!viewport && months && userId) {
     return (
@@ -171,7 +195,7 @@ export function FeedList({
   if (!viewport) {
     return (
       <>
-        {posts.map((p) => render(p, false))}
+        {posts.map((p, i) => render(p, false, i + 1))}
         {canLoadMore ? <Button title="Load more" variant="secondary" onPress={loadMore} busy={loadingMore} /> : null}
       </>
     );
@@ -181,9 +205,9 @@ export function FeedList({
   return (
     <>
       {unseen.length > 0 ? <Divider text={`Unseen · ${unseen.length}`} /> : <Text style={styles.caughtUp}>{"You're all caught up"}</Text>}
-      {unseen.map((p) => render(p, true))}
+      {unseen.map((p, i) => render(p, true, i + 1))}
       {seen.length > 0 ? <Divider text="Old logs" /> : null}
-      {seen.map((p) => render(p, false))}
+      {seen.map((p, i) => render(p, false, unseen.length + i + 1))}
       {canLoadMore ? <Button title="Load more" variant="secondary" onPress={loadMore} busy={loadingMore} /> : null}
     </>
   );

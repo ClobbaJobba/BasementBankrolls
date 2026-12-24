@@ -25,7 +25,7 @@ test('pinned view tabs, skeleton posts while loading, then a friendly empty card
   expect(await screen.findByText('Your feed is quiet')).toBeTruthy();
   expect(screen.queryByLabelText('Loading')).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: 'Find people' }));
-  expect(mockPush).toHaveBeenCalledWith('/find-people');
+  expect(mockPush).toHaveBeenCalledWith('/find');
 });
 
 test('the Sessions tab points to Groups when empty', async () => {

@@ -2,10 +2,14 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 
 import type { FeedView } from '../../api/feed';
+import { listPeopleYouMayKnow } from '../../api/people';
+import { useAsync } from '../../lib/useAsync';
 import type { EmptyStateProps } from '../../ui/EmptyState';
 import { Screen } from '../../ui/Screen';
 import { SegmentedTabs } from '../../ui/SegmentedTabs';
+import { PeopleYouMayKnowCard } from '../people/PeopleSuggestions';
 import { FeedList } from './FeedList';
+import { chunk } from './suggestions';
 import type { Viewport } from './seen';
 
 const VIEWS: readonly FeedView[] = ['all', 'sessions', 'people'];
@@ -16,7 +20,7 @@ const emptyText: Record<FeedView, string> = {
   people: "Sessions you, your friends and people you follow play in show up here, one post per session, plus their personal logs.",
 };
 
-const findPeople = { title: 'Find people', onPress: () => router.push('/find-people') };
+const findPeople = { title: 'Find people', onPress: () => router.push('/find') };
 const emptyCard: Record<FeedView, EmptyStateProps> = {
   all: { emoji: '🃏', title: 'Your feed is quiet', text: emptyText.all, action: findPeople },
   sessions: { emoji: '🎲', title: 'No sessions yet', text: emptyText.sessions, action: { title: 'Go to Groups', onPress: () => router.navigate('/') } },
@@ -31,6 +35,10 @@ const emptyCard: Record<FeedView, EmptyStateProps> = {
 export function FeedScreen() {
   const [view, setView] = useState<FeedView>('all');
   const [viewport, setViewport] = useState<Viewport>({ top: 0, height: 0 });
+  // Suggestions go in All only, a card of people you may know about every eight posts.
+  const people = useAsync(() => listPeopleYouMayKnow(18).catch(() => []), []);
+  const suggestions =
+    view === 'all' ? chunk(people.data ?? [], 6).map((group, i) => <PeopleYouMayKnowCard key={`people:${i}`} people={group} />) : undefined;
   return (
     <Screen
       scroll
@@ -47,7 +55,11 @@ export function FeedScreen() {
         },
       }}
     >
-      <FeedList key={view} view={view} emptyText={emptyText[view]} empty={emptyCard[view]} viewport={viewport.height > 0 ? viewport : undefined} />
+      <FeedList
+        key={view}
+        view={view} emptyText={emptyText[view]} empty={emptyCard[view]} viewport={viewport.height > 0 ? viewport : undefined}
+        suggestions={suggestions}
+      />
     </Screen>
   );
 }
