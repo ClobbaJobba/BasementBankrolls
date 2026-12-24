@@ -62,6 +62,14 @@ test('starting poker with no preset is the default', async () => {
   expect(mockReplace).toHaveBeenCalledWith('/session/s9');
 });
 
+test('you can host without playing', async () => {
+  await render(<NewSessionScreen />);
+  await fireEvent.press(await screen.findByRole('tab', { name: 'Just hosting' }));
+  expect(screen.getByText("No preset · you'll host, not playing")).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Start session' }));
+  await waitFor(() => expect(start).toHaveBeenCalledWith('g1', { gameKind: 'poker_cash', presetId: undefined, moneyMode: 'bank', playing: false }));
+});
+
 test('you can pick a preset', async () => {
   await render(<NewSessionScreen />);
   await fireEvent.press(await screen.findByRole('radio', { name: 'Friday 1/2' }));

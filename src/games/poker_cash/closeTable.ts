@@ -1,0 +1,67 @@
+import { parseMoney } from '../../lib/money';
+import type { PokerPlayerLine } from './summary';
+
+export interface CloseTally {
+  /** Final chips by player id, for everyone whose box is filled in. */
+  counted: Record<string, number>;
+  /** Players whose box has something in it that isn't an amount. */
+  invalid: string[];
+  /** How many boxes are still empty. */
+  missing: number;
+  /** Everything counted so far, minus the pot. 0 with nothing missing means it adds up. */
+  difference: number;
+}
+
+/** Adds up the final chips typed so far (`typed`: player id to text; an empty box isn't counted yet). */
+export function closeTally(lines: PokerPlayerLine[], typed: Record<string, string>): CloseTally {
+  const counted: Record<string, number> = {};
+  const invalid: string[] = [];
+  let missing = 0;
+  let sum = 0;
+  for (const { player } of lines) {
+    const text = (typed[player.id] ?? '').trim();
+    if (!text) {
+      missing += 1;
+      continue;
+    }
+    const r = parseMoney(text);
+    if (r.ok) {
+      counted[player.id] = r.cents;
+      sum += r.cents;
+    } else {
+      invalid.push(player.id);
+    }
+  }
+  return { counted, invalid, missing, difference: sum - lines.reduce((s, l) => s + l.buyInTotal, 0) };
+}
+
+/** The line at the bottom of Close the table, which changes as you type. */
+export function tallyLine(t: CloseTally, money: (cents: number) => string): string {
+  if (t.invalid.length > 0) return "One of these doesn't look like an amount.";
+  if (t.missing > 0) {
+    const who = `${t.missing} ${t.missing === 1 ? 'player' : 'players'} to go`;
+    return t.difference > 0 ? `${money(t.difference)} more than the buy-ins already · ${who}` : `${money(-t.difference)} still to count · ${who}`;
+  }
+  if (t.difference === 0) return 'It adds up.';
+  return `${money(Math.abs(t.difference))} ${t.difference > 0 ? 'more' : 'less'} than the buy-ins`;
+}
+
+/**
+ * What saving has to do: cash-outs that are new or different, and ones already right that
+ * only need approving. Untouched ones are left alone, so their counted chips stay.
+ */
+export function closeChanges(
+  lines: PokerPlayerLine[],
+  counted: Record<string, number>,
+  canApprove: (line: PokerPlayerLine) => boolean,
+): { set: { playerId: string; cents: number }[]; approve: string[] } {
+  const set: { playerId: string; cents: number }[] = [];
+  const approve: string[] = [];
+  for (const line of lines) {
+    const cents = counted[line.player.id];
+    if (cents === undefined) continue;
+    if (cents !== line.cashOut) set.push({ playerId: line.player.id, cents });
+    else if (!line.approved && canApprove(line)) approve.push(line.player.id);
+  }
+  return { set, approve };
+}

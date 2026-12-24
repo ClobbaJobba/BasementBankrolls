@@ -20,18 +20,26 @@ import {
   approveBuyIns,
   approveCashOut,
   removeBuyIn,
+  setBankFloat,
+  setBuyInPaidBy,
   setCashOut,
+  setCashOuts,
 } from "./api";
 import { ActivityLog } from "./ActivityLog";
+import { cashOutWithDebt, lastPaidBy, owedOn, PAID_BY, paidByLabel, paidByOf, type PaidBy } from "./bank";
+import { BankCard } from "./BankCard";
 import { addCounts, chipLedger, chipsOf, countsOf, describeCounts, standardCounts, type ChipCounts } from "./chips";
 import { ChipLedgerCard } from "./ChipLedgerCard";
 import { useChipCount } from "./ChipCountSheet";
+import { closeChanges } from "./closeTable";
+import { CloseTableSheet } from "./CloseTableSheet";
+import { pokerData } from "./data";
 import { buyInLimit, describePokerSettings, type PokerSettings } from "./settings";
 import { pendingApprovals, summarizePoker, unaccountedFor, type PendingApproval, type PokerPlayerLine, type PokerSummary } from "./summary";
 
 type PanelTab = "table" | "pot" | "activity" | "host";
 const PLAYER_TABS: readonly PanelTab[] = ["table", "pot", "activity"];
-/** Whoever runs a live session gets one more tab, for everything only they can do. */
+/** Whoever runs a live session (host or co-host) gets one more tab, for everything only they can do. */
 const HOST_TABS: readonly PanelTab[] = [...PLAYER_TABS, "host"];
 
 /** "1 buy-in", "3 buy-ins". */
@@ -57,6 +65,16 @@ interface MenuItem {
   destructive?: boolean;
 }
 
+/** The line about what a player owes on buy-ins, for them and whoever runs the table, or null. */
+export function debtLine(line: PokerPlayerLine, money: (cents: number) => string): string | null {
+  const owed = owedOn(line.buyIns);
+  if (owed === 0) return null;
+  if (line.cashOut === null) return `Owes ${money(owed)}`;
+  const { pay, stillOwes } = cashOutWithDebt(line.cashOut, owed);
+  if (stillOwes > 0) return `Still owes ${money(stillOwes)}`;
+  return pay > 0 ? `Owed ${money(owed)}, so gets ${money(pay)}` : `Owed ${money(owed)}, all square`;
+}
+
 /** The cash-out prompt's message: what's left in the pot for this player to claim. */
 export function potMessage(unaccounted: number, money: (cents: number) => string): string {
   if (unaccounted < 0) {
@@ -67,19 +85,25 @@ export function potMessage(unaccounted: number, money: (cents: number) => string
 
 export function PokerPanel(view: SessionView) {
   const { players, gameData, currency, me, isOwner, session, refresh } = view;
-  const buyIns = (gameData.poker_cash as BuyIn[] | undefined) ?? [];
+  const { buyIns, edits, floatCents } = pokerData(gameData);
   const summary = summarizePoker(players, buyIns);
   const live = session.status === "live";
   const settings = (session.settings ?? {}) as PokerSettings;
   const money = (c: number, sign = false) => formatMoney(c, currency, { sign });
   const chips = chipsOf(settings);
   const chipCount = useChipCount();
-  const hosting = isOwner && live;
+  // Co-hosts run the table too; only their own numbers wait for the host.
+  const isCohost = !!view.isCohost && live;
+  const runs = isOwner || isCohost;
+  const hosting = runs && live;
+  // With a bank, each buy-in is marked cash, app or owed. Settling up after has no box to track.
+  const hasBank = session.money_mode === "bank";
   // A host who isn't playing has nothing on the table to look at first, so they start on Host.
   const [picked, setTab] = useState<PanelTab>(hosting && !me ? "host" : "table");
   // The Host tab goes away when the session ends or is handed over.
   const tab = picked === "host" && !hosting ? "table" : picked;
   const [approving, setApproving] = useState<string | null>(null);
+  const [closing, setClosing] = useState(false);
   // Chips by colour: what went in with counted buy-ins against what came out.
   const ledger = chips.length > 0 ? chipLedger(chips, buyIns, players) : null;
 
@@ -110,6 +134,21 @@ export function PokerPanel(view: SessionView) {
     return cents === null ? null : { cents, counts: null };
   }
 
+  /** Asks how a buy-in is being paid, with the player's last choice first. Null if cancelled. */
+  function askPaidBy(title: string, choices: readonly PaidBy[], last: PaidBy | null = null): Promise<PaidBy | null> {
+    const ordered = [...choices].sort((a, b) => Number(b === last) - Number(a === last));
+    return new Promise((resolve) =>
+      ActionSheetIOS.showActionSheetWithOptions(
+        {
+          title,
+          options: [...ordered.map((p) => (p === last ? `${paidByLabel(p)} (same as last time)` : paidByLabel(p))), "Cancel"],
+          cancelButtonIndex: ordered.length,
+        },
+        (index) => resolve(ordered[index] ?? null),
+      ),
+    );
+  }
+
   /** Runs an action and reloads; returns false (after saying why) if it failed. */
   async function act(action: () => Promise<unknown>): Promise<boolean> {
     try {
@@ -125,15 +164,18 @@ export function PokerPanel(view: SessionView) {
   /** Everything one seat can do, and what's waiting on it. */
   function seat(line: PokerPlayerLine) {
     const isMe = line.player.id === me?.id;
-    const canEdit = (isOwner || isMe) && (live || isOwner);
+    const canEdit = (runs || isMe) && (live || isOwner);
+    // What you enter here counts as approved: the host's always, a co-host's for anyone but themselves.
+    const approves = isOwner || (isCohost && !isMe);
     const name = isMe ? `${line.player.display_name} (you)` : line.player.display_name;
     const pendingBuyIns = line.buyIns.filter((b) => !b.approved);
     const pendingCents = pendingBuyIns.reduce((sum, b) => sum + b.amount_cents, 0);
     const cashOutPending = line.cashOut !== null && !line.approved;
-    // Once the host approves a number, only the host can change it.
+    // Once a number is approved, only someone who could approve it can change it.
     const lastBuyIn = line.buyIns[line.buyIns.length - 1];
-    const canUndoBuyIn = !!lastBuyIn && (isOwner || !lastBuyIn.approved);
-    const canCashOut = isOwner || !line.approved;
+    const canUndoBuyIn = !!lastBuyIn && (approves || !lastBuyIn.approved);
+    const canCashOut = approves || !line.approved;
+    const owed = owedOn(line.buyIns);
     const cashOutTitle = line.cashOut === null ? "Cash out" : "Change cash-out";
 
     const buyInAction = async () => {
@@ -143,7 +185,13 @@ export function PokerPanel(view: SessionView) {
         confirm: "Buy in",
       });
       if (r === null) return;
-      const save = () => act(() => addBuyIn(line.player.id, r.cents, r.counts));
+      const save = async () => {
+        if (!hasBank) return act(() => addBuyIn(line.player.id, r.cents, r.counts));
+        const who = isMe ? "you" : line.player.display_name;
+        const paidBy = await askPaidBy(`How ${isMe ? "are" : "is"} ${who} paying ${money(r.cents)}?`, PAID_BY, lastPaidBy(line.buyIns));
+        if (paidBy === null) return false;
+        return act(() => addBuyIn(line.player.id, r.cents, r.counts, paidBy));
+      };
       const broken = buyInLimit(settings, r.cents, line.buyIns.length === 0);
       if (broken === null) {
         await save();
@@ -154,7 +202,7 @@ export function PokerPanel(view: SessionView) {
           ? `This game's maximum buy-in is ${money(settings.maxBuyInCents ?? 0)}.`
           : `This game's minimum buy-in is ${money(settings.minBuyInCents ?? 0)}.`;
       const title = broken === "above_max" ? "Over the maximum" : "Under the minimum";
-      if (!isOwner) {
+      if (!approves) {
         Alert.alert(title, `${limit} The host can add a different amount for you.`);
         return;
       }
@@ -184,11 +232,19 @@ export function PokerPanel(view: SessionView) {
       if (r === null) return;
       const { cents, counts } = r;
       if (!isMe) {
-        await act(() => setCashOut(line.player.id, cents, counts));
+        const saved = await act(() => setCashOut(line.player.id, cents, counts));
+        // They still owe for a buy-in: say what to actually hand them.
+        if (saved && owed > 0) {
+          const { pay, stillOwes } = cashOutWithDebt(cents, owed);
+          Alert.alert(
+            stillOwes > 0 ? `${line.player.display_name} still owes ${money(stillOwes)}` : `Pay ${line.player.display_name} ${money(pay)}`,
+            `They owed ${money(owed)} and cashed out ${money(cents)}.`,
+          );
+        }
         return;
       }
       // Your own cash-out: confirm it, then open your note and photos.
-      Alert.alert(`Cash out ${money(cents)}?`, isOwner ? undefined : "The host approves it, and you're free to join another session.", [
+      Alert.alert(`Cash out ${money(cents)}?`, approves ? undefined : "The host approves it, and you're free to join another session.", [
         { text: "Cancel", style: "cancel" },
         {
           text: "Cash out",
@@ -204,25 +260,48 @@ export function PokerPanel(view: SessionView) {
         { text: "Remove", style: "destructive", onPress: () => void act(() => removeBuyIn(lastBuyIn.id)) },
       ]);
 
-    // A seat nothing has happened on yet can be taken away. The host's own stays while they run the session.
+    // They've paid up: every buy-in they owed for is marked with how they paid.
+    const paidUp = async () => {
+      const how = await askPaidBy(`How did ${line.player.display_name} pay?`, ["cash", "app"]);
+      if (how === null) return;
+      await act(async () => {
+        for (const b of line.buyIns.filter((x) => paidByOf(x) === "owed")) await setBuyInPaidBy(b.id, how);
+      });
+    };
+    const lastPaid = lastBuyIn ? paidByOf(lastBuyIn) : null;
+    const changePaidBy = async () => {
+      const how = await askPaidBy(`How was the ${money(lastBuyIn.amount_cents)} buy-in paid?`, PAID_BY);
+      if (how !== null) await act(() => setBuyInPaidBy(lastBuyIn.id, how));
+    };
+
+    // A seat nothing has happened on yet can be taken away. Only the host can give up the host's.
     const isHostSeat = !!line.player.user_id && line.player.user_id === session.owner_id;
     const canRemoveSeat =
-      live && !!view.onRemoveSeat && (isOwner || isMe) && !isHostSeat && line.buyIns.length === 0 && line.cashOut === null;
+      live && !!view.onRemoveSeat && (isMe || (runs && !isHostSeat)) && line.buyIns.length === 0 && line.cashOut === null;
     const removeSeat = () => view.onRemoveSeat?.(line.player);
+
+    const bankItems: MenuItem[] = [];
+    if (hasBank && approves && canEdit && lastBuyIn) {
+      const { stillOwes } = cashOutWithDebt(line.cashOut ?? 0, owed);
+      if (stillOwes > 0) bankItems.push({ label: `Paid what ${isMe ? "you" : "they"} owe (${money(stillOwes)})`, run: () => void paidUp() });
+      bankItems.push({ label: `Last buy-in paid by: ${lastPaid ? paidByLabel(lastPaid) : "Not marked"}`, run: () => void changePaidBy() });
+    }
 
     // The host runs everyone else from a "..." menu, so the screen stays calm.
     const menu: MenuItem[] = [];
-    if (isOwner && canEdit && !isMe) {
+    if (runs && canEdit && !isMe) {
       if (pendingBuyIns.length > 0)
         menu.push({ label: `Approve buy-ins (${money(pendingCents)})`, run: () => void act(() => approveBuyIns(line.player.id)) });
       if (cashOutPending)
         menu.push({ label: `Approve cash-out (${money(line.cashOut ?? 0)})`, run: () => void act(() => approveCashOut(line.player.id)) });
       menu.push({ label: "Add buy-in", run: () => void buyInAction() });
       menu.push({ label: line.cashOut === null ? "Cash out" : "Edit cash-out", run: () => void cashOutAction() });
+      menu.push(...bankItems);
       if (canUndoBuyIn) menu.push({ label: "Undo last buy-in", run: undoAction, destructive: true });
       if (canRemoveSeat) menu.push({ label: "Take off the table", run: removeSeat, destructive: true });
-    } else if (isOwner && canEdit && canUndoBuyIn) {
-      menu.push({ label: "Undo last buy-in", run: undoAction, destructive: true });
+    } else if (isOwner && canEdit) {
+      menu.push(...bankItems);
+      if (canUndoBuyIn) menu.push({ label: "Undo last buy-in", run: undoAction, destructive: true });
     }
     const showMenu = () => {
       const options = [...menu.map((m) => m.label), "Cancel"];
@@ -251,8 +330,8 @@ export function PokerPanel(view: SessionView) {
   const mine = seats.find((s) => s.isMe) ?? null;
   const playing = summary.lines.filter((l) => l.cashOut === null).length;
   const cashedOut = summary.lines.reduce((sum, l) => sum + (l.cashOut ?? 0), 0);
-  // What's waiting on the host across the table, e.g. "Ryan's buy-in · Ethan's cash-out".
-  const approvals = isOwner ? pendingApprovals(summary, session.owner_id) : [];
+  // What's waiting on you across the table, e.g. "Ryan's buy-in · Ethan's cash-out".
+  const approvals = runs ? pendingApprovals(summary, session.owner_id, me?.user_id) : [];
   const waitingOnHost = approvals.map((a) => `${a.line.player.display_name}'s ${a.kind === "buy_in" ? "buy-in" : "cash-out"}`);
   const board: ScoreBoardRow[] = [
     { label: "Pot", value: money(summary.pot), tone: "gold" },
@@ -266,9 +345,30 @@ export function PokerPanel(view: SessionView) {
   ];
   const stakes = [describePokerSettings(settings, currency), session.money_mode === "settle" ? "Settle up" : "Bank"].join(" · ");
 
+  const bankCard = (
+    <BankCard summary={summary} floatCents={floatCents} currency={currency} onSetFloat={(cents) => act(() => setBankFloat(session.id, cents))} />
+  );
+
+  /** Saves everyone's final chips, then approves the ones that were already right. */
+  const closeTable = (counted: Record<string, number>) =>
+    act(async () => {
+      const changes = closeChanges(summary.lines, counted, (l) => isOwner || l.player.id !== me?.id);
+      if (changes.set.length > 0) await setCashOuts(session.id, changes.set);
+      for (const id of changes.approve) await approveCashOut(id);
+    });
+
   return (
     <View style={styles.wrap}>
       {chipCount.sheet}
+      {closing && hosting ? (
+        <CloseTableSheet
+          lines={summary.lines}
+          currency={currency}
+          lockedId={!isOwner && mine?.line.approved ? me?.id : null}
+          onSave={closeTable}
+          onClose={() => setClosing(false)}
+        />
+      ) : null}
       <View style={[styles.hero, live && styles.heroLive]}>
         {view.hero}
         <Text style={styles.detail}>{stakes}</Text>
@@ -288,14 +388,15 @@ export function PokerPanel(view: SessionView) {
             {mine.waiting.length > 0 ? (
               <Text style={styles.pending}>{`Waiting for the host to approve: ${mine.waiting.join(" and ")}`}</Text>
             ) : null}
+            {debtLine(mine.line, money) ? <Text style={styles.pending}>{debtLine(mine.line, money)}</Text> : null}
             {mine.canUndoBuyIn && !isOwner ? (
               <Pressable accessibilityRole="button" accessibilityLabel="Undo buy-in" onPress={mine.undoAction} hitSlop={8}>
                 <Text style={styles.link}>Undo buy-in</Text>
               </Pressable>
             ) : null}
             {mine.canRemoveSeat ? (
-              <Pressable accessibilityRole="button" accessibilityLabel="Leave session" onPress={mine.removeSeat} hitSlop={8}>
-                <Text style={styles.link}>Joined by mistake? Leave session</Text>
+              <Pressable accessibilityRole="button" accessibilityLabel={isOwner ? "Give up your seat" : "Leave session"} onPress={mine.removeSeat} hitSlop={8}>
+                <Text style={styles.link}>{isOwner ? "Not playing? Give up your seat" : "Joined by mistake? Leave session"}</Text>
               </Pressable>
             ) : null}
           </>
@@ -315,7 +416,7 @@ export function PokerPanel(view: SessionView) {
       {summary.difference !== null && summary.difference !== 0 ? (
         <View style={styles.alert}>
           <Text style={styles.warning} accessibilityRole="alert">
-            {`Cash-outs are ${money(Math.abs(summary.difference))} ${summary.difference > 0 ? "over" : "under"} the buy-ins. The host needs to fix the numbers before the session can end.`}
+            {`Cash-outs are ${money(Math.abs(summary.difference))} ${summary.difference > 0 ? "over" : "under"} the buy-ins.${live ? " The host can fix the numbers, or end with the difference written down." : " Nobody's result was changed."}`}
           </Text>
         </View>
       ) : null}
@@ -353,6 +454,8 @@ export function PokerPanel(view: SessionView) {
             />
             {ledger ? null : <ScoreBoard rows={potExtras(summary, buyIns, money)} />}
           </View>
+          {/* Once it has ended there's no Host tab, so the host finds the bank here. */}
+          {hasBank && isOwner && !live ? bankCard : null}
           {ledger ? <ChipLedgerCard ledger={ledger} allCashedOut={summary.allCashedOut} /> : null}
         </>
       ) : tab === "host" ? (
@@ -362,10 +465,14 @@ export function PokerPanel(view: SessionView) {
             {approvals.length === 0 ? <Text style={styles.nothing}>Nothing waiting. New buy-ins and cash-outs show up here.</Text> : null}
             {approvals.map((a, i) => renderApproval(a, i === 0))}
           </View>
+          {summary.lines.length > 0 ? (
+            <Button title="Close the table" onPress={() => setClosing(true)} />
+          ) : null}
+          {hasBank ? bankCard : null}
           {view.hostTools}
         </>
       ) : (
-        <ActivityLog players={players} buyIns={buyIns} currency={currency} startedAt={session.started_at} myPlayerId={me?.id} full />
+        <ActivityLog players={players} buyIns={buyIns} edits={edits} currency={currency} startedAt={session.started_at} myPlayerId={me?.id} full />
       )}
     </View>
   );
@@ -430,7 +537,8 @@ export function PokerPanel(view: SessionView) {
               {l}
             </Text>
           ))}
-          {st.waiting.length > 0 && isOwner && !st.isMe ? <Text style={styles.pending}>{`To approve: ${st.waiting.join(" and ")}`}</Text> : null}
+          {runs && !st.isMe && debtLine(line, money) ? <Text style={styles.pending}>{debtLine(line, money)}</Text> : null}
+          {st.waiting.length > 0 && runs && !st.isMe ? <Text style={styles.pending}>{`To approve: ${st.waiting.join(" and ")}`}</Text> : null}
         </View>
         {line.result !== null ? (
           <Text style={[styles.result, line.result >= 0 ? styles.win : styles.loss]}>{money(line.result, true)}</Text>
@@ -467,9 +575,11 @@ export function PokerPanel(view: SessionView) {
 function messageFor(code: string): string {
   switch (code) {
     case "not_allowed":
-      return "Only the player or the session owner can change these numbers.";
+      return "Only the player, the host or a co-host can change these numbers.";
+    case "own_numbers":
+      return "The host has to approve your own numbers.";
     case "session_ended":
-      return "This session has ended. Only its owner can fix numbers now.";
+      return "This session has ended. Only its host can fix numbers now.";
     case "invalid_amount":
       return "That amount is not allowed.";
     case "invalid_chips":

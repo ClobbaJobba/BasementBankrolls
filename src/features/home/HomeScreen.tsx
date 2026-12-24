@@ -193,17 +193,17 @@ export function HomeScreen() {
   );
 }
 
-/** What the live session you host is waiting on you for, or null when it's nothing (or not yours to run). */
+/** What the live session you host or co-host is waiting on you for, or null when it's nothing (or not yours to run). */
 export async function countToApprove(myId: string | undefined): Promise<{ sessionId: string; groupName: string; count: number } | null> {
   const live = await getMyLiveSession();
   if (!live || !myId) return null;
   const data = await loadSession(live.sessionId);
-  if (data.session.owner_id !== myId) return null;
-  const count = gamesForSession(data.session).reduce((n, g) => n + (g.waitingOnHost?.(data) ?? 0), 0);
+  if (data.session.owner_id !== myId && !data.cohosts.some((c) => c.userId === myId)) return null;
+  const count = gamesForSession(data.session).reduce((n, g) => n + (g.waitingOnHost?.({ ...data, myUserId: myId }) ?? 0), 0);
   return count > 0 ? { sessionId: live.sessionId, groupName: live.groupName, count } : null;
 }
 
-/** The live session you're in, Stats-hero style: the group, a LIVE badge, and a running clock. */
+/** The live session you're in (playing, or running it without a seat), Stats-hero style: the group, a LIVE badge, and a running clock. */
 function LiveCard({ sessionId, groupName, startedAt, avatarPath }: { sessionId: string; groupName: string; startedAt: string; avatarPath?: string | null }) {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
@@ -227,8 +227,8 @@ function LiveCard({ sessionId, groupName, startedAt, avatarPath }: { sessionId: 
           <Text style={styles.names}>{`Started ${started.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`}</Text>
         </View>
       </View>
-      <Text style={styles.label}>You’re at the table</Text>
-      <Text style={styles.clock} accessibilityLabel={`Playing for ${clockSince(started, now)}`}>
+      <Text style={styles.label}>Session clock</Text>
+      <Text style={styles.clock} accessibilityLabel={`Running for ${clockSince(started, now)}`}>
         {clockSince(started, now)}
       </Text>
       <Button title="Back to the table" onPress={() => router.push(`/session/${sessionId}`)} />

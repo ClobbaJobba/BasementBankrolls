@@ -1,7 +1,7 @@
-import type { BuyIn } from '../../api/types';
 import { formatMoney, moneyTone } from '../../lib/money';
 import type { GameModule } from '../types';
-import { loadBuyIns } from './api';
+import { loadPoker } from './api';
+import { pokerData } from './data';
 import { PokerPanel } from './PokerPanel';
 import { describePokerSettings, type PokerSettings } from './settings';
 import { pendingApprovals, summarizePoker } from './summary';
@@ -12,15 +12,15 @@ export const pokerCashGame: GameModule = {
   icon: '♠',
   isSideGame: false,
   describeSettings: (settings, currency) => describePokerSettings((settings ?? {}) as PokerSettings, currency),
-  load: loadBuyIns,
-  realtimeTables: ['buy_ins'],
+  load: loadPoker,
+  realtimeTables: ['buy_ins', 'buy_in_payments', 'session_banks', 'poker_edits'],
   Panel: PokerPanel,
   preview: ({ players, gameData }) => {
-    const summary = summarizePoker(players, (gameData.poker_cash as BuyIn[] | undefined) ?? []);
+    const summary = summarizePoker(players, pokerData(gameData).buyIns);
     return Object.fromEntries(summary.lines.map((l) => [l.player.id, l.result]));
   },
-  waitingOnHost: ({ session, players, gameData }) =>
-    pendingApprovals(summarizePoker(players, (gameData.poker_cash as BuyIn[] | undefined) ?? []), session.owner_id).length,
+  waitingOnHost: ({ session, players, gameData, myUserId }) =>
+    pendingApprovals(summarizePoker(players, pokerData(gameData).buyIns), session.owner_id, myUserId).length,
   detailLine: (detail, currency) => {
     const out = detail.cashOutCents === null || detail.cashOutCents === undefined ? '–' : formatMoney(detail.cashOutCents, currency);
     return `In ${formatMoney(detail.buyInCents ?? 0, currency)} · out ${out}`;
@@ -44,7 +44,7 @@ export const pokerCashGame: GameModule = {
     entries: detail.buyInCount ?? (detail.buyInCents ? 1 : 0),
   }),
   sessionDetails: ({ players, gameData }) => {
-    const summary = summarizePoker(players, (gameData.poker_cash as BuyIn[] | undefined) ?? []);
+    const summary = summarizePoker(players, pokerData(gameData).buyIns);
     return Object.fromEntries(
       summary.lines.map((l) => [l.player.id, { buyInCents: l.buyInTotal, buyInCount: l.buyIns.length, cashOutCents: l.cashOut }]),
     );

@@ -52,6 +52,15 @@ test('Same as last time starts the last setup in one tap', async () => {
   expect(startSession).toHaveBeenCalledWith('g1', { gameKind: 'poker_cash', settings, moneyMode: 'settle', presetId: 'pr1' });
 });
 
+test('Same as last time can start it without a seat for you', async () => {
+  (getLastSetup as jest.Mock).mockResolvedValueOnce({ gameKind: 'poker_cash', settings: {}, moneyMode: 'bank', presetName: 'Dime game', presetId: null });
+  (startSession as jest.Mock).mockResolvedValue({ id: 's9' });
+  await render(<StartGameScreen />);
+  await fireEvent.press(await screen.findByRole('tab', { name: 'Just hosting' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Start now' }));
+  await waitFor(() => expect(startSession).toHaveBeenLastCalledWith('g1', { gameKind: 'poker_cash', settings: {}, moneyMode: 'bank', playing: false }));
+});
+
 test("a group that hasn't played yet has no Same as last time", async () => {
   await render(<StartGameScreen />);
   await waitFor(() => expect(getLastSetup).toHaveBeenCalled());

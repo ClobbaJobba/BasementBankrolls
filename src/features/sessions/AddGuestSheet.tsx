@@ -17,7 +17,7 @@ export function guestRecord(g: Pick<Guest, 'sessionsPlayed' | 'resultCents' | 'c
 }
 
 /**
- * The host's Add a guest sheet in a live session: the group's guests who aren't at this
+ * The host's (or a co-host's) Add a guest sheet in a live session: the group's guests who aren't at this
  * table yet, each with their record and Seat (or Busy while they're in another live
  * session), and a box to make a new guest and seat them in one go. Mount it only while it's
  * open: it loads the guests when it mounts.

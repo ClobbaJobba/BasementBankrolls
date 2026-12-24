@@ -56,10 +56,13 @@ export interface PendingApproval {
   cents: number;
 }
 
-/** Everything waiting on the host, in seat order. The host's own numbers never wait. */
-export function pendingApprovals(summary: PokerSummary, hostUserId: string | null): PendingApproval[] {
+/**
+ * Everything waiting on whoever runs the table, in seat order. The host's own numbers never
+ * wait, and a co-host's own (`viewerUserId`) aren't theirs to approve.
+ */
+export function pendingApprovals(summary: PokerSummary, hostUserId: string | null, viewerUserId?: string | null): PendingApproval[] {
   return summary.lines.flatMap((line) => {
-    if (hostUserId !== null && line.player.user_id === hostUserId) return [];
+    if (line.player.user_id && (line.player.user_id === hostUserId || line.player.user_id === viewerUserId)) return [];
     const cents = line.buyIns.filter((b) => !b.approved).reduce((sum, b) => sum + b.amount_cents, 0);
     return [
       ...(cents > 0 ? [{ line, kind: 'buy_in' as const, cents }] : []),

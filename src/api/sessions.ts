@@ -2,17 +2,18 @@ import { allGames, getGame, liveGames } from '../games/registry';
 import { supabase } from '../lib/supabase';
 import { addKnownErrors, unwrap } from './rpc';
 import type { Json } from './database.types';
-import type { MoneyMode, Session, SessionPlayer, SessionResult } from './types';
+import type { Cohost, MoneyMode, Session, SessionPlayer, SessionResult } from './types';
 
-addKnownErrors(['already_in_live_session', 'session_ended', 'unknown_game', 'players_not_cashed_out', 'buy_ins_not_approved', 'cash_outs_not_approved', 'ledger_mismatch', 'invalid_new_owner', 'text_too_long', 'session_live', 'invalid_money_mode', 'seat_in_use', 'host_cannot_leave']);
+addKnownErrors(['already_in_live_session', 'session_ended', 'unknown_game', 'players_not_cashed_out', 'buy_ins_not_approved', 'cash_outs_not_approved', 'ledger_mismatch', 'invalid_new_owner', 'text_too_long', 'session_live', 'invalid_money_mode', 'seat_in_use', 'no_players', 'invalid_user']);
 
 /**
  * Starts a session. With a preset, the game type and settings come from the preset.
- * moneyMode left out means the preset's, else a bank game.
+ * moneyMode left out means the preset's, else a bank game. `playing: false` starts it with
+ * no seat for you: you host without playing, and can still take a seat later.
  */
 export async function startSession(
   groupId: string,
-  opts: { presetId?: string; gameKind?: string; settings?: Json; moneyMode?: MoneyMode } = {},
+  opts: { presetId?: string; gameKind?: string; settings?: Json; moneyMode?: MoneyMode; playing?: boolean } = {},
 ): Promise<Session> {
   return unwrap(
     await supabase.rpc('start_session', {
@@ -21,6 +22,7 @@ export async function startSession(
       p_settings: opts.settings ?? {},
       ...(opts.presetId ? { p_preset: opts.presetId } : {}),
       ...(opts.moneyMode ? { p_money_mode: opts.moneyMode } : {}),
+      ...(opts.playing === false ? { p_playing: false } : {}),
     }),
   );
 }
@@ -28,10 +30,16 @@ export async function startSession(
 /**
  * Ends a session (owner only) and saves everyone's results. Can fail with
  * players_not_cashed_out or cash_outs_not_approved (detail: their names) or ledger_mismatch (detail: cash-outs
- * minus buy-ins, in cents); pass confirmMismatch to end anyway.
+ * minus buy-ins, in cents); pass confirmMismatch to end anyway, which writes the difference
+ * into the session's history and changes nobody's result.
  */
-export async function endSession(sessionId: string): Promise<Session> {
-  return unwrap(await supabase.rpc('end_session', { p_session: sessionId }));
+export async function endSession(sessionId: string, confirmMismatch = false): Promise<Session> {
+  return unwrap(await supabase.rpc('end_session', { p_session: sessionId, ...(confirmMismatch ? { p_confirm_mismatch: true } : {}) }));
+}
+
+/** Makes someone in the group a co-host of a live session, or stops them being one (host only). */
+export async function setCohost(sessionId: string, userId: string, on: boolean): Promise<void> {
+  unwrap(await supabase.rpc('set_cohost', { p_session: sessionId, p_user: userId, p_on: on }));
 }
 
 /**
@@ -43,8 +51,8 @@ export async function deleteSession(sessionId: string): Promise<string[]> {
 }
 
 /**
- * Hands a live session to another player who's still playing (e.g. the owner cashed out
- * early). The session owner or a group owner/admin can do this.
+ * Hands a live session to a co-host or another player who's still playing (e.g. the owner
+ * cashed out early). The session owner or a group owner/admin can do this.
  */
 export async function transferSessionOwner(sessionId: string, newOwnerUserId: string): Promise<Session> {
   return unwrap(await supabase.rpc('transfer_session_owner', { p_session: sessionId, p_new_owner: newOwnerUserId }));
@@ -66,7 +74,7 @@ export interface LiveSessionInfo {
   startedAt: string;
 }
 
-/** The session the signed-in user is playing in right now, if any. */
+/** The session the signed-in user is playing in right now, else one they're running without a seat, if any. */
 export async function getMyLiveSession(): Promise<LiveSessionInfo | null> {
   const rows = unwrap(await supabase.rpc('my_live_session'));
   const r = rows[0];
@@ -155,6 +163,11 @@ export interface SessionData {
   isPersonal: boolean;
   /** The group's name, for the recap card. */
   groupName: string | null;
+  /** Who runs it, whether or not they're playing. Null if their account is gone. */
+  hostName: string | null;
+  cohosts: Cohost[];
+  /** What the group does when the bank is off (from its house rules), or null if it hasn't said. */
+  bankDifferenceNote: string | null;
 }
 
 /** The game types a session uses: its main game plus every side game. */
@@ -164,14 +177,27 @@ export function gamesForSession(session: Pick<Session, 'game_kind'>) {
 
 /** Everything the session screen needs, including each game's own data. */
 export async function loadSession(sessionId: string): Promise<SessionData> {
-  const [session, players] = await Promise.all([
-    unwrap(await supabase.from('sessions').select('*, groups(currency, name, is_personal), game_presets(name)').eq('id', sessionId).single()),
-    unwrap(await supabase.from('session_players').select('*').eq('session_id', sessionId).order('created_at')),
+  const [session, players, cohosts] = await Promise.all([
+    supabase
+      .from('sessions')
+      .select('*, groups(currency, name, is_personal, bank_difference_note), game_presets(name), host:profiles!sessions_owner_id_fkey(display_name)')
+      .eq('id', sessionId)
+      .single()
+      .then(unwrap),
+    supabase
+      .from('session_players')
+      .select('*, approver:profiles!session_players_cash_out_approved_by_fkey(display_name)')
+      .eq('session_id', sessionId)
+      .order('created_at')
+      .then(unwrap),
+    supabase
+      .from('session_cohosts')
+      .select('user_id, profile:profiles!session_cohosts_user_id_fkey(display_name)')
+      .eq('session_id', sessionId)
+      .order('created_at')
+      .then(unwrap),
   ]);
-  const { groups, game_presets: preset, ...plain } = session as Session & {
-    groups: { currency: string; name: string; is_personal: boolean } | null;
-    game_presets: { name: string } | null;
-  };
+  const { groups, game_presets: preset, host, ...plain } = session;
   const games = gamesForSession(plain);
   const [loaded, results] = await Promise.all([
     Promise.all(games.map(async (g) => [g.key, g.load ? await g.load(sessionId) : null] as const)),
@@ -188,6 +214,9 @@ export async function loadSession(sessionId: string): Promise<SessionData> {
     results,
     isPersonal: groups?.is_personal ?? false,
     groupName: groups?.name ?? null,
+    hostName: host?.display_name ?? null,
+    cohosts: cohosts.map((c) => ({ userId: c.user_id, name: c.profile?.display_name ?? 'Unknown' })),
+    bankDifferenceNote: groups?.bank_difference_note ?? null,
   };
 }
 
