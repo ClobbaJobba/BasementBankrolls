@@ -73,7 +73,7 @@ select lives_ok($$ select public.join_session((select id from s)) $$, 'you can j
 select pg_temp.act_as('a');
 select lives_ok($$ select public.add_buy_in(pg_temp.seat('c'), 9000) $$, 'the host can go over the maximum');
 select lives_ok($$ select public.add_buy_in(pg_temp.seat('a'), 100) $$, 'the host can go under the minimum');
-select throws_ok($$ select public.remove_seat(pg_temp.seat('a')) $$, 'P0001', 'host_cannot_leave', 'the host stays while they run it');
+select throws_ok($$ select public.remove_seat(pg_temp.seat('a')) $$, 'P0001', 'seat_in_use', 'the host stays once they have bought in');
 select lives_ok($$ select public.remove_seat(pg_temp.seat('d')) $$, 'the host takes an empty seat off');
 create temp table g as select * from public.add_guest('10000000-0000-0000-0000-000000000001', 'Gus');
 create temp table gs as select * from public.add_guest_to_session((select id from s), (select id from g));

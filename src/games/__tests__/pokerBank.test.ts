@@ -1,0 +1,57 @@
+import type { BuyIn, SessionPlayer } from '../../api/types';
+import { bankNow, cashOutWithDebt, lastPaidBy } from '../poker_cash/bank';
+import { closeChanges, closeTally, tallyLine } from '../poker_cash/closeTable';
+import { pendingApprovals, summarizePoker } from '../poker_cash/summary';
+
+const player = (id: string, cashOut: number | null, approved = true) =>
+  ({ id, user_id: `u-${id}`, display_name: id, cash_out_cents: cashOut, cash_out_approved: approved }) as unknown as SessionPlayer;
+const buyIn = (id: string, playerId: string, cents: number, paidBy: string | null, approved = true) =>
+  ({ id, player_id: playerId, amount_cents: cents, approved, payment: paidBy ? { paid_by: paidBy } : null }) as unknown as BuyIn;
+
+test('owes $20 and cashes out $80: pay $60; a small cash-out leaves some owed', () => {
+  expect(cashOutWithDebt(8000, 2000)).toEqual({ pay: 6000, stillOwes: 0 });
+  expect(cashOutWithDebt(500, 2000)).toEqual({ pay: 0, stillOwes: 1500 });
+});
+
+test('the box holds the starting cash and cash buy-ins, less what was paid out', () => {
+  const summary = summarizePoker(
+    [player('a', 8000), player('b', 500), player('c', null)],
+    [buyIn('1', 'a', 2000, 'owed'), buyIn('2', 'b', 2000, 'owed'), buyIn('3', 'c', 5000, 'cash'), buyIn('4', 'c', 3000, 'app'), buyIn('5', 'c', 1000, null)],
+  );
+  const bank = bankNow(summary, 10000);
+  expect(bank).toMatchObject({ cashIn: 6000, unmarked: 1000, appIn: 3000, paidOut: 6000, inBox: 10000 });
+  expect(bank.owes.map((o) => [o.line.player.id, o.cents])).toEqual([['b', 1500]]);
+  expect(bankNow(summary, null).inBox).toBeNull();
+});
+
+test('paying up in cash after busting short puts the money in the box', () => {
+  // b owed $20 and cashed out $5: once marked paid in cash, the box is up the $15 they handed over.
+  const paid = bankNow(summarizePoker([player('b', 500)], [buyIn('2', 'b', 2000, 'cash')]), 0);
+  expect(paid.inBox).toBe(1500);
+});
+
+test('the last marked choice is remembered', () => {
+  expect(lastPaidBy([buyIn('1', 'a', 1, 'app'), buyIn('2', 'a', 1, null)])).toBe('app');
+  expect(lastPaidBy([])).toBeNull();
+});
+
+test('closing the table counts what is typed and says what is left', () => {
+  const { lines } = summarizePoker([player('a', null), player('b', null)], [buyIn('1', 'a', 2000, 'cash'), buyIn('2', 'b', 2000, 'cash')]);
+  const money = (c: number) => `$${c / 100}`;
+  expect(tallyLine(closeTally(lines, { a: '15' }), money)).toBe('$25 still to count · 1 player to go');
+  expect(tallyLine(closeTally(lines, { a: '15', b: 'x' }), money)).toBe("One of these doesn't look like an amount.");
+  expect(tallyLine(closeTally(lines, { a: '15', b: '30' }), money)).toBe('$5 more than the buy-ins');
+  expect(tallyLine(closeTally(lines, { a: '0', b: '40' }), money)).toBe('It adds up.');
+});
+
+test('saving leaves untouched cash-outs alone and approves the waiting ones it may', () => {
+  const { lines } = summarizePoker([player('a', 1000), player('b', 1000, false), player('c', 1000, false), player('d', null)], []);
+  const changes = closeChanges(lines, { a: 1000, b: 1000, c: 1000, d: 0 }, (l) => l.player.id !== 'c');
+  expect(changes).toEqual({ set: [{ playerId: 'd', cents: 0 }], approve: ['b'] });
+});
+
+test("nobody's own numbers are on their list to approve", () => {
+  const s = summarizePoker([player('host', null), player('co', 500, false), player('p', null)], [buyIn('1', 'co', 2000, null, false), buyIn('2', 'p', 2000, null, false)]);
+  expect(pendingApprovals(s, 'u-host', 'u-host')).toHaveLength(3);
+  expect(pendingApprovals(s, 'u-host', 'u-co').map((a) => a.line.player.id)).toEqual(['p']);
+});

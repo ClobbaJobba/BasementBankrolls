@@ -1,7 +1,7 @@
 -- Game nights: scheduling, answers, seats and the waitlist, the address, and starting one.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(45);
+select plan(46);
 
 insert into auth.users (id, email)
   select ('00000000-0000-0000-0000-00000000000' || x)::uuid, x || '@test.local' from unnest(array['a','b','c','d','e']) x;
@@ -117,13 +117,23 @@ select results_eq($$ select owner_id, money_mode, settings ->> 'bigBlindCents', 
   $$ values ('00000000-0000-0000-0000-00000000000a'::uuid, 'settle', '20', null::uuid) $$,
   'an admin can start it without being able to use the host''s own preset');
 select results_eq($$ select display_name from public.session_players where session_id = (select id from s) order by 1 $$,
-  $$ values ('Alice'), ('Bob'), ('Dave') $$, 'everyone with a seat is seated, except someone in another game');
+  $$ values ('Bob'), ('Dave') $$, 'everyone with a seat is seated, except someone in another game; Alice hosts without playing');
 select results_eq($$ select status, session_id from public.game_nights where id = pg_temp.night() $$,
   $$ select 'started', id from s $$, 'the night points to the session');
 select throws_ok($$ select public.start_game_night(pg_temp.night()) $$, 'P0001', 'night_closed', 'it only starts once');
 select throws_ok($$ select public.answer_game_night(pg_temp.night(), 'out') $$, 'P0001', 'night_closed', 'answers stop once it starts');
 select is((select count(*)::int from public.my_game_nights()), 0, 'and it leaves Coming up');
 select is((select status from public.my_game_nights(p_night => pg_temp.night())), 'started', 'its own page still opens');
+
+reset role;
+update public.sessions set status = 'ended', ended_at = now();
+update public.session_players set is_live = false;
+select pg_temp.act_as('b');
+select public.schedule_game('10000000-0000-0000-0000-000000000001', now() + interval '1 hour', 'Again');
+create temp table again as select * from public.start_game_night((select id from public.my_game_nights()));
+grant select on again to authenticated;
+select is((select string_agg(display_name, ',') from public.session_players where session_id = (select id from again)), 'Bob',
+  'a host who is in gets their own seat');
 
 -- Calling it off, and leaving ----------------------------------------------------------------
 select pg_temp.act_as('d');

@@ -316,7 +316,8 @@ end;
 $$;
 
 -- Turns the night into a live session run by whoever starts it, with the night's setup and
--- everyone who has a seat. Someone still playing in another game is left out; they can join
+-- everyone who has a seat. Whoever starts it without having one hosts without playing, and
+-- can still take a seat later. Someone still playing in another game is left out; they can join
 -- when they're done.
 create function public.start_game_night(p_night uuid)
 returns public.sessions
@@ -336,7 +337,8 @@ begin
    where id = v_night.preset_id and (owner_id = auth.uid() or group_id = v_night.group_id);
   v_session := public.start_session(
     p_group => v_night.group_id, p_game_kind => v_night.game_kind, p_settings => v_night.settings,
-    p_preset => v_preset, p_money_mode => v_night.money_mode);
+    p_preset => v_preset, p_money_mode => v_night.money_mode,
+    p_playing => exists (select 1 from private.night_line(p_night) l where l.seated and l.user_id = auth.uid()));
   for v_player in
     select l.user_id from private.night_line(p_night) l where l.seated and l.user_id <> auth.uid() order by l.place
   loop

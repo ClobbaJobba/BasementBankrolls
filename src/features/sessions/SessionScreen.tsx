@@ -12,6 +12,7 @@ import {
   joinSession,
   removeSeat,
   renameSession,
+  setCohost,
   setMyLog,
   setMyPostTitle,
   transferSessionOwner,
@@ -33,10 +34,11 @@ import { recapFromSession, recapSubtitle } from '../recap/recap';
 import { useRecapShare } from '../recap/RecapCard';
 import { IconButton } from '../../ui/IconButton';
 import { AddGuestSheet } from './AddGuestSheet';
+import { CohostSheet } from './CohostSheet';
 import { LogEditor } from './LogEditor';
 import { SessionPhotos } from './SessionPhotos';
 import { SettleUpCard } from './SettleUpCard';
-import { endErrorMessage } from './messages';
+import { differenceMessage, endErrorMessage } from './messages';
 import { useLiveSession } from './useLiveSession';
 
 /** A live (or ended) session: the timer, then the panel for the session's game. Logged games (flips) show no timer. */
@@ -47,6 +49,7 @@ export function SessionScreen() {
   const [joining, setJoining] = useState(false);
   const [ending, setEnding] = useState(false);
   const [guestSheet, setGuestSheet] = useState(false);
+  const [cohostSheet, setCohostSheet] = useState(false);
   const groupId = live.data?.session.group_id;
   const myRole = useAsync(async () => (groupId ? getMyGroupRole(groupId) : null), [groupId]);
   // The recap card, once the session has ended: sent from the share icon in the top right.
@@ -69,6 +72,10 @@ export function SessionScreen() {
   const me = players.find((p) => p.user_id === profile?.id) ?? null;
   const isOwner = session.owner_id === profile?.id;
   const isLive = session.status === 'live';
+  const cohosts = live.data.cohosts;
+  // A co-host helps run a live session: the same tools, minus their own approvals and ending it.
+  const isCohost = isLive && !isOwner && cohosts.some((c) => c.userId === profile?.id);
+  const runsIt = isOwner || isCohost;
   const canHandOver = isLive && (isOwner || myRole.data === 'owner' || myRole.data === 'admin');
   // The person who made the session (even after handing it over) or the group owner,
   // once the session has ended.
@@ -83,8 +90,12 @@ export function SessionScreen() {
   // Your note and photos are written on the cash-out screen (Your night), not here
   // (Lucas, 2026-12-14). Only a logged game (a flip) has no cash-out, so its page keeps them.
   const canPost = !!me && !!loggedGame;
-  const candidates = players.filter((p) => p.is_live && p.user_id && p.user_id !== session.owner_id);
-  const ownerName = players.find((p) => p.user_id === session.owner_id)?.display_name;
+  // Who could take over: co-hosts first (seated or not), then anyone still playing.
+  const candidates = [
+    ...cohosts,
+    ...players.flatMap((p) => (p.is_live && p.user_id && !cohosts.some((c) => c.userId === p.user_id) ? [{ userId: p.user_id, name: p.display_name }] : [])),
+  ].filter((c) => c.userId !== session.owner_id);
+  const ownerName = live.data.hostName;
   const view: SessionView = {
     session,
     players,
@@ -92,6 +103,7 @@ export function SessionScreen() {
     currency,
     me,
     isOwner,
+    isCohost,
     myUserId: profile?.id ?? null,
     groupRole: myRole.data ?? null,
     refresh: live.refresh,
@@ -100,7 +112,9 @@ export function SessionScreen() {
   const logged = !!loggedGame;
   // The top of the hero card: live or ended, who runs it, and the clock. The game's panel
   // puts it at the top of its own hero card, under which go the pot and your numbers.
-  const runBy = isLive && ownerName ? ` · hosted by ${isOwner ? 'you' : ownerName}` : '';
+  const helpers = cohosts.map((c) => (c.userId === profile?.id ? 'you' : c.name));
+  const runBy =
+    isLive && ownerName ? ` · hosted by ${isOwner ? 'you' : ownerName}${helpers.length > 0 ? `, co-hosted by ${helpers.join(' and ')}` : ''}` : '';
   const heroTop = (
     <View style={styles.heroTop}>
       <View style={styles.badgeLine}>
@@ -114,10 +128,12 @@ export function SessionScreen() {
   );
   if (!logged) {
     view.hero = heroTop;
-    if (isLive && isOwner) view.onAddGuest = () => setGuestSheet(true);
+    if (isLive && runsIt) view.onAddGuest = () => setGuestSheet(true);
     if (isLive) view.onRemoveSeat = confirmRemoveSeat;
   }
   const canEnd = isLive && isOwner;
+  // Started without a seat and nobody joined: there's nothing to end, so it's cancelled instead.
+  const empty = players.length === 0;
   const hasPanel = gamesForSession(session).some((g) => !!g.Panel);
   // No bank: losers pay winners directly, so the ended session lists who pays who.
   const settle = session.money_mode === 'settle' && !logged;
@@ -148,16 +164,20 @@ export function SessionScreen() {
     await live.refresh();
   }
 
-  /** Takes a seat with nothing on it away: yours (joined by mistake), or anyone's if you're the host. */
+  /** Takes a seat with nothing on it away: yours (joined by mistake), or anyone's if you run the session. */
   function confirmRemoveSeat(player: SessionPlayer) {
     const mine = player.user_id !== null && player.user_id === profile?.id;
     Alert.alert(
-      mine ? 'Leave this session?' : `Take ${player.display_name} off the table?`,
-      mine ? "You haven't bought in, so nothing is saved for you. You can join again while it's live." : "They haven't bought in, so nothing is lost. They can be added again.",
+      mine ? (isOwner ? 'Give up your seat?' : 'Leave this session?') : `Take ${player.display_name} off the table?`,
+      mine
+        ? isOwner
+          ? "You haven't bought in. You keep hosting, and can take a seat again while it's live."
+          : "You haven't bought in, so nothing is saved for you. You can join again while it's live."
+        : "They haven't bought in, so nothing is lost. They can be added again.",
       [
         { text: 'Cancel', style: 'cancel' },
         {
-          text: mine ? 'Leave' : 'Take off',
+          text: mine ? (isOwner ? 'Give up seat' : 'Leave') : 'Take off',
           style: 'destructive',
           onPress: () =>
             void removeSeat(player.id).then(live.refresh, async (e: unknown) => {
@@ -174,14 +194,21 @@ export function SessionScreen() {
     );
   }
 
-  async function end(name: string) {
+  async function end(name: string, withDifference = false) {
     setEnding(true);
     try {
       if (name !== (session.name ?? '')) await renameSession(session.id, name);
-      await endSession(session.id);
+      await endSession(session.id, withDifference);
       await live.refresh();
     } catch (e) {
       const err = toApiError(e);
+      if (err.code === 'ledger_mismatch') {
+        Alert.alert("The bank doesn't add up", differenceMessage(Number(err.detail ?? 0), currency, live.data?.bankDifferenceNote), [
+          { text: 'Fix the numbers', style: 'cancel' },
+          { text: 'End anyway', style: 'destructive', onPress: () => void end(name, true) },
+        ]);
+        return;
+      }
       Alert.alert("Can't end the session yet", endErrorMessage(err.code, err.detail, currency));
     } finally {
       setEnding(false);
@@ -209,23 +236,42 @@ export function SessionScreen() {
     );
   }
 
-  /** Lets the owner (or a group owner/admin) give the session to someone still playing. */
+  /** The host cancels a session nobody ever sat down at. */
+  function confirmCancel() {
+    Alert.alert('Cancel this session?', "Nobody is at the table, so there's nothing to save.", [
+      { text: 'Keep it', style: 'cancel' },
+      {
+        text: 'Cancel session',
+        style: 'destructive',
+        onPress: () =>
+          void deleteSession(session.id).then(
+            () => router.back(),
+            async () => {
+              await live.refresh();
+              Alert.alert("Couldn't cancel the session", 'Someone may have just joined. Otherwise, check your connection and try again.');
+            },
+          ),
+      },
+    ]);
+  }
+
+  /** Lets the owner (or a group owner/admin) give the session to a co-host or someone still playing. */
   function handOver() {
     if (candidates.length === 0) {
-      Alert.alert('Nobody to hand over to', 'Only players who are still playing (not cashed out) can run the session.');
+      Alert.alert('Nobody to hand over to', 'Only co-hosts, and players who are still playing (not cashed out), can take over the session.');
       return;
     }
-    const options = [...candidates.map((p) => p.display_name), 'Cancel'];
+    const options = [...candidates.map((c) => c.name), 'Cancel'];
     ActionSheetIOS.showActionSheetWithOptions(
       { title: 'Who runs the session now?', message: 'They can edit anyone\'s numbers and end the session.', options, cancelButtonIndex: candidates.length },
       (index) => {
         const next = candidates[index];
-        if (!next?.user_id) return;
-        transferSessionOwner(session.id, next.user_id).then(live.refresh, (e: unknown) =>
+        if (!next) return;
+        transferSessionOwner(session.id, next.userId).then(live.refresh, (e: unknown) =>
           Alert.alert(
             "Couldn't hand over the session",
             toApiError(e).code === 'invalid_new_owner'
-              ? `${next.display_name} has cashed out or left the group. Pick someone still playing.`
+              ? `${next.name} has cashed out or left the group. Pick someone still playing, or a co-host.`
               : 'Check your connection and try again.',
           ),
         );
@@ -310,8 +356,13 @@ export function SessionScreen() {
   const hostTools = canEnd ? (
     <>
       <SectionTitle>The session</SectionTitle>
+      <Button title={cohosts.length > 0 ? `Co-hosts · ${cohosts.length}` : 'Add a co-host'} variant="secondary" onPress={() => setCohostSheet(true)} />
       <Button title="Hand over session" variant="secondary" onPress={handOver} />
-      <Button title="End session" variant="danger" onPress={() => confirmEnd()} busy={ending} />
+      {empty ? (
+        <Button title="Cancel session" variant="danger" onPress={confirmCancel} />
+      ) : (
+        <Button title="End session" variant="danger" onPress={() => confirmEnd()} busy={ending} />
+      )}
     </>
   ) : undefined;
   if (hasPanel) view.hostTools = hostTools;
@@ -325,14 +376,26 @@ export function SessionScreen() {
         <View style={styles.hero}>{heroTop}</View>
       )}
       {isLive && isOwner && me && !me.is_live ? (
-        <Text style={styles.hint}>{"You've cashed out. Hand the session to someone still playing so they can end it."}</Text>
+        <Text style={styles.hint}>{"You've cashed out and you're still hosting. If you're leaving, hand the session over or add a co-host."}</Text>
       ) : null}
-      {isLive && !me ? <Button title="Join this session" onPress={join} busy={joining} /> : null}
+      {isLive && !me ? <Button title={runsIt ? 'Take a seat' : 'Join this session'} variant={runsIt ? 'secondary' : 'primary'} onPress={join} busy={joining} /> : null}
       {gamesForSession(session).map((game) =>
         game.Panel ? <game.Panel key={game.key} {...view} /> : null,
       )}
       {hasPanel ? null : hostTools}
-      {guestSheet && isLive && isOwner && !logged ? (
+      {cohostSheet && canEnd ? (
+        <CohostSheet
+          groupId={session.group_id}
+          hostId={session.owner_id}
+          cohostIds={cohosts.map((c) => c.userId)}
+          onSet={async (userId, on) => {
+            await setCohost(session.id, userId, on);
+            await live.refresh();
+          }}
+          onClose={() => setCohostSheet(false)}
+        />
+      ) : null}
+      {guestSheet && isLive && runsIt && !logged ? (
         <AddGuestSheet
           groupId={session.group_id}
           groupName={live.data.groupName ?? 'this group'}

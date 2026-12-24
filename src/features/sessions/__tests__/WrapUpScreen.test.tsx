@@ -41,7 +41,7 @@ function data(approved: boolean) {
   return {
     session: { id: 's1', owner_id: 'u9', status: 'live', game_kind: 'poker_cash', settings: {}, name: 'Friday night game', started_at: '2026-12-13T00:00:00Z', ended_at: null },
     players: [me(approved)],
-    gameData: { poker_cash: [buyIn('b1', 2000), buyIn('b2', 2000)] },
+    gameData: { poker_cash: { buyIns: [buyIn('b1', 2000), buyIn('b2', 2000)] } },
     currency: 'USD',
     fallbackName: 'Friday',
   };

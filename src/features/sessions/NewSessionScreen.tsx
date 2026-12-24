@@ -32,6 +32,11 @@ import { ChipRowsEditor } from '../chips/ChipRowsEditor';
 import { chipsFromRows, standardStackFromRows, type ChipFormRow } from '../chips/chipForm';
 import { canAddGroupItems } from '../groups/GroupPresetsTab';
 
+/** Whether the host takes a seat, or only runs the table. */
+export type HostSeat = 'playing' | 'hosting';
+export const HOST_SEATS: readonly HostSeat[] = ['playing', 'hosting'];
+export const hostSeatLabel = (h: HostSeat) => (h === 'playing' ? "I'm playing" : 'Just hosting');
+
 /** The "no preset" choice in the preset picker. */
 export const NO_PRESET = 'none';
 /**
@@ -64,11 +69,13 @@ export function startPreview(p: {
   moneyMode: MoneyMode;
   chips: PreviewChips;
   currency: string;
+  /** False when you host without a seat. */
+  playing?: boolean;
 }): { title: string; line: string; rows: ScoreBoardRow[] } {
   const money = (c: number) => formatMoney(c, p.currency);
   const title = p.preset?.name ?? p.gameLabel;
   const whose = p.presetSource === 'group' ? ' · group preset' : p.presetSource === 'mine' ? ' · your preset' : '';
-  const line = `${p.preset ? `${p.gameLabel}${whose}` : 'No preset'} · you'll host`;
+  const line = `${p.preset ? `${p.gameLabel}${whose}` : 'No preset'} · you'll host${p.playing === false ? ', not playing' : ''}`;
   if (!p.poker) return { title, line, rows: [] };
   const s = (p.preset?.settings ?? {}) as PokerSettings;
   const rows: ScoreBoardRow[] = [];
@@ -97,7 +104,7 @@ function standardLine(chips: PokerChip[], currency: string): string | null {
 export function startErrorText(code: string): string {
   switch (code) {
     case 'already_in_live_session':
-      return "You're already in a live session. Cash out there first.";
+      return "You're already playing in a live session. Cash out there first, or pick Just hosting.";
     case 'not_allowed':
       return 'In this group, only the owner and admins can start sessions.';
     default:
@@ -135,6 +142,7 @@ export function NewSessionScreen() {
   const [customRows, setCustomRows] = useState<ChipFormRow[]>([]);
   const [customName, setCustomName] = useState('');
   const [chipProblem, setChipProblem] = useState<{ index: number | null; text: string } | null>(null);
+  const [seat, setSeat] = useState<HostSeat>('playing');
   const [busy, setBusy] = useState(false);
   // Coming back from Game Presets or Chip Denominations picks up what you made there.
   const focused = useRef(false);
@@ -211,6 +219,7 @@ export function NewSessionScreen() {
         presetId: chosen?.id,
         moneyMode,
         ...(settings ? { settings: settings as Json } : {}),
+        ...(seat === 'hosting' ? { playing: false } : {}),
       });
       router.replace(`/session/${session.id}`);
     } catch (e) {
@@ -236,6 +245,7 @@ export function NewSessionScreen() {
           ? { kind: 'stack', name: stack.name, colours: stack.chips.length, standardCents: standardStackCents(stack.chips) }
           : { kind: 'none' },
     currency: group.currency,
+    playing: seat === 'playing',
   });
   const badge = (m: string) => <Badge title={m === 'bank' ? 'Bank' : 'Settle up'} tone={m === 'bank' ? 'gold' : 'muted'} />;
 
@@ -249,6 +259,8 @@ export function NewSessionScreen() {
         <Text style={styles.detail}>{preview.line}</Text>
         {preview.rows.length > 0 ? <ScoreBoard rows={preview.rows} /> : null}
       </Card>
+      <SectionTitle>Are you playing?</SectionTitle>
+      <SegmentedTabs<HostSeat> label="Are you playing?" tabs={HOST_SEATS} value={seat} onChange={setSeat} format={hostSeatLabel} />
       {games.length > 1 ? (
         <>
           <SectionTitle>Game</SectionTitle>

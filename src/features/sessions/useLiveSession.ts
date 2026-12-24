@@ -74,7 +74,7 @@ export function useLiveSession(sessionId: string, now: () => Date = () => new Da
       pending = setTimeout(() => void refresh(), 250); // several changes at once -> one reload
     };
     let channel = supabase.channel(liveChannelName(sessionId));
-    for (const table of [...tables, 'session_players']) {
+    for (const table of [...tables, 'session_players', 'session_cohosts']) {
       channel = channel.on('postgres_changes', { event: '*', schema: 'public', table, filter: `session_id=eq.${sessionId}` }, onChange);
     }
     channel = channel.on('postgres_changes', { event: '*', schema: 'public', table: 'sessions', filter: `id=eq.${sessionId}` }, onChange);

@@ -19,7 +19,7 @@ import { colors, radius, space } from '../../ui/theme';
 import { startNight } from '../nights/actions';
 import { NightForm } from '../nights/NightForm';
 import { isToday, nightDay, nightTime, seatedCount } from '../nights/nightText';
-import { startErrorText } from '../sessions/NewSessionScreen';
+import { HOST_SEATS, hostSeatLabel, startErrorText, type HostSeat } from '../sessions/NewSessionScreen';
 
 export interface StartGameOption {
   key: string;
@@ -101,6 +101,7 @@ function StartNow({ id, header }: { id: string; header: ReactNode }) {
   const [separate, setSeparate] = useState(false);
   const nights = useAsync(() => listGameNights(id), [id]);
   const today = separate ? undefined : nights.data?.find((n) => isToday(n.startsAt, new Date()));
+  const [seat, setSeat] = useState<HostSeat>('playing');
   // A shortcut, so the page works without it: nothing shows until (or unless) it loads.
   const last = useAsync(async () => {
     const [group, setup] = await Promise.all([getGroup(id), getLastSetup(id)]);
@@ -115,6 +116,7 @@ function StartNow({ id, header }: { id: string; header: ReactNode }) {
         settings: setup.settings,
         moneyMode: setup.moneyMode,
         ...(setup.presetId ? { presetId: setup.presetId } : {}),
+        ...(seat === 'hosting' ? { playing: false } : {}),
       });
       router.replace(`/session/${session.id}`);
     } catch (e) {
@@ -135,6 +137,7 @@ function StartNow({ id, header }: { id: string; header: ReactNode }) {
           <Text style={styles.againLabel}>Same as last time</Text>
           <Text style={styles.title}>{last.title}</Text>
           <Text style={styles.detail}>{last.detail}</Text>
+          <SegmentedTabs<HostSeat> label="Are you playing?" tabs={HOST_SEATS} value={seat} onChange={setSeat} format={hostSeatLabel} />
           <Button title="Start now" onPress={() => void startAgain(last.setup)} busy={busy} />
         </View>
       ) : null}
