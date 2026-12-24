@@ -205,7 +205,7 @@ export function PlayersScreen() {
                   ? 'Follow the people you play with to see their games in your feed.'
                   : 'When someone follows you, they show up here.'
             }
-            action={{ title: 'Find people', onPress: () => router.push('/find-people') }}
+            action={{ title: 'Find people', onPress: () => router.push('/find') }}
           />
         )
       ) : null}

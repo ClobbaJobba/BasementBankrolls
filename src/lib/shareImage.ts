@@ -11,7 +11,7 @@ import { captureRef } from 'react-native-view-shot';
 export async function captureImage(
   view: RefObject<ComponentRef<typeof View> | null>,
   size?: { width: number; height: number },
-  fileName = 'basement-bankrolls-graph',
+  fileName = 'basement-poker-graph',
 ): Promise<string> {
   if (!view.current) throw new Error('nothing_to_capture');
   return captureRef(view, { format: 'png', result: 'tmpfile', fileName, ...size });

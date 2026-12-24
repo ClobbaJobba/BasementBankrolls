@@ -180,3 +180,69 @@ export async function listFriends(): Promise<PersonSummary[]> {
     .flatMap((r) => person(r.a?.id === me ? r.b : r.a))
     .sort((x, y) => x.displayName.localeCompare(y.displayName));
 }
+
+/** Someone you may know: a friend of your friends, or someone from your groups. */
+export interface PersonSuggestion extends PersonSummary {
+  mutualCount: number;
+  /** Up to two friends in common, by name. */
+  mutualNames: string[];
+  groupName: string | null;
+  sessionsTogether: number;
+}
+
+/** Why someone is suggested, in a few words: "Friends with Ryan and Jess", "Plays in Friday Night". */
+export function suggestionReason(p: Pick<PersonSuggestion, 'mutualCount' | 'mutualNames' | 'groupName'>): string | null {
+  const [a, b] = p.mutualNames;
+  if (p.mutualCount > 2 && a && b) return `Friends with ${a}, ${b} and ${p.mutualCount - 2} more`;
+  if (p.mutualCount === 2 && a && b) return `Friends with ${a} and ${b}`;
+  if (p.mutualCount >= 1 && a) return `Friends with ${a}`;
+  if (p.groupName) return `Plays in ${p.groupName}`;
+  return null;
+}
+
+/** Friends of your friends (most in common first), then people from your groups. */
+export async function listPeopleYouMayKnow(limit = 12): Promise<PersonSuggestion[]> {
+  const rows = unwrap(await supabase.rpc('people_you_may_know', { p_limit: limit }));
+  return rows.map((r) => ({
+    id: r.user_id,
+    username: r.username,
+    displayName: r.display_name,
+    avatarPath: r.avatar_url,
+    mutualCount: r.mutual_count,
+    mutualNames: r.mutual_names ?? [],
+    groupName: r.group_name,
+    sessionsTogether: r.sessions_together,
+  }));
+}
+
+/** Someone found by search, with whether you follow them (or asked to) and whether they follow you. */
+export interface FoundPerson extends PersonSummary {
+  mutualCount: number;
+  iFollow: 'active' | 'pending' | null;
+  followsMe: boolean;
+}
+
+/** Search by the start of a username or any part of a name; friends, then people you follow, first. */
+export async function findPeople(query: string): Promise<FoundPerson[]> {
+  if (query.trim() === '') return [];
+  const rows = unwrap(await supabase.rpc('find_people', { p_query: query }));
+  return rows.map((r) => ({
+    id: r.user_id,
+    username: r.username,
+    displayName: r.display_name,
+    avatarPath: r.avatar_url,
+    mutualCount: r.mutual_count,
+    iFollow: (r.follow_status as FoundPerson['iFollow']) ?? null,
+    followsMe: r.follows_you,
+  }));
+}
+
+/** ✕ on a suggestion: that person or group is never suggested to you again. */
+export async function hideSuggestion(kind: 'person' | 'group', targetId: string): Promise<void> {
+  unwrap(await supabase.rpc('hide_suggestion', { p_kind: kind, p_target: targetId }));
+}
+
+/** Whether other people can see you in their suggestions. */
+export async function setSuggestMe(on: boolean): Promise<void> {
+  unwrap(await supabase.rpc('set_suggest_me', { p_on: on }));
+}

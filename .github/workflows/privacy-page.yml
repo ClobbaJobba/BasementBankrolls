@@ -31,7 +31,7 @@ jobs:
         run: |
           mkdir -p site/join
           cp docs/join/index.html site/join/index.html
-          printf 'title: Basement Bankrolls\n' > site/_config.yml
+          printf 'title: Basement Poker\n' > site/_config.yml
           printf -- '---\ntitle: Privacy Policy\npermalink: /privacy/\n---\n\n' > site/privacy.md
           cat docs/privacy.md >> site/privacy.md
           printf -- '---\npermalink: /\n---\n<meta http-equiv="refresh" content="0; url=privacy/">\n' > site/index.html

@@ -54,7 +54,7 @@ export function BankrollGraphCard({ lines, currency, start, end, title, subtitle
       } else if ((await saveToPhotos(uri)) === 'saved') {
         Alert.alert('Saved to Photos');
       } else {
-        Alert.alert('Can’t save to Photos', 'Allow Basement Bankrolls to add photos in the iPhone Settings app, then try again.');
+        Alert.alert('Can’t save to Photos', 'Allow Basement Poker to add photos in the iPhone Settings app, then try again.');
       }
     } catch {
       Alert.alert(save ? 'Couldn’t save the graph' : 'Couldn’t send the graph', 'Please try again.');
@@ -95,7 +95,7 @@ export function BankrollGraphCard({ lines, currency, start, end, title, subtitle
       {points ? (
         // Drawn off screen only while saving or sending.
         <View ref={shareView} collapsable={false} style={[styles.share, points, !tall && styles.shareSquare]} pointerEvents="none" testID="share-image">
-          <Text style={styles.shareBrand}>BASEMENT BANKROLLS</Text>
+          <Text style={styles.shareBrand}>BASEMENT POKER</Text>
           <View style={styles.shareHead}>
             <Text style={[styles.shareTitle, !tall && styles.shareTitleSquare]} numberOfLines={tall ? 2 : 1}>
               {title}

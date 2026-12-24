@@ -14,6 +14,8 @@ describe('validateUsername', () => {
     ['emoji😀', 'chars'],
     ['admin', 'blocked'],
     ['Support', 'blocked'],
+    ['BasementPoker', 'blocked'],
+    ['basement_poker', 'blocked'],
   ])('rejects %p (%p)', (raw, error) => {
     expect(validateUsername(raw)).toEqual({ ok: false, error });
   });
