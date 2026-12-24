@@ -37,6 +37,11 @@ export interface SessionView {
   hero?: ReactNode;
   /** Opens the add-a-guest sheet, for the host of a live session. */
   onAddGuest?: () => void;
+  /**
+   * Takes a seat with nothing on it out of a live session, after asking: your own, or
+   * anyone's if you're the host. The panel offers it only where the seat is still unused.
+   */
+  onRemoveSeat?: (player: SessionPlayer) => void;
 }
 
 export interface GameModule {
@@ -50,6 +55,8 @@ export interface GameModule {
    * plays exactly one game (poker and flips are separate kinds of session).
    */
   isSideGame: boolean;
+  /** One line about a session's settings, e.g. "NLH $0.10/$0.20 · buy-in $20.00". */
+  describeSettings?(settings: unknown, currency: string): string;
   /** Loads this game's data for a session (e.g. buy-ins). */
   load?(sessionId: string): Promise<unknown>;
   /** Database tables whose live changes should refresh the session screen. */

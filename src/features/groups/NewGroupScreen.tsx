@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { pickAvatar, setGroupPicture } from '../../api/avatars';
-import { cleanInviteCode, createGroup, requestToJoin, setGroupDescription, updateGroupSettings } from '../../api/groups';
+import { cleanInviteCode, createGroup, requestToJoin, setGroupDescription, setGroupRules, updateGroupSettings, type JoinResult } from '../../api/groups';
 import { toApiError } from '../../api/rpc';
 import type { SessionStarters } from '../../api/types';
 import { COMMON_CURRENCIES, DEFAULT_CURRENCY } from '../../lib/currencies';
@@ -18,6 +18,7 @@ import { Screen } from '../../ui/Screen';
 import { SegmentedTabs } from '../../ui/SegmentedTabs';
 import { TextField } from '../../ui/TextField';
 import { colors, radius, space } from '../../ui/theme';
+import { BankNoteField, GroupRules, HouseRulesField } from './GroupRules';
 import { groupErrorText } from './messages';
 
 type Mode = 'create' | 'join';
@@ -38,20 +39,22 @@ export function typedCode(text: string): string {
 
 /**
  * Add a group (route /group/new, the gold + on Groups): Create and Join tabs. Create has a live preview of the group's
- * card, then name, description, currency and who can start sessions. Join has six boxes for the invite code, then a
- * Request sent card.
+ * card, then name, description, currency, the rules for its bio and who can start sessions. Join has six boxes for the invite code, then a
+ * Request sent card with the group's rules.
  */
 export function NewGroupScreen() {
   const [mode, setMode] = useState<Mode>('create');
 
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
+  const [houseRules, setHouseRules] = useState('');
+  const [bankNote, setBankNote] = useState('');
   const [currency, setCurrency] = useState<string>(DEFAULT_CURRENCY);
   const [starters, setStarters] = useState<SessionStarters>('members');
   const [photo, setPhoto] = useState<Photo | null>(null);
 
   const [code, setCode] = useState('');
-  const [sent, setSent] = useState<string | null>(null);
+  const [sent, setSent] = useState<JoinResult | null>(null);
 
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -70,6 +73,9 @@ export function NewGroupScreen() {
       // The extras are best effort: the group exists either way, and they can be changed in Group settings.
       const extras: Promise<unknown>[] = [];
       if (description.trim()) extras.push(setGroupDescription(group.id, description.trim()));
+      if (houseRules.trim() || bankNote.trim()) {
+        extras.push(setGroupRules(group.id, { houseRules: houseRules.trim(), bankDifferenceNote: bankNote.trim() }));
+      }
       if (starters !== 'members') {
         extras.push(updateGroupSettings(group.id, { name: trimmed, currency, sessionStarters: starters }));
       }
@@ -91,7 +97,7 @@ export function NewGroupScreen() {
     try {
       const r = await requestToJoin(clean);
       if (r.status === 'member') router.replace(`/group/${r.groupId}`);
-      else setSent(r.groupName);
+      else setSent(r);
     } catch (e) {
       setError(groupErrorText(toApiError(e).code));
     } finally {
@@ -188,6 +194,13 @@ export function NewGroupScreen() {
             <ChoiceRow label="Currency" options={COMMON_CURRENCIES} value={currency as (typeof COMMON_CURRENCIES)[number]} onChange={setCurrency} />
           </FormGroup>
 
+          <SectionTitle>Rules for the bio</SectionTitle>
+          <FormGroup>
+            <HouseRulesField value={houseRules} onChange={setHouseRules} />
+            <BankNoteField value={bankNote} onChange={setBankNote} />
+          </FormGroup>
+          <Text style={styles.note}>Everyone in the group sees these, and so does anyone who asks to join.</Text>
+
           <SectionTitle>Who can start sessions</SectionTitle>
           <SegmentedTabs<SessionStarters>
             label="Who can start sessions"
@@ -201,8 +214,9 @@ export function NewGroupScreen() {
         <View style={[styles.card, styles.center]}>
           <Text style={styles.emoji}>⏳</Text>
           <Text style={styles.sentTitle}>Request sent</Text>
-          <Text style={styles.detail}>{sent}</Text>
+          <Text style={styles.detail}>{sent.groupName}</Text>
           <Badge title="Waiting for an admin" />
+          <GroupRules houseRules={sent.houseRules} bankDifferenceNote={sent.bankDifferenceNote} />
         </View>
       ) : (
         <View style={[styles.card, styles.center]}>
@@ -268,6 +282,7 @@ const styles = StyleSheet.create({
   placeholder: { color: colors.muted },
   detail: { color: colors.muted, fontSize: 14, marginTop: 2 },
   description: { color: colors.text, fontSize: 14, marginTop: 6 },
+  note: { color: colors.muted, fontSize: 13, lineHeight: 18 },
   label: { color: colors.muted, fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.6 },
   boxes: { flexDirection: 'row', gap: 7, alignSelf: 'stretch' },
   box: {

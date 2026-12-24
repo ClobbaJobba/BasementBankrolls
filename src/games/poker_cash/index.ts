@@ -3,6 +3,7 @@ import { formatMoney, moneyTone } from '../../lib/money';
 import type { GameModule } from '../types';
 import { loadBuyIns } from './api';
 import { PokerPanel } from './PokerPanel';
+import { describePokerSettings, type PokerSettings } from './settings';
 import { summarizePoker } from './summary';
 
 export const pokerCashGame: GameModule = {
@@ -10,6 +11,7 @@ export const pokerCashGame: GameModule = {
   label: 'Poker',
   icon: '♠',
   isSideGame: false,
+  describeSettings: (settings, currency) => describePokerSettings((settings ?? {}) as PokerSettings, currency),
   load: loadBuyIns,
   realtimeTables: ['buy_ins'],
   Panel: PokerPanel,

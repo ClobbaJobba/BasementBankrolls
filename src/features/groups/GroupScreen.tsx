@@ -32,6 +32,7 @@ import { colors, radius, space } from "../../ui/theme";
 import { LeaderboardSection } from "../stats/LeaderboardSection";
 import { groupTiers } from "../stats/tiers";
 import { GroupPresetsTab } from "./GroupPresetsTab";
+import { GroupRules } from "./GroupRules";
 
 /** The tabs under a group's hero card. */
 export const GROUP_TABS = ["leaderboard", "sessions", "presets"] as const;
@@ -162,8 +163,9 @@ export function GroupScreen() {
         {group.description ? (
           <Text style={styles.description}>{group.description}</Text>
         ) : canManage ? (
-          <Text style={styles.muted}>Add a picture and description in settings.</Text>
+          <Text style={styles.muted}>Add a picture, description and house rules in settings.</Text>
         ) : null}
+        <GroupRules houseRules={group.house_rules} bankDifferenceNote={group.bank_difference_note} />
         <View style={styles.board}>
           {board.map((r, i) => (
             <View key={r.label} style={[styles.boardRow, i > 0 && styles.divider]}>

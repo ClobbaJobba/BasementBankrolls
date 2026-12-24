@@ -72,7 +72,7 @@ test('with 3 or more ranked players, each tier is its own section', async () => 
   await render(<LeaderboardSection groupId="g1" currency="USD" />);
   expect(await screen.findByText('🦈 Shark')).toBeTruthy();
   expect(screen.getByText('♠️ Regular')).toBeTruthy();
-  expect(screen.getByText('💵 ATM')).toBeTruthy();
+  expect(screen.getByText('🧱 Rebuilding')).toBeTruthy();
   expect(screen.queryByText('🔥 Grinder')).toBeNull();
   expect(screen.getAllByRole('header')).toHaveLength(3);
 });

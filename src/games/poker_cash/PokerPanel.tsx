@@ -25,7 +25,7 @@ import { ActivityLog } from "./ActivityLog";
 import { addCounts, chipLedger, chipsOf, countsOf, describeCounts, standardCounts, type ChipCounts } from "./chips";
 import { ChipLedgerCard } from "./ChipLedgerCard";
 import { useChipCount } from "./ChipCountSheet";
-import { describePokerSettings, type PokerSettings } from "./settings";
+import { buyInLimit, describePokerSettings, type PokerSettings } from "./settings";
 import { summarizePoker, unaccountedFor, type PokerPlayerLine, type PokerSummary } from "./summary";
 
 const PANEL_TABS = ["table", "pot", "activity"] as const;
@@ -134,7 +134,26 @@ export function PokerPanel(view: SessionView) {
         initial: standardCounts(chips),
         confirm: "Buy in",
       });
-      if (r !== null) await act(() => addBuyIn(line.player.id, r.cents, r.counts));
+      if (r === null) return;
+      const save = () => act(() => addBuyIn(line.player.id, r.cents, r.counts));
+      const broken = buyInLimit(settings, r.cents, line.buyIns.length === 0);
+      if (broken === null) {
+        await save();
+        return;
+      }
+      const limit =
+        broken === "above_max"
+          ? `This game's maximum buy-in is ${money(settings.maxBuyInCents ?? 0)}.`
+          : `This game's minimum buy-in is ${money(settings.minBuyInCents ?? 0)}.`;
+      const title = broken === "above_max" ? "Over the maximum" : "Under the minimum";
+      if (!isOwner) {
+        Alert.alert(title, `${limit} The host can add a different amount for you.`);
+        return;
+      }
+      Alert.alert(title, `${limit} Add ${money(r.cents)} for ${line.player.display_name} anyway?`, [
+        { text: "Cancel", style: "cancel" },
+        { text: "Add anyway", onPress: () => void save() },
+      ]);
     };
     const cashOutAction = async () => {
       const mine = countsOf(line.player.cash_out_chips);
@@ -177,6 +196,12 @@ export function PokerPanel(view: SessionView) {
         { text: "Remove", style: "destructive", onPress: () => void act(() => removeBuyIn(lastBuyIn.id)) },
       ]);
 
+    // A seat nothing has happened on yet can be taken away. The host's own stays while they run the session.
+    const isHostSeat = !!line.player.user_id && line.player.user_id === session.owner_id;
+    const canRemoveSeat =
+      live && !!view.onRemoveSeat && (isOwner || isMe) && !isHostSeat && line.buyIns.length === 0 && line.cashOut === null;
+    const removeSeat = () => view.onRemoveSeat?.(line.player);
+
     // The host runs everyone else from a "..." menu, so the screen stays calm.
     const menu: MenuItem[] = [];
     if (isOwner && canEdit && !isMe) {
@@ -187,6 +212,7 @@ export function PokerPanel(view: SessionView) {
       menu.push({ label: "Add buy-in", run: () => void buyInAction() });
       menu.push({ label: line.cashOut === null ? "Cash out" : "Edit cash-out", run: () => void cashOutAction() });
       if (canUndoBuyIn) menu.push({ label: "Undo last buy-in", run: undoAction, destructive: true });
+      if (canRemoveSeat) menu.push({ label: "Take off the table", run: removeSeat, destructive: true });
     } else if (isOwner && canEdit && canUndoBuyIn) {
       menu.push({ label: "Undo last buy-in", run: undoAction, destructive: true });
     }
@@ -210,7 +236,7 @@ export function PokerPanel(view: SessionView) {
       cashOutPending ? "cash-out" : null,
     ].filter((w): w is string => w !== null);
 
-    return { line, isMe, canEdit, name, waiting, menu, showMenu, buyInAction, cashOutAction, undoAction, canCashOut, canUndoBuyIn, cashOutTitle };
+    return { line, isMe, canEdit, name, waiting, menu, showMenu, buyInAction, cashOutAction, undoAction, canCashOut, canUndoBuyIn, cashOutTitle, canRemoveSeat, removeSeat };
   }
 
   const seats = summary.lines.map(seat);
@@ -258,6 +284,11 @@ export function PokerPanel(view: SessionView) {
             {mine.canUndoBuyIn && !isOwner ? (
               <Pressable accessibilityRole="button" accessibilityLabel="Undo buy-in" onPress={mine.undoAction} hitSlop={8}>
                 <Text style={styles.link}>Undo buy-in</Text>
+              </Pressable>
+            ) : null}
+            {mine.canRemoveSeat ? (
+              <Pressable accessibilityRole="button" accessibilityLabel="Leave session" onPress={mine.removeSeat} hitSlop={8}>
+                <Text style={styles.link}>Joined by mistake? Leave session</Text>
               </Pressable>
             ) : null}
           </>
@@ -387,6 +418,10 @@ function messageFor(code: string): string {
       return "That amount is not allowed.";
     case "invalid_chips":
       return "Those chips don't match this game's chip set.";
+    case "buy_in_above_max":
+      return "That's over this game's maximum buy-in. The host can add it for you.";
+    case "buy_in_below_min":
+      return "That's under this game's minimum buy-in. The host can add it for you.";
     case "no_cash_out":
       return "There is no cash-out to approve yet.";
     case "already_approved":

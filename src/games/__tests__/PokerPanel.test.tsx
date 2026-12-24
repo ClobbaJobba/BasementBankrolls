@@ -3,7 +3,7 @@ import { ActionSheetIOS, Alert } from 'react-native';
 
 import type { SessionPlayer } from '../../api/types';
 import { promptMoney } from '../../ui/promptMoney';
-import { approveBuyIns, approveCashOut, removeBuyIn, setCashOut } from '../poker_cash/api';
+import { addBuyIn, approveBuyIns, approveCashOut, removeBuyIn, setCashOut } from '../poker_cash/api';
 import { PokerPanel } from '../poker_cash/PokerPanel';
 import type { SessionView } from '../types';
 
@@ -298,5 +298,68 @@ describe('the Pot and Activity tabs', () => {
     await render(<PokerPanel {...view(true, 'p1')} onAddGuest={onAddGuest} />);
     await fireEvent.press(screen.getByRole('button', { name: 'Add a guest' }));
     expect(onAddGuest).toHaveBeenCalled();
+  });
+});
+
+describe('buy-in limits and empty seats', () => {
+  const limited = (isOwner: boolean, meId: string, buyIns: unknown[] = []): SessionView => {
+    const v = view(isOwner, meId, false, buyIns);
+    return {
+      ...v,
+      players: [seat('p1', 'Alice', null, false), seat('p2', 'Carol', null, false)],
+      session: { ...v.session, owner_id: 'u-p1', settings: { minBuyInCents: 1000, maxBuyInCents: 4000 } } as SessionView['session'],
+      onRemoveSeat: jest.fn(),
+    };
+  };
+  let alert: jest.SpyInstance;
+  beforeEach(() => {
+    alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    (addBuyIn as jest.Mock).mockReset().mockResolvedValue({});
+  });
+  afterEach(() => alert.mockRestore());
+
+  test('a player over the maximum is stopped', async () => {
+    (promptMoney as jest.Mock).mockResolvedValue(5000);
+    await render(<PokerPanel {...limited(false, 'p2')} />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Buy in' }));
+    await waitFor(() => expect(alert).toHaveBeenCalledWith('Over the maximum', expect.stringContaining('$40.00')));
+    expect(addBuyIn).not.toHaveBeenCalled();
+  });
+
+  test('the host is warned and can add it anyway', async () => {
+    (promptMoney as jest.Mock).mockResolvedValue(500);
+    await render(<PokerPanel {...limited(true, 'p1')} />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Buy in' }));
+    await waitFor(() => expect(alert).toHaveBeenCalledWith('Under the minimum', expect.stringContaining('$10.00'), expect.anything()));
+    expect(addBuyIn).not.toHaveBeenCalled();
+    await act(async () => {
+      (alert.mock.calls[0][2] as { text: string; onPress?: () => void }[]).find((b) => b.text === 'Add anyway')?.onPress?.();
+    });
+    expect(addBuyIn).toHaveBeenCalledWith('p1', 500, null);
+  });
+
+  test('a small top-up after the first buy-in is fine', async () => {
+    (promptMoney as jest.Mock).mockResolvedValue(500);
+    await render(<PokerPanel {...limited(false, 'p2', [buyIn('b1', 'p2', 2000, true)])} />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Buy in' }));
+    await waitFor(() => expect(addBuyIn).toHaveBeenCalledWith('p2', 500, null));
+    expect(alert).not.toHaveBeenCalled();
+  });
+
+  test('a player with nothing in can leave; the host can take them off but not leave', async () => {
+    const mine = limited(false, 'p2');
+    await render(<PokerPanel {...mine} />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Leave session' }));
+    expect(mine.onRemoveSeat).toHaveBeenCalledWith(expect.objectContaining({ id: 'p2' }));
+    const hosts = limited(true, 'p1');
+    await render(<PokerPanel {...hosts} />);
+    expect(screen.queryByRole('button', { name: 'Leave session' })).toBeNull();
+    await pickFromMenu('Carol', 'Take off the table');
+    expect(hosts.onRemoveSeat).toHaveBeenCalledWith(expect.objectContaining({ id: 'p2' }));
+  });
+
+  test('once there is a buy-in, the seat stays', async () => {
+    await render(<PokerPanel {...limited(false, 'p2', [buyIn('b1', 'p2', 2000, false)])} />);
+    expect(screen.queryByRole('button', { name: 'Leave session' })).toBeNull();
   });
 });

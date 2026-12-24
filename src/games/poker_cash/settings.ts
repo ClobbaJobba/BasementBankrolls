@@ -50,6 +50,17 @@ export function validatePokerSettings(s: PokerSettings): PokerSettingsError | nu
   return null;
 }
 
+/**
+ * Whether a buy-in breaks the game's limits. The maximum counts for every buy-in, the
+ * minimum only for a player's first, so small top-ups are fine. The database refuses the
+ * same ones from players; the host can go past a limit after a warning.
+ */
+export function buyInLimit(s: PokerSettings, cents: number, isFirst: boolean): 'above_max' | 'below_min' | null {
+  if (s.maxBuyInCents !== undefined && cents > s.maxBuyInCents) return 'above_max';
+  if (isFirst && s.minBuyInCents !== undefined && cents < s.minBuyInCents) return 'below_min';
+  return null;
+}
+
 /** A one-line description, e.g. "NLH $0.10/$0.20 · buy-in $20.00". */
 export function describePokerSettings(s: PokerSettings, currency: string): string {
   if (s.smallBlindCents === undefined || s.bigBlindCents === undefined) return 'Custom game';

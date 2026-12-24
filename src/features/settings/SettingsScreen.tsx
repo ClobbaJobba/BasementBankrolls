@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Alert } from 'react-native';
+import { Alert, Linking } from 'react-native';
 
 import { setProfileVisibility } from '../../api/people';
 import { useAuth } from '../../lib/auth';
+import { GAMBLING_HELP_URL } from '../../lib/links';
 import { Button } from '../../ui/Button';
 import { SectionTitle } from '../../ui/Card';
 import { Chips } from '../../ui/Chips';
@@ -68,6 +69,9 @@ export function SettingsScreen() {
           ? 'Anyone can follow you and see your results. Hide a session from its session page.'
           : 'Only friends and followers you approve can see your results.'}
       </Body>
+      <SectionTitle>Support</SectionTitle>
+      <Body muted>If poker stops being fun for you or someone you know, free and confidential help is available in the US by phone, text or chat.</Body>
+      <Button title="Problem gambling help" variant="secondary" onPress={() => void Linking.openURL(GAMBLING_HELP_URL)} />
       <SectionTitle>Danger zone</SectionTitle>
       <Button title="Delete account" variant="danger" onPress={deleteMyAccount} busy={deleting} />
     </Screen>
