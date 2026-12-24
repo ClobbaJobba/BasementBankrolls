@@ -43,8 +43,8 @@ test('tapping a game goes straight on to setting it up', async () => {
   expect(mockPush).toHaveBeenCalledWith('/group/g1/start/log/flips');
 });
 
-test('the main button is New game unless a session is live, then Join live session', () => {
-  expect(primaryGameAction([])).toEqual({ title: 'New game', sessionId: null });
+test('the main button is Start a game unless a session is live, then Join live session', () => {
+  expect(primaryGameAction([])).toEqual({ title: 'Start a game', sessionId: null });
   expect(primaryGameAction(['s2', 's1'])).toEqual({ title: 'Join live session', sessionId: 's2' });
 });
 

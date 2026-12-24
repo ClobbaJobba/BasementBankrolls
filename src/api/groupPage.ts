@@ -1,0 +1,192 @@
+import { supabase } from '../lib/supabase';
+import { addKnownErrors, unwrap } from './rpc';
+
+addKnownErrors(['not_found', 'already_member', 'code_only', 'invalid_setting', 'invalid_name', 'invalid_dates', 'season_overlaps', 'follow_to_comment']);
+
+/**
+ * Who can see a group. 'private' (the default): its members, and the nights a player played on
+ * their own profile. 'public': anyone can open its page. 'discreet': nothing shows outside it.
+ */
+export type GroupVisibility = 'private' | 'public' | 'discreet';
+
+/** The top of a group's page, for a member or (when it's public) anyone. */
+export interface GroupPage {
+  id: string;
+  name: string;
+  avatar: string | null;
+  description: string | null;
+  currency: string;
+  visibility: GroupVisibility;
+  publicSince: string | null;
+  isMember: boolean;
+  host: string | null;
+  hostId: string | null;
+  /** People who follow it without being in it. */
+  followers: number;
+  players: number;
+  /** Finished nights you can see. */
+  nights: number;
+  following: boolean;
+  /** You've asked to join and no one has answered yet. */
+  asked: boolean;
+  /** Its page takes requests to join (the invite code works either way). */
+  canAsk: boolean;
+  /** You're a member who hasn't been told yet that it's public. */
+  tellPublic: boolean;
+  /** False when you keep this group off your profile. */
+  onProfile: boolean;
+}
+
+/** Throws 'not_found' when the group isn't yours and isn't public. */
+export async function getGroupPage(groupId: string): Promise<GroupPage> {
+  return unwrap(await supabase.rpc('group_page', { p_group: groupId })) as unknown as GroupPage;
+}
+
+interface BoardPlayer {
+  /** Tells players apart: their id, or a guest's or deleted account's. */
+  who: string;
+  userId: string | null;
+  name: string;
+  username: string | null;
+  avatar: string | null;
+  nights: number;
+}
+export interface BoardRow extends BoardPlayer {
+  place: number;
+  cents: number;
+  /** Results by game type. */
+  results: Record<string, number>;
+  /** Places gained since the night before last (below zero: lost). Null for someone new. */
+  move: number | null;
+}
+export interface GroupBoard {
+  /** One private player's result could be worked out from the rest, so only the top places are here. */
+  topOnly: boolean;
+  nights: number;
+  firstNight: string | null;
+  players: number;
+  rows: BoardRow[];
+  /** Players whose stats you can't see. */
+  hidden: BoardPlayer[];
+}
+
+/** A stretch of time, as ISO times: from (included) to (not included). Null for no limit. */
+export interface TimeSpan {
+  from: string | null;
+  to: string | null;
+}
+
+const spanArgs = (s: TimeSpan) => ({ ...(s.from ? { p_from: s.from } : {}), ...(s.to ? { p_to: s.to } : {}) });
+
+export async function getGroupBoard(groupId: string, span: TimeSpan): Promise<GroupBoard> {
+  return unwrap(await supabase.rpc('group_board', { p_group: groupId, ...spanArgs(span) })) as unknown as GroupBoard;
+}
+
+interface RivalrySide {
+  userId: string;
+  name: string;
+  username: string | null;
+  avatar: string | null;
+  /** Shared nights this player finished ahead. */
+  wins: number;
+}
+export interface GroupRivalry {
+  nights: number;
+  lastAt: string;
+  /** Who finished ahead the last time, or null if they tied. */
+  lastWinner: string | null;
+  a: RivalrySide;
+  b: RivalrySide;
+}
+
+/** This week's rivalry, or null when no two players have shared three nights. */
+export async function getGroupRivalry(groupId: string, span: TimeSpan): Promise<GroupRivalry | null> {
+  return unwrap(await supabase.rpc('group_rivalry', { p_group: groupId, ...spanArgs(span) })) as unknown as GroupRivalry | null;
+}
+
+export interface Season {
+  id: string;
+  name: string;
+  /** Its first and last days, 'YYYY-MM-DD'. */
+  startsOn: string;
+  endsOn: string;
+  /** The same as moments: from startsAt, up to but not including endsAt. */
+  startsAt: string;
+  endsAt: string;
+  nights: number;
+  /** Who's in front, or won it. */
+  leader: string | null;
+}
+
+/** A group's seasons, newest first. */
+export async function listSeasons(groupId: string): Promise<Season[]> {
+  const rows = unwrap(await supabase.rpc('group_seasons', { p_group: groupId }));
+  return rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    startsOn: r.starts_on,
+    endsOn: r.ends_on,
+    startsAt: r.starts_at,
+    endsAt: r.ends_at,
+    nights: r.nights,
+    leader: r.leader,
+  }));
+}
+
+/** Makes a season, or changes one (`id`). Owners and admins only. */
+export async function saveSeason(
+  groupId: string,
+  season: { id?: string; name: string; startsOn: string; endsOn: string; timeZone: string },
+): Promise<void> {
+  unwrap(
+    await supabase.rpc('save_season', {
+      p_group: groupId,
+      p_name: season.name,
+      p_starts_on: season.startsOn,
+      p_ends_on: season.endsOn,
+      p_time_zone: season.timeZone,
+      ...(season.id ? { p_season: season.id } : {}),
+    }),
+  );
+}
+
+export async function deleteSeason(seasonId: string): Promise<void> {
+  unwrap(await supabase.rpc('delete_season', { p_season: seasonId }));
+}
+
+/** Follows a public group (its nights join your feed), or stops. */
+export async function followGroup(groupId: string, on: boolean): Promise<void> {
+  unwrap(await supabase.rpc('follow_group', { p_group: groupId, p_on: on }));
+}
+
+/** Asks to join a public group from its page. */
+export async function askToJoin(groupId: string): Promise<void> {
+  unwrap(await supabase.rpc('ask_to_join', { p_group: groupId }));
+}
+
+/** What an invite code shows before you ask to join. */
+export type CodeGroup = Pick<GroupPage, 'id' | 'name' | 'avatar' | 'description' | 'visibility' | 'isMember' | 'host' | 'asked'>;
+
+export async function groupFromCode(code: string): Promise<CodeGroup> {
+  return unwrap(await supabase.rpc('group_from_code', { p_token: code })) as unknown as CodeGroup;
+}
+
+/** The owner only. */
+export async function setGroupVisibility(groupId: string, visibility: GroupVisibility): Promise<void> {
+  unwrap(await supabase.rpc('set_group_visibility', { p_group: groupId, p_visibility: visibility }));
+}
+
+/** Whether a public group's page takes requests to join. Owners and admins only. */
+export async function setAskToJoin(groupId: string, on: boolean): Promise<void> {
+  unwrap(await supabase.rpc('set_ask_to_join', { p_group: groupId, p_on: on }));
+}
+
+/** Whether your nights in a group count on your profile (and your numbers on its public page). */
+export async function setGroupOnProfile(groupId: string, on: boolean): Promise<void> {
+  unwrap(await supabase.rpc('set_group_on_profile', { p_group: groupId, p_on: on }));
+}
+
+/** You've read that the group is public now. */
+export async function publicGroupSeen(groupId: string): Promise<void> {
+  unwrap(await supabase.rpc('public_group_seen', { p_group: groupId }));
+}

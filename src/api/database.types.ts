@@ -107,6 +107,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"comment_likes": {
+                  Row: {
+                    "comment_id": string,"created_at": string,"id": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "comment_id": string,"created_at"?: string,"id"?: string,"user_id": string
+                  }
+                  Update: {
+                    "comment_id"?: string,"created_at"?: string,"id"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "comment_likes_comment_id_fkey"
+      columns: ["comment_id"]
+isOneToOne: false
+      referencedRelation: "post_comments"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "comment_likes_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"credit_limits": {
                   Row: {
                     "group_id": string,"guest_id": string | null,"host_id": string,"id": string,"limit_cents": number,"updated_at": string,"user_id": string | null
@@ -397,6 +423,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"hidden_groups": {
+                  Row: {
+                    "created_at": string,"group_id": string,"id": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"group_id": string,"id"?: string,"user_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"group_id"?: string,"id"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "hidden_groups_group_id_fkey"
+      columns: ["group_id"]
+isOneToOne: false
+      referencedRelation: "groups"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "hidden_groups_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"preset_shares": {
                   Row: {
                     "created_at": string,"from_id": string,"id": string,"preset_id": string,"to_id": string
@@ -593,14 +645,14 @@ isOneToOne: false
                   ]
                 },"group_members": {
                   Row: {
-                    "created_at": string,"group_id": string,"role": string,"user_id": string
+                    "created_at": string,"group_id": string,"public_seen_at": string | null,"role": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"group_id": string,"role"?: string,"user_id": string
+                    "created_at"?: string,"group_id": string,"public_seen_at"?: string | null,"role"?: string,"user_id": string
                   }
                   Update: {
-                    "created_at"?: string,"group_id"?: string,"role"?: string,"user_id"?: string
+                    "created_at"?: string,"group_id"?: string,"public_seen_at"?: string | null,"role"?: string,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -619,14 +671,14 @@ isOneToOne: false
                   ]
                 },"groups": {
                   Row: {
-                    "avatar_url": string | null,"bank_difference_note": string | null,"created_at": string,"currency": string,"description": string | null,"house_rules": string | null,"id": string,"invite_token": string,"is_personal": boolean,"name": string,"owner_id": string | null,"preset_editors": string,"session_starters": string,"tiers": Json | null,"visibility": string
+                    "ask_to_join": boolean,"avatar_url": string | null,"bank_difference_note": string | null,"created_at": string,"currency": string,"description": string | null,"house_rules": string | null,"id": string,"invite_token": string,"is_personal": boolean,"name": string,"owner_id": string | null,"preset_editors": string,"public_since": string | null,"session_starters": string,"tiers": Json | null,"visibility": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "avatar_url"?: string | null,"bank_difference_note"?: string | null,"created_at"?: string,"currency"?: string,"description"?: string | null,"house_rules"?: string | null,"id"?: string,"invite_token": string,"is_personal"?: boolean,"name": string,"owner_id"?: string | null,"preset_editors"?: string,"session_starters"?: string,"tiers"?: Json | null,"visibility"?: string
+                    "ask_to_join"?: boolean,"avatar_url"?: string | null,"bank_difference_note"?: string | null,"created_at"?: string,"currency"?: string,"description"?: string | null,"house_rules"?: string | null,"id"?: string,"invite_token": string,"is_personal"?: boolean,"name": string,"owner_id"?: string | null,"preset_editors"?: string,"public_since"?: string | null,"session_starters"?: string,"tiers"?: Json | null,"visibility"?: string
                   }
                   Update: {
-                    "avatar_url"?: string | null,"bank_difference_note"?: string | null,"created_at"?: string,"currency"?: string,"description"?: string | null,"house_rules"?: string | null,"id"?: string,"invite_token"?: string,"is_personal"?: boolean,"name"?: string,"owner_id"?: string | null,"preset_editors"?: string,"session_starters"?: string,"tiers"?: Json | null,"visibility"?: string
+                    "ask_to_join"?: boolean,"avatar_url"?: string | null,"bank_difference_note"?: string | null,"created_at"?: string,"currency"?: string,"description"?: string | null,"house_rules"?: string | null,"id"?: string,"invite_token"?: string,"is_personal"?: boolean,"name"?: string,"owner_id"?: string | null,"preset_editors"?: string,"public_since"?: string | null,"session_starters"?: string,"tiers"?: Json | null,"visibility"?: string
                   }
                   Relationships: [
                     {
@@ -706,6 +758,32 @@ isOneToOne: false
       columns: ["session_id"]
 isOneToOne: false
       referencedRelation: "sessions"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"seasons": {
+                  Row: {
+                    "created_at": string,"created_by": string | null,"ends_on": string,"group_id": string,"id": string,"name": string,"starts_on": string,"time_zone": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by"?: string | null,"ends_on": string,"group_id": string,"id"?: string,"name": string,"starts_on": string,"time_zone": string
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string | null,"ends_on"?: string,"group_id"?: string,"id"?: string,"name"?: string,"starts_on"?: string,"time_zone"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "seasons_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "seasons_group_id_fkey"
+      columns: ["group_id"]
+isOneToOne: false
+      referencedRelation: "groups"
       referencedColumns: ["id"]
     }
                   ]
@@ -938,6 +1016,25 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"ask_to_join":
+{ Args: { "p_group": string }; Returns: undefined },
+"delete_season":
+{ Args: { "p_season": string }; Returns: undefined },
+"follow_group":
+{ Args: { "p_group": string,"p_on": boolean }; Returns: undefined },
+"group_board":
+{ Args: { "p_from"?: string,"p_group": string,"p_to"?: string }; Returns: Json },
+"group_from_code":
+{ Args: { "p_token": string }; Returns: Json },
+"group_page":
+{ Args: { "p_group": string }; Returns: Json },
+"group_rivalry":
+{ Args: { "p_from"?: string,"p_group": string,"p_to"?: string }; Returns: Json },
+"group_seasons":
+{ Args: { "p_group": string }; Returns: {
+              "ends_at": string,"ends_on": string,"id": string,"leader": string,"name": string,"nights": number,"starts_at": string,"starts_on": string
+            }[]
+                            },
 "merge_guest":
 { Args: { "p_guest": string,"p_user": string }; Returns: number },
 "my_guests":
@@ -1077,6 +1174,8 @@ isOneToOne: false
 "name": string,
 "owner_id": string | null,
 "preset_editors": string,
+"public_since": string | null,
+"ask_to_join": boolean,
 "session_starters": string,
 "tiers": Json | null,
 "visibility": string
@@ -1130,6 +1229,21 @@ isOneToOne: false
 "dismiss_chip_stack_share":
 { Args: { "p_share": string }; Returns: undefined
                            },
+"public_group_seen":
+{ Args: { "p_group": string }; Returns: undefined },
+"save_season":
+{ Args: { "p_ends_on": string,"p_group": string,"p_name": string,"p_season"?: string,"p_starts_on": string,"p_time_zone": string }; Returns: string },
+"search_groups":
+{ Args: { "p_query"?: string }; Returns: {
+              "avatar_url": string,"followers": number,"following": boolean,"id": string,"name": string,"players": number
+            }[]
+                            },
+"set_ask_to_join":
+{ Args: { "p_group": string,"p_on": boolean }; Returns: undefined },
+"set_group_on_profile":
+{ Args: { "p_group": string,"p_on": boolean }; Returns: undefined },
+"set_group_visibility":
+{ Args: { "p_group": string,"p_visibility": string }; Returns: undefined },
 "share_chip_stack":
 { Args: { "p_friends": string[],"p_stack": string }; Returns: number
                            },
@@ -1505,6 +1619,8 @@ isOneToOne: false
               "avatar_url": string,"display_name": string,"group_name": string,"sessions_together": number,"user_id": string,"username": string
             }[]
                            },
+"toggle_comment_like":
+{ Args: { "p_comment": string }; Returns: Json },
 "toggle_post_like":
 { Args: { "p_key": string }; Returns: Json
                            },
@@ -1690,6 +1806,8 @@ isOneToOne: false
 "name": string,
 "owner_id": string | null,
 "preset_editors": string,
+"public_since": string | null,
+"ask_to_join": boolean,
 "session_starters": string,
 "tiers": Json | null,
 "visibility": string

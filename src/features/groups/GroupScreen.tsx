@@ -1,31 +1,22 @@
-import {
-  router,
-  Stack,
-  useFocusEffect,
-  useLocalSearchParams,
-  type Href,
-} from "expo-router";
+import { router, Stack, useFocusEffect, useLocalSearchParams, type Href } from "expo-router";
 import { useCallback, useState } from "react";
 import { ActionSheetIOS, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { listGuestClaims } from "../../api/claims";
 import { listDebts } from "../../api/debts";
+import { getGroupPage, listSeasons, type GroupPage } from "../../api/groupPage";
 import { getGroup, listGroupMembers, listJoinRequests } from "../../api/groups";
 import { listMyGuests } from "../../api/guests";
 import { listGameNights } from "../../api/nights";
 import { listGroupSessions } from "../../api/sessions";
+import { toApiError } from "../../api/rpc";
 import { getMyResults } from "../../api/stats";
 import { getGame } from "../../games/registry";
 import { useAuth } from "../../lib/auth";
 import { formatMoney } from "../../lib/money";
 import { sessionTitle } from "../../lib/sessionTitle";
-import {
-  formatDuration,
-  formatElapsed,
-  formatSessionTimes,
-} from "../../lib/time";
+import { formatDuration, formatElapsed, formatSessionTimes } from "../../lib/time";
 import { useAsync } from "../../lib/useAsync";
-import { Avatar } from "../../ui/Avatar";
 import { Badge } from "../../ui/Badge";
 import { Button } from "../../ui/Button";
 import { Card, Row, SectionTitle } from "../../ui/Card";
@@ -35,49 +26,75 @@ import { Screen } from "../../ui/Screen";
 import { SegmentedTabs } from "../../ui/SegmentedTabs";
 import { ErrorView, Loading } from "../../ui/StateViews";
 import { colors, radius, space } from "../../ui/theme";
+import { Body } from "../../ui/Title";
 import { LeaderboardSection } from "../stats/LeaderboardSection";
 import { groupTiers } from "../stats/tiers";
 import { ClaimGuest } from "./ClaimGuest";
 import { NightCard } from "../nights/NightCard";
 import { nightDay, seatsText } from "../nights/nightText";
+import { GroupHead, HeroCard } from "./GroupHead";
 import { GroupRules } from "./GroupRules";
+import { Highlights } from "./Highlights";
 import { ManageButton } from "./ManageButton";
+import { PublicGroupScreen } from "./PublicGroupScreen";
+import { PublicNotice } from "./PublicNotice";
+import { currentSeason } from "./seasons";
 
-/** The tabs under a group's hero card. */
-export const GROUP_TABS = ["leaderboard", "nights", "rules"] as const;
+/** The tabs under a group's hero card, for its members. */
+export const GROUP_TABS = ["highlights", "leaderboard", "nights", "rules"] as const;
 export type GroupTab = (typeof GROUP_TABS)[number];
-const groupTabName: Record<GroupTab, string> = { leaderboard: "Leaderboard", nights: "Nights", rules: "Rules" };
+const groupTabName: Record<GroupTab, string> = { highlights: "Highlights", leaderboard: "Leaderboard", nights: "Nights", rules: "Rules" };
 
 /** Recent sessions show this many at a time. */
 export const SESSIONS_PAGE = 5;
 
 /**
- * The hero card's main button: "New game" normally, but while the group has a live
+ * The hero card's main button: "Start a game" normally, but while the group has a live
  * session it's "Join live session" and opens that session (the newest, if there are more).
  */
 export function primaryGameAction(liveSessionIds: string[]): {
   title: string;
   sessionId: string | null;
 } {
-  return liveSessionIds.length > 0
-    ? { title: "Join live session", sessionId: liveSessionIds[0] }
-    : { title: "New game", sessionId: null };
+  return liveSessionIds.length > 0 ? { title: "Join live session", sessionId: liveSessionIds[0] } : { title: "Start a game", sessionId: null };
+}
+
+/** A group's page (route /group/<id>): the members' one, or its public page for anyone else. */
+export function GroupScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const page = useAsync(() => getGroupPage(id), [id]);
+  useFocusEffect(
+    useCallback(() => {
+      void page.reload();
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []),
+  );
+  if (page.error && toApiError(page.error).code === "not_found") {
+    return (
+      <Screen>
+        <Stack.Screen options={{ title: "", headerShown: true }} />
+        <Body muted>This group is only open to its members.</Body>
+      </Screen>
+    );
+  }
+  if (!page.data) return page.error ? <ErrorView onRetry={page.reload} /> : <Loading />;
+  return page.data.isMember ? <MemberGroupScreen page={page.data} onPageChange={page.reload} /> : <PublicGroupScreen page={page.data} onChange={page.reload} />;
 }
 
 /**
- * A group's page, the same for everyone in it: the hero card with New game (or Join live
- * session while one is running) and Members; any live session; then three tabs: the
- * leaderboard, past nights (five at a time) and the group's rules. Owners and admins also get
- * Manage in the header (with a count of join requests); members get a ••• menu instead, with
- * the presets and the settings they can look at.
+ * The page for people in the group: the hero card with the next night, anything owed, Start a
+ * game (or Join live session while one is running) and Members; any live session; then four
+ * tabs: highlights, the leaderboard, nights (five at a time) and the group's rules. Owners and
+ * admins also get Manage in the header (with a count of join requests); members get a ••• menu
+ * instead, with the presets and the settings they can look at.
  */
-export function GroupScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+function MemberGroupScreen({ page, onPageChange }: { page: GroupPage; onPageChange(): Promise<void> }) {
+  const id = page.id;
   const { profile } = useAuth();
   const [sessionCount, setSessionCount] = useState(SESSIONS_PAGE);
-  const [tab, setTab] = useState<GroupTab>("leaderboard");
+  const [tab, setTab] = useState<GroupTab>("highlights");
   const state = useAsync(async () => {
-    const [group, members, sessions, requests, mine, guests, claims, debts, nights] = await Promise.all([
+    const [group, members, sessions, requests, mine, guests, claims, debts, nights, seasons] = await Promise.all([
       getGroup(id),
       listGroupMembers(id),
       listGroupSessions(id),
@@ -89,8 +106,9 @@ export function GroupScreen() {
       listGuestClaims(id).catch(() => []),
       listDebts(id).catch(() => []),
       listGameNights(id).catch(() => []),
+      listSeasons(id).catch(() => []),
     ]);
-    return { group, members, sessions, requests, mine, guests: guests.filter((g) => g.groupId === id && g.sessionsPlayed > 0), claims, debts, nights };
+    return { group, members, sessions, requests, mine, guests: guests.filter((g) => g.groupId === id && g.sessionsPlayed > 0), claims, debts, nights, seasons };
   }, [id]);
 
   useFocusEffect(
@@ -103,23 +121,23 @@ export function GroupScreen() {
   if (state.loading && !state.data) return <Loading />;
   if (!state.data) return <ErrorView onRetry={state.reload} />;
 
-  const { group, members, sessions, requests, guests, claims, debts } = state.data;
+  const { group, members, sessions, requests, guests, claims, debts, seasons } = state.data;
   const myRole = members.find((m) => m.userId === profile?.id)?.role;
   const canManage = myRole === "owner" || myRole === "admin";
   const liveSessions = sessions.filter((s) => s.status === "live");
   const pastSessions = sessions.filter((s) => s.status === "ended");
-  const title = (s: (typeof sessions)[number]) =>
-    sessionTitle(s, s.presetName ?? group.name);
+  const title = (s: (typeof sessions)[number]) => sessionTitle(s, s.presetName ?? group.name);
 
   function startGame() {
     router.push(`/group/${group.id}/start`);
   }
 
   function showMenu() {
-    ActionSheetIOS.showActionSheetWithOptions({ options: ["Presets and chips", "Group settings", "Debts and credit", "Cancel"], cancelButtonIndex: 3 }, (i) => {
+    ActionSheetIOS.showActionSheetWithOptions({ options: ["Presets and chips", "Group settings", "Debts and credit", "Privacy", "Cancel"], cancelButtonIndex: 4 }, (i) => {
       if (i === 0) router.push(`/group/${group.id}/presets`);
       if (i === 1) router.push(`/group/${group.id}/settings`);
       if (i === 2) router.push(`/group/${group.id}/debts` as Href);
+      if (i === 3) router.push(`/group/${group.id}/privacy` as Href);
     });
   }
 
@@ -130,36 +148,20 @@ export function GroupScreen() {
   }
 
   const mine = (state.data.mine ?? []).filter((r) => r.group_id === group.id);
-  const myNet = mine.reduce((sum, r) => sum + r.result_cents, 0);
   const mySessions = new Set(mine.map((r) => r.session_id)).size;
   const myClaim = claims.find((c) => c.userId === profile?.id) ?? null;
   // Owners and admins merge a guest themselves, from the guest's page.
   const canClaim = !!myRole && !canManage && (!!myClaim || (state.data.mine !== null && mySessions === 0 && guests.length > 0));
-  const last = pastSessions[0];
   const nights = state.data.nights;
   const next = nights[0];
-  const owner = members.find((m) => m.role === "owner");
   const owed = (list: typeof debts) => list.reduce((sum, d) => sum + d.leftCents, 0);
   const iOwe = owed(debts.filter((d) => d.mine));
   const owedToMe = owed(debts.filter((d) => d.creditorUser === profile?.id));
   const openDebts = () => router.push(`/group/${group.id}/debts` as Href);
   const board: { label: string; value: string; color?: string; hint?: string; onPress?: () => void }[] = [
     ...(next ? [{ label: "Next night", value: `${nightDay(next.startsAt, new Date())} · ${seatsText(next)}`, color: colors.accent }] : []),
-    {
-      label: "Your sessions",
-      value: mySessions > 0 ? `${mySessions} ›` : "0",
-      hint: "Your history here",
-      onPress: mySessions > 0 ? () => router.push(`/group/${group.id}/history?user=${profile?.id}`) : undefined,
-    },
-    ...(mySessions > 0
-      ? [{ label: "Your net", value: formatMoney(myNet, group.currency, { sign: true }), color: myNet > 0 ? colors.win : myNet < 0 ? colors.loss : undefined }]
-      : []),
     ...(iOwe > 0 ? [{ label: "You owe", value: `${formatMoney(iOwe, group.currency)} ›`, color: colors.accent, hint: "What you owe here", onPress: openDebts }] : []),
     ...(owedToMe > 0 ? [{ label: "You're owed", value: `${formatMoney(owedToMe, group.currency)} ›`, hint: "What you're owed here", onPress: openDebts }] : []),
-    {
-      label: "Last game",
-      value: last?.ended_at ? new Date(last.ended_at).toLocaleDateString([], { month: "short", day: "numeric" }) : "None yet",
-    },
   ];
 
   return (
@@ -176,41 +178,36 @@ export function GroupScreen() {
             ),
         }}
       />
-      <View style={styles.hero}>
-        <View style={styles.head}>
-          <View style={styles.ring}>
-            <Avatar name={group.name} path={group.avatar_url} bucket="group-pictures" size={56} />
+      {page.tellPublic ? <PublicNotice groupId={group.id} name={group.name} onDone={onPageChange} /> : null}
+      <HeroCard>
+        <GroupHead
+          name={group.name}
+          avatar={group.avatar_url}
+          badge={canManage ? <Badge title={myRole === "owner" ? "Owner" : "Admin"} /> : null}
+          detail={[
+            page.visibility === "public" ? "Public group" : page.visibility === "discreet" ? "🔒 Discreet group" : "🔒 Private group",
+            `${members.length} ${members.length === 1 ? "player" : "players"}`,
+            ...(page.visibility === "public" ? [`${page.followers} ${page.followers === 1 ? "follower" : "followers"}`] : []),
+          ].join(" · ")}
+        />
+        {group.description ? <Text style={styles.description}>{group.description}</Text> : canManage ? <Text style={styles.muted}>Add a picture, description and house rules from Manage.</Text> : null}
+        {board.length > 0 ? (
+          <View style={styles.board}>
+            {board.map((r, i) => (
+              <Pressable
+                key={r.label}
+                accessibilityRole={r.onPress ? "button" : undefined}
+                accessibilityLabel={r.onPress ? r.hint : undefined}
+                disabled={!r.onPress}
+                onPress={r.onPress}
+                style={[styles.boardRow, i > 0 && styles.divider]}
+              >
+                <Text style={styles.boardLabel}>{r.label}</Text>
+                <Text style={[styles.boardValue, r.color ? { color: r.color } : null]}>{r.value}</Text>
+              </Pressable>
+            ))}
           </View>
-          <View style={styles.flex}>
-            <View style={styles.nameLine}>
-              <Text style={styles.name} accessibilityRole="header">
-                {group.name}
-              </Text>
-              {canManage ? <Badge title={myRole === "owner" ? "Owner" : "Admin"} /> : null}
-            </View>
-            <Text style={styles.detail}>{`${members.length} ${members.length === 1 ? "person" : "people"} · hosted by ${owner?.userId === profile?.id ? "you" : (owner?.displayName ?? "no one")}`}</Text>
-          </View>
-        </View>
-        {group.description ? (
-          <Text style={styles.description}>{group.description}</Text>
-        ) : canManage ? (
-          <Text style={styles.muted}>Add a picture, description and house rules from Manage.</Text>
         ) : null}
-        <View style={styles.board}>
-          {board.map((r, i) => (
-            <Pressable
-              key={r.label}
-              accessibilityRole={r.onPress ? "button" : undefined}
-              accessibilityLabel={r.onPress ? r.hint : undefined}
-              disabled={!r.onPress}
-              onPress={r.onPress}
-              style={[styles.boardRow, i > 0 && styles.divider]}
-            >
-              <Text style={styles.boardLabel}>{r.label}</Text>
-              <Text style={[styles.boardValue, r.color ? { color: r.color } : null]}>{r.value}</Text>
-            </Pressable>
-          ))}
-        </View>
         <View style={styles.actions}>
           <View style={styles.flex}>
             <Button title={primary.title} onPress={onPrimary} />
@@ -219,7 +216,7 @@ export function GroupScreen() {
             <Button title="Members" variant="secondary" onPress={() => router.push(`/group/${group.id}/members`)} />
           </View>
         </View>
-      </View>
+      </HeroCard>
       {canClaim && profile ? <ClaimGuest groupId={group.id} myId={profile.id} guests={guests} claim={myClaim} onChange={state.reload} /> : null}
       {liveSessions.map((s) => (
         <Card key={s.id} onPress={() => router.push(`/session/${s.id}`)} label="Open live session">
@@ -235,14 +232,25 @@ export function GroupScreen() {
           />
         </Card>
       ))}
-      <SegmentedTabs<GroupTab> label="Group sections" tabs={GROUP_TABS} value={tab} onChange={setTab} format={(t) => groupTabName[t]} />
-      {tab === "leaderboard" ? (
-        <LeaderboardSection groupId={group.id} currency={group.currency} tiers={groupTiers(group.tiers)} version={pastSessions.length} hideTitle />
+      <SegmentedTabs<GroupTab> byText label="Group sections" tabs={GROUP_TABS} value={tab} onChange={setTab} format={(t) => groupTabName[t]} />
+      {tab === "highlights" ? (
+        <Highlights
+          groupId={group.id}
+          currency={group.currency}
+          season={currentSeason(seasons, new Date())}
+          myId={profile?.id}
+          version={pastSessions.length}
+          onLeaderboard={() => setTab("leaderboard")}
+          onNights={() => setTab("nights")}
+          onMyHistory={() => router.push(`/group/${group.id}/history?user=${profile?.id}`)}
+        />
+      ) : tab === "leaderboard" ? (
+        <LeaderboardSection groupId={group.id} currency={group.currency} seasons={seasons} myId={profile?.id} tiers={groupTiers(group.tiers)} version={pastSessions.length} />
       ) : tab === "rules" ? (
         group.house_rules || group.bank_difference_note ? (
-          <View style={styles.hero}>
+          <HeroCard>
             <GroupRules houseRules={group.house_rules} bankDifferenceNote={group.bank_difference_note} />
-          </View>
+          </HeroCard>
         ) : (
           <EmptyState
             emoji="📜"
@@ -271,9 +279,7 @@ export function GroupScreen() {
               <Row left={title(s)} aside={sessionWhen(s)} sub={pastSessionLine(s)} />
             </Card>
           ))}
-          {pastSessions.length > sessionCount ? (
-            <Button title="Load more" variant="secondary" onPress={() => setSessionCount((n) => n + SESSIONS_PAGE)} />
-          ) : null}
+          {pastSessions.length > sessionCount ? <Button title="Load more" variant="secondary" onPress={() => setSessionCount((n) => n + SESSIONS_PAGE)} /> : null}
         </>
       )}
     </Screen>
@@ -281,19 +287,6 @@ export function GroupScreen() {
 }
 
 const styles = StyleSheet.create({
-  hero: {
-    padding: space.md,
-    gap: space.sm,
-    borderRadius: radius.md,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  head: { flexDirection: "row", alignItems: "center", gap: space.md },
-  ring: { borderWidth: 2, borderColor: colors.accent, borderRadius: 999, padding: 1 },
-  nameLine: { flexDirection: "row", alignItems: "center", gap: space.sm, flexWrap: "wrap" },
-  name: { color: colors.text, fontSize: 20, fontWeight: "800", flexShrink: 1 },
-  detail: { color: colors.muted, fontSize: 14, marginTop: 2 },
   description: { color: colors.text, fontSize: 15, lineHeight: 21 },
   board: { borderRadius: radius.sm, backgroundColor: colors.background, paddingHorizontal: space.sm + 2, paddingVertical: space.xs },
   boardRow: { flexDirection: "row", justifyContent: "space-between", paddingVertical: space.sm },
@@ -309,14 +302,9 @@ const styles = StyleSheet.create({
 });
 
 /** When a session ran, shown beside its name: "Dec 13, 8:00 PM – 10:15 PM · 2h 15m", or "Started …" while live. */
-export function sessionWhen(
-  s: { started_at: string; ended_at: string | null },
-  timeZone?: string,
-): string {
+export function sessionWhen(s: { started_at: string; ended_at: string | null }, timeZone?: string): string {
   const times = formatSessionTimes(s.started_at, s.ended_at, timeZone);
-  return s.ended_at
-    ? `${times} · ${formatDuration(s.started_at, s.ended_at)}`
-    : times;
+  return s.ended_at ? `${times} · ${formatDuration(s.started_at, s.ended_at)}` : times;
 }
 
 /** The name of a session's game type, e.g. "Poker". */
@@ -329,11 +317,6 @@ export function gameLabel(kind: string): string {
 }
 
 /** "Hosted by Alice" above the game type, for a finished session. */
-export function pastSessionLine(s: {
-  hostName: string | null;
-  game_kind: string;
-}): string {
-  return [s.hostName ? `Hosted by ${s.hostName}` : null, gameLabel(s.game_kind)]
-    .filter((l): l is string => l !== null)
-    .join("\n");
+export function pastSessionLine(s: { hostName: string | null; game_kind: string }): string {
+  return [s.hostName ? `Hosted by ${s.hostName}` : null, gameLabel(s.game_kind)].filter((l): l is string => l !== null).join("\n");
 }

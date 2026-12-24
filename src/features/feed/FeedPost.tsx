@@ -15,7 +15,7 @@ import { useRecapShare } from '../recap/RecapCard';
 import { inOutText } from './inOut';
 import { PhotoCarousel, type CarouselPhoto } from './PhotoCarousel';
 import { photoOptions } from './photoActions';
-import { GroupLink, PlayerBoard, PostActions, PostHeader, postDate, StatRow, type Stat } from './PostParts';
+import { GroupLink, PlayerBoard, PostActions, PostHeader, postDate, StatRow, type BoardRow, type Stat } from './PostParts';
 
 interface Props {
   post: Post;
@@ -157,8 +157,7 @@ function PlayerPost({ post, urls, myUserId, onChange, tagKind }: Props) {
             username: o.username,
             avatar: o.avatar,
             detail: inOutText(o.details, post.currency),
-            result: formatMoney(r, post.currency, { sign: true }),
-            tone: moneyTone(r),
+            ...resultCell(o, r, post.currency),
           };
         })}
       />
@@ -167,11 +166,18 @@ function PlayerPost({ post, urls, myUserId, onChange, tagKind }: Props) {
   );
 }
 
+/** A player's result, or "Private" / nothing when it's hidden from you. */
+function resultCell(p: Pick<FeedPlayer, 'statsHidden'>, cents: number, currency: string): Pick<BoardRow, 'result' | 'tone' | 'unplaced'> {
+  if (p.statsHidden) return { result: p.statsHidden === 'private' ? 'Private' : '', unplaced: true };
+  return { result: formatMoney(cents, currency, { sign: true }), tone: moneyTone(cents) };
+}
+
 function RecapPost({ post, urls, myUserId, onChange }: Props) {
   const title = sessionTitle({ name: post.name }, post.fallbackName);
   const share = useShare(post, title);
   const recap = recapFromPost(post);
-  const players = [...post.players].sort((a, b) => pickResult(b.results, 'combined') - pickResult(a.results, 'combined'));
+  // Best first; players whose results you can't see come last.
+  const players = [...post.players].sort((a, b) => Number(!!a.statsHidden) - Number(!!b.statsHidden) || pickResult(b.results, 'combined') - pickResult(a.results, 'combined'));
   const stats: Stat[] = [
     ...(recap?.potCents ? [{ label: 'Pot', value: formatMoney(recap.potCents, post.currency) }] : []),
     { label: 'Players', value: String(post.playerCount) },
@@ -204,8 +210,7 @@ function RecapPost({ post, urls, myUserId, onChange }: Props) {
             username: p.username,
             avatar: p.avatar,
             detail: inOutText(p.details, post.currency),
-            result: formatMoney(result, post.currency, { sign: true }),
-            tone: moneyTone(result),
+            ...resultCell(p, result, post.currency),
             title: p.title,
             log: p.log,
           };
