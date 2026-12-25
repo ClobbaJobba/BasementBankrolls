@@ -1,11 +1,11 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { ActionSheetIOS, Alert, Text } from 'react-native';
+import { ActionSheetIOS, Alert, Modal, type ModalProps } from 'react-native';
 
 import type { SessionPlayer } from '../../api/types';
 import { promptMoney } from '../../ui/promptMoney';
 import { addBuyIn, approveBuyIns, approveCashOut, removeBuyIn, setBankFloat, setBuyInPaidBy, setCashOut, setCashOutPaid, setCashOuts, setSessionPayments, takeFromPayout } from '../poker_cash/api';
 import { PokerPanel } from '../poker_cash/PokerPanel';
-import type { SessionView } from '../types';
+import type { HostTools, SessionView } from '../types';
 
 jest.mock('../../lib/supabase', () => ({ supabase: {} }));
 const mockPush = jest.fn();
@@ -64,6 +64,14 @@ test('cash-outs are called cash-outs, not chip stacks', async () => {
   expect(screen.getByText(/cashed out \$30\.00/)).toBeTruthy();
   expect(screen.getAllByRole('button', { name: 'Cash out' }).length).toBeGreaterThan(0);
   expect(screen.queryByText(/chip stack/i)).toBeNull();
+});
+
+/** What the session screen hands the host. */
+const hostTools = (extra: Partial<HostTools> = {}): HostTools => ({
+  cohosts: { label: 'Co-hosts', value: 'None', onPress: jest.fn() },
+  handOver: { label: 'Hand over to someone else', onPress: jest.fn() },
+  onEnd: jest.fn(),
+  ...extra,
 });
 
 /** Opens a player's "..." menu and picks the option that starts with this text. */
@@ -386,12 +394,12 @@ describe('the Host tab', () => {
   test('it approves and declines numbers, and holds the session controls', async () => {
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
     const v = view(true, 'p1', false, pending);
-    v.hostTools = <Text>End it here</Text>;
+    v.hostTools = hostTools();
     await render(<PokerPanel {...v} />);
-    expect(screen.queryByText('End it here')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'End session' })).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: "Waiting on you: Carol's buy-in, Carol's cash-out" }));
     expect(screen.getByRole('tab', { name: 'Host 2' }).props.accessibilityState.selected).toBe(true);
-    expect(screen.getByText('End it here')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'End session' })).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: "Approve Carol's cash-out" }));
     await waitFor(() => expect(approveCashOut).toHaveBeenCalledWith('p2'));
     await fireEvent.press(screen.getByRole('button', { name: "Approve Carol's buy-in" }));
@@ -425,7 +433,7 @@ describe('with a bank', () => {
     void fireEvent.press(screen.getByRole('button', { name: 'Buy in' }));
     await waitFor(() => expect(sheet).toHaveBeenCalled());
     const [opts, choose] = sheet.mock.calls[0];
-    expect(opts.options).toEqual(['Owes it (same as last time)', 'Cash', 'Payment app', 'Cancel']);
+    expect(opts.options).toEqual(['Credit (same as last time)', 'Cash', 'Payment app', 'Cancel']);
     expect(addBuyIn).not.toHaveBeenCalled();
     choose(1);
     await waitFor(() => expect(addBuyIn).toHaveBeenCalledWith('p1', 2000, null, 'cash'));
@@ -450,6 +458,11 @@ describe('with a bank', () => {
     expect(screen.getByText('Owed $20.00, so gets $10.00')).toBeTruthy();
     await fireEvent.press(screen.getByRole('tab', { name: /^Host/ }));
     expect(screen.getByText('$80.00')).toBeTruthy(); // 50 + 40 - 10
+    // What moved each way is a tap away.
+    expect(screen.queryByLabelText(/^Cash: /)).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Cash, app and credit' }));
+    expect(screen.getByLabelText('Cash: $40.00 bought in, $10.00 paid out')).toBeTruthy();
+    expect(screen.getByLabelText('Credit: $20.00 bought in, $20.00 taken off cash-outs')).toBeTruthy();
   });
 
   test('the starting cash is set from the bank card', async () => {
@@ -564,11 +577,11 @@ describe('with a bank', () => {
     sheet.mockRestore();
   });
 
-  test('the host turns credit on mid-game from the bank card', async () => {
+  test('the host turns credit on mid-game from the settings', async () => {
     await render(<PokerPanel {...bankView(true, 'p1', [paid('b1', 'p1', 4000, 'app')], null, ['cash', 'app'])} />);
     await fireEvent.press(screen.getByRole('tab', { name: /^Host/ }));
-    expect(screen.getByLabelText('Payment app: $40.00 bought in, $0.00 paid out')).toBeTruthy();
-    await fireEvent.press(screen.getByRole('checkbox', { name: 'Owes it' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Payments you accept, Cash, App' }));
+    await fireEvent.press(screen.getByRole('checkbox', { name: 'Credit' }));
     await waitFor(() => expect(setSessionPayments).toHaveBeenCalledWith('s1', ['cash', 'app', 'owed']));
   });
 });
@@ -592,22 +605,92 @@ describe('a co-host', () => {
   });
 });
 
-describe('Close the table', () => {
-  test("everyone's final chips go in on one screen, with the difference as you type", async () => {
-    // Alice is in for $20 and still playing; Carol is in for $20 and cashed out $30, not approved yet.
-    await render(<PokerPanel {...view(true, 'p1', false, [buyIn('b1', 'p1', 2000, true), buyIn('b2', 'p2', 2000, true)])} />);
+describe('ending the night', () => {
+  // Alice is in for $20 and still playing; Carol is in for $20 and cashed out $30.
+  const both = [buyIn('b1', 'p1', 2000, true), buyIn('b2', 'p2', 2000, true)];
+  const openHost = async (v: SessionView) => {
+    await render(<PokerPanel {...v} />);
     await fireEvent.press(screen.getByRole('tab', { name: /^Host/ }));
-    await fireEvent.press(screen.getByRole('button', { name: 'Close the table' }));
+  };
+  /** The sheet has slid away, which is when iOS lets the next screen open. */
+  const slidAway = () => act(async () => (modal.mock.contexts.slice(-1)[0] as { props: ModalProps }).props.onDismiss?.());
+  let modal: jest.SpyInstance;
+  afterEach(() => modal.mockRestore());
+  beforeEach(() => {
+    modal = jest.spyOn(Modal.prototype, 'render');
+    (setCashOuts as jest.Mock).mockClear();
+    (approveCashOut as jest.Mock).mockClear();
+  });
+
+  test('an approved cash-out is already counted, so only the missing player is entered', async () => {
+    const tools = hostTools();
+    await openHost({ ...view(true, 'p1', true, both), hostTools: tools });
+    await fireEvent.press(screen.getByRole('button', { name: 'End session' }));
+    expect(screen.queryByLabelText("Carol's final chips")).toBeNull();
+    expect(screen.getByText('$30.00')).toBeTruthy();
     expect(screen.getByText('$10.00 still to count · 1 player to go')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Continue' }).props.accessibilityState.disabled).toBe(true);
     await fireEvent.changeText(screen.getByLabelText("Alice's final chips"), '5');
     expect(screen.getByText('$5.00 less than the buy-ins')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Continue anyway' })).toBeTruthy();
     await fireEvent.changeText(screen.getByLabelText("Alice's final chips"), '10');
     expect(screen.getByText('It adds up.')).toBeTruthy();
-    (approveCashOut as jest.Mock).mockClear();
+    await fireEvent.press(screen.getByRole('button', { name: 'Continue' }));
+    await waitFor(() => expect(setCashOuts).toHaveBeenCalledWith('s1', [{ playerId: 'p1', cents: 1000 }]));
+    expect(approveCashOut).not.toHaveBeenCalled();
+    expect(tools.onEnd).not.toHaveBeenCalled();
+    await slidAway();
+    expect(tools.onEnd).toHaveBeenCalledTimes(1);
+  });
+
+  test('a cash-out still waiting is filled in, and saving approves it', async () => {
+    const tools = hostTools();
+    await openHost({ ...view(true, 'p1', false, both), hostTools: tools });
+    await fireEvent.press(screen.getByRole('button', { name: 'End session' }));
+    expect(screen.getByLabelText("Carol's final chips").props.value).toBe('30.00');
+    await fireEvent.press(screen.getByRole('button', { name: 'Save and keep playing' }));
+    await waitFor(() => expect(approveCashOut).toHaveBeenCalledWith('p2'));
+    expect(setCashOuts).not.toHaveBeenCalled();
+    expect(tools.onEnd).not.toHaveBeenCalled();
+  });
+
+  test('an approved cash-out can still be corrected', async () => {
+    await openHost({ ...view(true, 'p1', true, both), hostTools: hostTools() });
+    await fireEvent.press(screen.getByRole('button', { name: 'End session' }));
+    await fireEvent.press(screen.getByRole('button', { name: "Change Carol's final chips" }));
+    await fireEvent.changeText(screen.getByLabelText("Carol's final chips"), '25');
+    await fireEvent.press(screen.getByRole('button', { name: 'Save and keep playing' }));
+    await waitFor(() => expect(setCashOuts).toHaveBeenCalledWith('s1', [{ playerId: 'p2', cents: 2500 }]));
+  });
+
+  test('a waiting buy-in is approved there before going on', async () => {
+    (approveBuyIns as jest.Mock).mockClear();
+    await openHost({ ...view(true, 'p1', true, [both[0], buyIn('b2', 'p2', 2000, false)]), hostTools: hostTools() });
+    await fireEvent.press(screen.getByRole('button', { name: 'End session' }));
+    await fireEvent.changeText(screen.getByLabelText("Alice's final chips"), '10');
+    expect(screen.getByRole('button', { name: 'Continue' }).props.accessibilityState.disabled).toBe(true);
+    await fireEvent.press(screen.getAllByRole('button', { name: "Approve Carol's buy-in" }).slice(-1)[0]);
+    await waitFor(() => expect(approveBuyIns).toHaveBeenCalledWith('p2'));
+  });
+
+  test('with everyone approved and adding up, it skips the count', async () => {
+    const tools = hostTools();
+    const v = view(true, 'p1', true, both);
+    v.players[0] = seat('p1', 'Alice', 1000, true);
+    await openHost({ ...v, hostTools: tools });
+    await fireEvent.press(screen.getByRole('button', { name: 'End session' }));
+    expect(tools.onEnd).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('Final chips')).toBeNull();
+  });
+
+  test('a co-host counts the final chips but cannot end', async () => {
+    await openHost({ ...view(false, 'nobody', true, both), isCohost: true });
+    expect(screen.queryByRole('button', { name: 'End session' })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Count final chips' }));
+    expect(screen.queryByRole('button', { name: /^Continue/ })).toBeNull();
+    await fireEvent.changeText(screen.getByLabelText("Alice's final chips"), '10');
     await fireEvent.press(screen.getByRole('button', { name: 'Save final chips' }));
     await waitFor(() => expect(setCashOuts).toHaveBeenCalledWith('s1', [{ playerId: 'p1', cents: 1000 }]));
-    // Carol's was already right, so it's approved as it is.
-    await waitFor(() => expect(approveCashOut).toHaveBeenCalledWith('p2'));
   });
 });
 

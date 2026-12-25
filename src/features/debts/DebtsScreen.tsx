@@ -114,7 +114,7 @@ export function DebtsScreen() {
       ) : null}
 
       <SectionTitle>Credit at your games</SectionTitle>
-      <Body muted>When you host and accept Owes it, this is the most each person can owe you, past games included. Only you and they see it.</Body>
+      <Body muted>When you host and accept Credit, this is the most each person can owe you, past games included. Only you and they see it.</Body>
       <FormGroup>
         {people.map((p) => {
           const used = toMe.find((t) => t.debtorId === p.key)?.bankLeftCents ?? 0;

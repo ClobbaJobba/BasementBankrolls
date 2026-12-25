@@ -14,6 +14,7 @@ import { ProfileLink } from "../../ui/ProfileLink";
 import { ScoreBoard, type ScoreBoardRow } from "../../ui/ScoreBoard";
 import { Pill } from "../../ui/Pill";
 import { SegmentedTabs } from "../../ui/SegmentedTabs";
+import { SettingRows, type SettingRow } from "../../ui/SettingRows";
 import { colors, radius, space } from "../../ui/theme";
 import type { SessionView } from "../types";
 import {
@@ -31,13 +32,14 @@ import {
 } from "./api";
 import { ActivityLog } from "./ActivityLog";
 import { cashOutWithDebt, creditLeft, lastPaidBy, owedOn, paidByLabel, paidByOf, type PaidBy } from "./bank";
-import { BankCard } from "./BankCard";
+import { BankCard, changeStartingCash } from "./BankCard";
 import { addCounts, chipLedger, chipsOf, countsOf, describeCounts, standardCounts, type ChipCounts } from "./chips";
 import { ChipLedgerCard } from "./ChipLedgerCard";
 import { useChipCount } from "./ChipCountSheet";
-import { closeChanges } from "./closeTable";
+import { closeChanges, readyToEnd } from "./closeTable";
 import { CloseTableSheet } from "./CloseTableSheet";
 import { pokerData, type PlayerTab } from "./data";
+import { PaymentsSheet } from "./PaymentsSheet";
 import { acceptedPayments, buyInLimit, describePokerSettings, type PokerSettings } from "./settings";
 import { pendingApprovals, summarizePoker, unaccountedFor, type PendingApproval, type PokerPlayerLine, type PokerSummary } from "./summary";
 
@@ -126,6 +128,7 @@ export function PokerPanel(view: SessionView) {
   const tab = !full || (picked === "host" && !hosting) ? "table" : picked;
   const [approving, setApproving] = useState<string | null>(null);
   const [closing, setClosing] = useState(false);
+  const [paymentsOpen, setPaymentsOpen] = useState(false);
   // Chips by colour: what went in with counted buy-ins against what came out.
   const ledger = chips.length > 0 ? chipLedger(chips, buyIns, players) : null;
 
@@ -447,16 +450,31 @@ export function PokerPanel(view: SessionView) {
   ];
   const stakes = [describePokerSettings(settings, currency), session.money_mode === "settle" ? "Settle up" : "Bank"].join(" · ");
 
+  const openDebts = () => router.push(`/group/${session.group_id}/debts` as Href);
+  const setFloat = (cents: number | null) => act(() => setBankFloat(session.id, cents));
   const bankCard = (
     <BankCard summary={summary} floatCents={floatCents} appPayouts={appPayouts}
       tabs={tabs}
       ended={!live}
-      onOpenDebts={isOwner ? () => router.push(`/group/${session.group_id}/debts` as Href) : undefined}
+      onOpenDebts={isOwner ? openDebts : undefined}
       accepted={accepted}
-      onSetAccepted={isOwner && live ? (next) => act(() => setSessionPayments(session.id, next)) : undefined}
       currency={currency}
-      onSetFloat={(cents) => act(() => setBankFloat(session.id, cents))} />
+      onSetFloat={setFloat} />
   );
+
+  const tools = view.hostTools;
+  // The settings on the Host tab. A co-host only gets the starting cash.
+  const settingRows: SettingRow[] = [
+    ...(tools ? [tools.cohosts] : []),
+    ...(hasBank
+      ? [{ label: "Starting cash", value: floatCents === null ? "Not set" : money(floatCents), onPress: () => changeStartingCash(floatCents, currency, setFloat) }]
+      : []),
+    ...(hasBank && isOwner ? [{ label: "Payments you accept", value: accepted.map((p) => (p === "app" ? "App" : paidByLabel(p))).join(", "), onPress: () => setPaymentsOpen(true) }] : []),
+    ...(hasBank && isOwner && accepted.includes("owed") ? [{ label: "Credit limits and debts", onPress: openDebts }] : []),
+    ...(tools ? [tools.handOver] : []),
+  ];
+  /** Ends the night: straight on if the numbers are all in, or by way of the final chips. */
+  const endNight = () => (readyToEnd(summary) ? tools?.onEnd() : setClosing(true));
 
   /** Saves everyone's final chips, approves the ones that were already right, then marks how each was paid. */
   const closeTable = (counted: Record<string, number>, byApp: Record<string, number>) =>
@@ -478,8 +496,20 @@ export function PokerPanel(view: SessionView) {
           past={Object.fromEntries(Object.entries(tabs).map(([id, t]) => [id, t.past]))}
           payouts={hasBank ? { payable, marked: appPayouts, skipId: isOwner ? null : me?.id } : null}
           onSave={closeTable}
+          onApproveBuyIns={(playerId) => act(() => approveBuyIns(playerId))}
+          onContinue={
+            tools
+              ? () => {
+                  setClosing(false);
+                  tools.onEnd();
+                }
+              : undefined
+          }
           onClose={() => setClosing(false)}
         />
+      ) : null}
+      {paymentsOpen && hosting && isOwner ? (
+        <PaymentsSheet accepted={accepted} onSet={(next) => act(() => setSessionPayments(session.id, next))} onClose={() => setPaymentsOpen(false)} />
       ) : null}
       <View style={[styles.hero, live && styles.heroLive]}>
         {view.hero}
@@ -578,11 +608,23 @@ export function PokerPanel(view: SessionView) {
             {approvals.length === 0 ? <Text style={styles.nothing}>Nothing waiting. New buy-ins and cash-outs show up here.</Text> : null}
             {approvals.map((a, i) => renderApproval(a, i === 0))}
           </View>
-          {summary.lines.length > 0 ? (
-            <Button title="Close the table" onPress={() => setClosing(true)} />
-          ) : null}
           {hasBank ? bankCard : null}
-          {view.hostTools}
+          {settingRows.length > 0 ? (
+            <>
+              <SectionTitle>Game settings</SectionTitle>
+              <SettingRows rows={settingRows} />
+            </>
+          ) : null}
+          {tools?.onCancel ? (
+            <Button title="Cancel session" variant="danger" onPress={tools.onCancel} />
+          ) : tools ? (
+            <Button title="End session" variant="danger" onPress={endNight} />
+          ) : summary.lines.length > 0 ? (
+            <>
+              <Button title="Count final chips" onPress={() => setClosing(true)} />
+              <Text style={styles.note}>Only the host can end the session.</Text>
+            </>
+          ) : null}
         </>
       ) : (
         <ActivityLog players={players} buyIns={buyIns} edits={edits} currency={currency} startedAt={session.started_at} myPlayerId={me?.id} full />

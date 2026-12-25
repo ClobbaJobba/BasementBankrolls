@@ -236,8 +236,8 @@ test("starts from what the group accepted last time, with credit off until the h
   await render(<NewSessionScreen />);
   const box = (name: string) => screen.getByRole('checkbox', { name }).props.accessibilityState.checked;
   await screen.findByRole('checkbox', { name: 'Cash' });
-  expect([box('Cash'), box('Payment app'), box('Owes it')]).toEqual([true, false, false]);
-  await fireEvent.press(screen.getByRole('checkbox', { name: 'Owes it' }));
+  expect([box('Cash'), box('Payment app'), box('Credit')]).toEqual([true, false, false]);
+  await fireEvent.press(screen.getByRole('checkbox', { name: 'Credit' }));
   await fireEvent.press(screen.getByRole('button', { name: 'Start session' }));
   await waitFor(() => expect(start).toHaveBeenCalled());
   expect(start.mock.calls[0][1].settings).toEqual({ payments: ['cash', 'owed'] });

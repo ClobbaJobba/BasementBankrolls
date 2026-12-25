@@ -7,7 +7,7 @@ export type PaidBy = 'cash' | 'app' | 'owed';
 export const PAID_BY: readonly PaidBy[] = ['cash', 'app', 'owed'];
 
 export function paidByLabel(p: PaidBy): string {
-  return p === 'cash' ? 'Cash' : p === 'app' ? 'Payment app' : 'Owes it';
+  return p === 'cash' ? 'Cash' : p === 'app' ? 'Payment app' : 'Credit';
 }
 
 /** How this buy-in was paid, or null if it isn't marked (or isn't yours to see). */
