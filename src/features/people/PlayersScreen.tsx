@@ -26,9 +26,9 @@ import { colors, radius, space } from '../../ui/theme';
 import { Body } from '../../ui/Title';
 import { RivalsSection } from '../stats/RivalsSection';
 
-export const PLAYER_TABS = ['friends', 'rivals', 'following', 'followers'] as const;
+export const PLAYER_TABS = ['friends', 'following', 'followers', 'rivals'] as const;
 export type PlayersTab = (typeof PLAYER_TABS)[number];
-const tabName: Record<PlayersTab, string> = { friends: 'Friends', rivals: 'Rivals', following: 'Following', followers: 'Followers' };
+const tabName: Record<PlayersTab, string> = { friends: 'Friends', rivals: 'Compare', following: 'Following', followers: 'Followers' };
 
 /** Friends follow each other. */
 export const isFriend = (p: MyPerson) => p.iFollow === 'active' && p.followsMe === 'active';
@@ -67,9 +67,9 @@ export function rowButton(p: Pick<MyPerson, 'iFollow' | 'followsMe'>): { title: 
 
 /**
  * The Players tab: the social side. Guests aren't here (they belong to groups). Friends are
- * people who follow each other. Tabs: Friends (with your record together), Rivals (who does
- * better when you're both at the table, guests included), Following (and
- * people from your groups you could follow) and Followers (follow requests pinned at the top).
+ * people who follow each other. Tabs: Friends (with your record together), Following (and
+ * people from your groups you could follow), Followers (follow requests pinned at the top) and
+ * Compare (who does better when you're both at the table, guests included).
  * The search box filters the open tab; the gold + finds new people by username.
  */
 export function PlayersScreen() {
