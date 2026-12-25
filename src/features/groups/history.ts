@@ -1,24 +1,9 @@
 import type { HistoryNight } from '../../api/history';
-import { getGame } from '../../games/registry';
 import type { ScoreBoardRow } from '../../ui/ScoreBoard';
 
 /** Their result for the whole night, every game added together. */
 export function nightResult(n: HistoryNight): number {
   return Object.values(n.results).reduce((sum, c) => sum + c, 0);
-}
-
-/** What they put in and took out, from each game's own details: "Buy in (2x) $40.00 · Cash out $65.00". */
-export function nightLine(n: HistoryNight, currency: string): string {
-  return Object.keys(n.results)
-    .flatMap((kind) => {
-      try {
-        return getGame(kind).postStats?.(n.details[kind] ?? {}, currency, n.results[kind]) ?? [];
-      } catch {
-        return []; // a game this version of the app doesn't know
-      }
-    })
-    .map((s) => `${s.label} ${s.value}`)
-    .join(' · ');
 }
 
 /** The scoreboard at the top of someone's history. `total` is how many sessions the group has finished. */

@@ -1,6 +1,6 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { ActionSheetIOS, Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActionSheetIOS, Alert, Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { getMyGroupRole, listGroupMembers } from '../../api/groups';
@@ -21,7 +21,8 @@ import { Screen } from '../../ui/Screen';
 import { SkeletonBlock } from '../../ui/Skeleton';
 import { ErrorView, Loading } from '../../ui/StateViews';
 import { colors, radius, space } from '../../ui/theme';
-import { nightLine } from '../groups/history';
+import { inOutText } from '../feed/inOut';
+import { PastGames } from '../logs/PastGames';
 import { shortDate } from '../stats/bankrollGraph';
 
 /** What went wrong merging a guest, in words. */
@@ -67,8 +68,9 @@ export function GuestScreen() {
   const role = useAsync(async () => (groupId ? getMyGroupRole(groupId) : null), [groupId]);
   const members = useAsync(async () => (groupId ? listGroupMembers(groupId) : []), [groupId]);
   const sessions = useAsync(() => listGuestSessions(id), [id]);
-  // What they bought in for and cashed out each time: extra, so the page doesn't wait for it.
-  const nights = useAsync(async () => (groupId ? getHistory(groupId, { guestId: id }) : []), [groupId, id]);
+  // When each one started, and what they bought in for and cashed out. A discreet group can refuse it,
+  // so the list waits for an answer but works without one.
+  const nights = useAsync(async () => (groupId ? getHistory(groupId, { guestId: id }).catch(() => []) : null), [groupId, id]);
   const [merging, setMerging] = useState(false);
 
   if (!guests.data) return guests.error ? <ErrorView onRetry={guests.reload} /> : <Loading />;
@@ -78,11 +80,6 @@ export function GuestScreen() {
   const tone = g.resultCents === null ? null : moneyTone(g.resultCents);
   const money = (c: number) => formatMoney(c, g.currency, { sign: true });
   const list = sessions.data ?? [];
-  const lineFor = (sessionId: string) => {
-    const night = nights.data?.find((n) => n.sessionId === sessionId);
-    return night ? nightLine(night, g.currency) : '';
-  };
-
   function confirmMerge(person: GroupMember) {
     Alert.alert(
       `Merge into ${person.displayName}?`,
@@ -151,33 +148,27 @@ export function GuestScreen() {
           </View>
         )}
       </Card>
-      {list.length > 0 ? (
+      {list.length > 0 && nights.data ? (
         <>
           <View style={styles.sectionLine}>
             <SectionTitle>Sessions</SectionTitle>
             <Text style={styles.count}>{String(list.length)}</Text>
           </View>
-          <View style={styles.list}>
-            {list.map((x, i) => (
-              <Pressable
-                key={x.sessionId}
-                accessibilityRole="button"
-                accessibilityLabel={`Open ${x.title}`}
-                onPress={() => router.push(`/session/${x.sessionId}`)}
-                style={({ pressed }) => [styles.session, i > 0 && styles.divider, pressed && styles.pressed]}
-              >
-                <View style={styles.flex}>
-                  <Text style={styles.sessionTitle}>{x.title}</Text>
-                  <Text style={styles.sub}>{shortDate(Date.parse(x.endedAt), true)}</Text>
-                  {lineFor(x.sessionId) ? <Text style={styles.sub}>{lineFor(x.sessionId)}</Text> : null}
-                </View>
-                {x.resultCents === null ? null : (
-                  <Text style={[styles.result, moneyTone(x.resultCents) && { color: colors[moneyTone(x.resultCents)!] }]}>{money(x.resultCents)}</Text>
-                )}
-                <Text style={styles.chev}>›</Text>
-              </Pressable>
-            ))}
-          </View>
+          <PastGames
+            games={list.map((x) => {
+              const night = nights.data?.find((n) => n.sessionId === x.sessionId);
+              return {
+                sessionId: x.sessionId,
+                groupId: g.groupId,
+                startedAt: night?.startedAt ?? null,
+                endedAt: x.endedAt,
+                title: x.title,
+                line: night ? (inOutText(night.details, g.currency) ?? '') : '',
+                cents: x.resultCents,
+                currency: g.currency,
+              };
+            })}
+          />
         </>
       ) : null}
       {merging ? (
@@ -229,14 +220,10 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
   },
-  session: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: space.sm + 4 },
   member: { flexDirection: 'row', alignItems: 'center', gap: space.sm + 4, paddingVertical: space.sm + 2 },
   divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   flex: { flex: 1, gap: 2 },
   sessionTitle: { color: colors.text, fontSize: 16, fontWeight: '600' },
-  result: { color: colors.text, fontSize: 15, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  chev: { color: colors.muted, fontSize: 20 },
-  pressed: { opacity: 0.6 },
   sheet: { flex: 1, backgroundColor: colors.background },
   sheetTitle: { color: colors.text, fontSize: 22, fontWeight: '800', paddingHorizontal: space.md, paddingTop: space.md },
   sheetSub: { paddingHorizontal: space.md, paddingTop: 2, paddingBottom: space.sm },

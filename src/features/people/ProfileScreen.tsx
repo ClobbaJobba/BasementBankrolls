@@ -13,7 +13,6 @@ import {
   type ProfileView,
 } from '../../api/people';
 import { toApiError } from '../../api/rpc';
-import { formatMoney, moneyTone } from '../../lib/money';
 import { useAsync } from '../../lib/useAsync';
 import { Avatar } from '../../ui/Avatar';
 import { Button } from '../../ui/Button';
@@ -24,8 +23,8 @@ import { ErrorView, Loading } from '../../ui/StateViews';
 import { Body } from '../../ui/Title';
 import { colors, radius, space } from '../../ui/theme';
 import { FeedList } from '../feed/FeedList';
-import { summarize, type StatsSummary } from '../stats/statsSummary';
-import { viewLabel } from '../stats/viewLabel';
+import { AllStatsCard } from '../stats/AllStatsCard';
+import { summarize } from '../stats/statsSummary';
 import { profileTotalsByCurrency } from './profileTotals';
 
 /**
@@ -179,7 +178,7 @@ export function ProfileScreen() {
             <>
               {stats.length === 0 ? <Body muted>No finished sessions yet.</Body> : null}
               {stats.map((st) => (
-                <StatsCard
+                <AllStatsCard
                   key={st.currency}
                   s={st}
                   byGame={totals.find((t) => t.currency === st.currency)?.byGame ?? {}}
@@ -188,8 +187,8 @@ export function ProfileScreen() {
               ))}
             </>
           ) : (
-            // The same posts as the feed and Logs: their own post for each session they played.
-            <FeedList view="people" userId={view.id} emptyText="No finished sessions yet." />
+            // The same rows as You > Sessions, with their results; each opens its post.
+            <FeedList view="people" userId={view.id} months emptyText="No finished sessions yet." />
           )}
         </>
       )}
@@ -202,46 +201,6 @@ function Count({ n, label, divider }: { n: number; label: string; divider?: bool
     <View style={[styles.count, divider && styles.countDivider]}>
       <Text style={styles.countN}>{String(n)}</Text>
       <Text style={styles.countLabel}>{label}</Text>
-    </View>
-  );
-}
-
-/** Their all-time numbers in one currency: net (and per game type), then the same stats as the You tab. */
-function StatsCard({ s, byGame, showCurrency }: { s: StatsSummary; byGame: Record<string, number>; showCurrency: boolean }) {
-  const money = (c: number, sign = false) => formatMoney(c, s.currency, { sign });
-  const games = Object.entries(byGame);
-  const items: { label: string; value: string; cents?: number | null }[] = [
-    { label: 'Total logged', value: money(s.stakeCents) },
-    { label: 'Sessions played', value: String(s.sessions) },
-    { label: 'Average buy-in', value: money(s.averageStakeCents) },
-    { label: 'Hourly rate', value: s.hourlyCents === null ? '–' : `${money(s.hourlyCents, true)}/hr`, cents: s.hourlyCents },
-    { label: 'Win rate', value: `${Math.round(s.winRate * 100)}%` },
-    { label: 'Biggest win', value: s.biggestWinCents === null ? '–' : money(s.biggestWinCents, true), cents: s.biggestWinCents },
-    { label: 'Biggest loss', value: s.biggestLossCents === null ? '–' : money(s.biggestLossCents, true), cents: s.biggestLossCents },
-    { label: 'Longest win streak', value: `${s.longestWinStreak} ${s.longestWinStreak === 1 ? 'session' : 'sessions'}` },
-    { label: 'Longest loss streak', value: `${s.longestLossStreak} ${s.longestLossStreak === 1 ? 'session' : 'sessions'}` },
-    { label: 'Comeback rate', value: s.comebackRate === null ? '–' : `${Math.round(s.comebackRate * 100)}%` },
-    { label: 'Most rebuys in a session', value: `${s.mostRebuys} ${s.mostRebuys === 1 ? 'rebuy' : 'rebuys'}` },
-  ];
-  const netTone = moneyTone(s.netCents);
-  return (
-    <View style={styles.hero}>
-      <Text style={styles.statHead}>{showCurrency ? `Net profit · ${s.currency}` : 'Net profit'}</Text>
-      <Text style={[styles.net, netTone && { color: colors[netTone] }]}>{money(s.netCents, true)}</Text>
-      {games.length > 1 ? (
-        <Text style={styles.statLabel}>{games.map(([k, c]) => `${viewLabel(k)} ${money(c, true)}`).join(' · ')}</Text>
-      ) : null}
-      <View style={styles.board}>
-        {items.map((i, n) => {
-          const tone = i.cents === undefined || i.cents === null ? undefined : moneyTone(i.cents);
-          return (
-            <View key={i.label} style={[styles.stat, n > 0 && styles.divider]}>
-              <Text style={styles.statLabel}>{i.label}</Text>
-              <Text style={[styles.statValue, tone && { color: colors[tone] }]}>{i.value}</Text>
-            </View>
-          );
-        })}
-      </View>
     </View>
   );
 }
@@ -281,11 +240,4 @@ const styles = StyleSheet.create({
   buttons: { flexDirection: 'row', gap: space.sm },
   flex: { flex: 1 },
   bio: { color: colors.text, fontSize: 15, lineHeight: 21 },
-  statHead: { color: colors.muted, fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.6 },
-  net: { color: colors.text, fontSize: 40, fontWeight: '800', fontVariant: ['tabular-nums'] },
-  board: { borderRadius: radius.sm, backgroundColor: colors.background, paddingHorizontal: space.sm + 2, paddingVertical: space.xs, marginTop: space.xs },
-  stat: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: space.sm },
-  divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
-  statLabel: { color: colors.text, fontSize: 15 },
-  statValue: { color: colors.text, fontSize: 15, fontWeight: '700', fontVariant: ['tabular-nums'] },
 });

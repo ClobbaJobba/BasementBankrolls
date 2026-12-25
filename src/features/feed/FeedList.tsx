@@ -11,10 +11,11 @@ import { Button } from '../../ui/Button';
 import { EmptyState, type EmptyStateProps } from '../../ui/EmptyState';
 import { SkeletonPost } from '../../ui/Skeleton';
 import { ErrorView } from '../../ui/StateViews';
-import { colors, radius, space } from '../../ui/theme';
+import { colors, space } from '../../ui/theme';
 import { Body } from '../../ui/Title';
-import { GameRow } from '../logs/GameRow';
-import { monthSections, monthSummary } from '../logs/months';
+import { PostRow } from '../logs/GameRow';
+import { MonthCard } from '../logs/MonthCard';
+import { monthSections } from '../logs/months';
 import { FeedPost } from './FeedPost';
 import { newlySeen, splitBySeen, type Viewport } from './seen';
 
@@ -36,7 +37,7 @@ async function withUrls(posts: Post[], hostedBy?: string) {
 const postKey = (p: Post) => p.key ?? `${p.kind}:${p.sessionId ?? ''}:${p.endedAt}:${p.players[0]?.userId ?? ''}`;
 
 /**
- * A page of feed posts with "Load more". Used by the Feed tab and You > Sessions.
+ * A page of feed posts with "Load more". Used by the Feed tab, You > Sessions, profiles and a group's Nights.
  * With `viewport` (the Feed), posts you haven't seen come first under "Unseen", and each is
  * remembered as seen once you've scrolled to its bottom; the rest sit under "Old logs".
  */
@@ -55,7 +56,7 @@ export function FeedList({
   emptyText: string;
   /** With nothing to show: this friendly card instead of the plain emptyText line. */
   empty?: EmptyStateProps;
-  /** Short rows under a heading per month, with that month's net and count (You > Sessions, with `userId` yours). */
+  /** Short rows under a heading per month, with the net that month and the count (You > Sessions, a profile's Sessions, a group's Nights). */
   months?: boolean;
   filters?: FeedFilters;
   viewport?: Viewport;
@@ -63,8 +64,10 @@ export function FeedList({
   suggestions?: ReactNode[];
 }) {
   const { profile } = useAuth();
+  // Whose results the short rows show: theirs on a profile, yours everywhere else.
+  const rowsFor = userId ?? profile?.id;
   const filterKey = JSON.stringify(filters ?? {});
-  const first = useAsync(async () => withUrls(await getFeed({ view, userId, filters, limit: PAGE }), months ? userId : undefined), [view, userId, filterKey]);
+  const first = useAsync(async () => withUrls(await getFeed({ view, userId, filters, limit: PAGE }), months ? rowsFor : undefined), [view, userId, filterKey, months && rowsFor]);
   const [more, setMore] = useState<{ posts: Post[]; urls: Record<string, string>; hosted: string[]; done: boolean }>({ posts: [], urls: {}, hosted: [], done: false });
   const [loadingMore, setLoadingMore] = useState(false);
 
@@ -128,7 +131,7 @@ export function FeedList({
     if (!last) return;
     setLoadingMore(true);
     try {
-      const next = await withUrls(await getFeed({ view, userId, filters, before: last.sortAt ?? last.endedAt, limit: PAGE }), months ? userId : undefined);
+      const next = await withUrls(await getFeed({ view, userId, filters, before: last.sortAt ?? last.endedAt, limit: PAGE }), months ? rowsFor : undefined);
       setMore((m) => ({ posts: [...m.posts, ...next.posts], urls: { ...m.urls, ...next.urls }, hosted: [...m.hosted, ...next.hosted], done: next.posts.length < PAGE }));
     } finally {
       setLoadingMore(false);
@@ -169,23 +172,17 @@ export function FeedList({
     );
   }
 
-  if (!viewport && months && userId) {
+  if (!viewport && months && rowsFor) {
     return (
       <>
-        {monthSections(posts, userId).map((m) => (
-          <View key={m.key} style={styles.month}>
-            <View style={styles.monthHead} accessibilityRole="header">
-              <Text style={styles.monthTitle}>{m.title}</Text>
-              <Text style={[styles.monthSummary, m.netCents ? { color: m.netCents > 0 ? colors.win : colors.loss } : null]}>{monthSummary(m)}</Text>
-            </View>
-            <View style={styles.rows}>
-              {m.posts.map((p, i) => (
-                <GameRow key={postKey(p)} post={p} userId={userId} hosted={!!p.sessionId && hosted.has(p.sessionId)} first={i === 0}>
-                  {render(p, false)}
-                </GameRow>
-              ))}
-            </View>
-          </View>
+        {monthSections(posts, rowsFor).map((m) => (
+          <MonthCard key={m.key} month={m}>
+            {m.games.map((p, i) => (
+              <PostRow key={postKey(p)} post={p} userId={rowsFor} showGroup={!!userId} hosted={!!p.sessionId && hosted.has(p.sessionId)} first={i === 0}>
+                {render(p, false)}
+              </PostRow>
+            ))}
+          </MonthCard>
         ))}
         {canLoadMore ? <Button title="Load more" variant="secondary" onPress={loadMore} busy={loadingMore} /> : null}
       </>
@@ -224,17 +221,6 @@ function Divider({ text }: { text: string }) {
 }
 
 const styles = StyleSheet.create({
-  month: { gap: space.sm },
-  rows: {
-    paddingHorizontal: space.md,
-    borderRadius: radius.md,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  monthHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginTop: space.xs },
-  monthTitle: { color: colors.muted, fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.6 },
-  monthSummary: { color: colors.muted, fontSize: 14, fontWeight: '700', fontVariant: ['tabular-nums'] },
   divider: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   line: { flex: 1, height: 1, backgroundColor: colors.border },
   dividerText: { color: colors.muted, fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.6 },

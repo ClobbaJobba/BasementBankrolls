@@ -1,4 +1,4 @@
-import { router, useFocusEffect } from 'expo-router';
+import { router, Stack, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ActionSheetIOS, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -6,22 +6,22 @@ import { pickAvatar, removeAvatar, setAvatar } from '../../api/avatars';
 import { claimUsername } from '../../api/profile';
 import { toApiError } from '../../api/rpc';
 import { BIO_MAX, listIncomingRequests, setBio } from '../../api/people';
+import type { Profile } from '../../api/types';
 import { useAuth } from '../../lib/auth';
 import { useAsync } from '../../lib/useAsync';
 import { Avatar } from '../../ui/Avatar';
-import { Button } from '../../ui/Button';
+import { HeaderTextButton } from '../../ui/HeaderTextButton';
 import { Screen } from '../../ui/Screen';
 import { TextField } from '../../ui/TextField';
 import { colors, radius, space } from '../../ui/theme';
 import { apiErrorText } from '../auth/messages';
-import { LogEditor } from '../sessions/LogEditor';
 import { incomingList } from './FriendRequestsScreen';
 
 const openProfile = (id: string) => router.push(`/user/${id}`);
 
 /**
  * Edit profile (route /account, opened from Edit profile on your own profile page, or your own
- * row on the Players tab): your picture (tap it to change), your display name, your bio (saves as you type), and Follow requests
+ * row on the Players tab): your picture (tap it to change), your display name and your bio (Save is in the header), and Follow requests
  * when any are waiting. Friends, following and followers are on the Players tab.
  */
 export function AccountScreen() {
@@ -81,19 +81,7 @@ export function AccountScreen() {
           </Pressable>
         </View>
       ) : null}
-      {profile ? (
-        <DisplayNameEditor key={`name:${profile.id}`} username={profile.username} current={profile.display_name} onSaved={refreshProfile} />
-      ) : null}
-      {profile ? (
-        <LogEditor
-          key={`bio:${profile.id}`}
-          label="Bio"
-          placeholder="A line about you and your game. Anyone who can open your profile sees it."
-          initial={profile.bio}
-          maxLength={BIO_MAX}
-          onSave={(t) => setBio(t).then(refreshProfile)}
-        />
-      ) : null}
+      {profile ? <ProfileForm key={profile.id} profile={profile} onSaved={refreshProfile} /> : null}
 
       {incoming.length > 0 ? (
         <Pressable
@@ -110,12 +98,14 @@ export function AccountScreen() {
   );
 }
 
-/** Your display name, with a Save button once you've changed it. Your @username stays the same. */
-function DisplayNameEditor({ username, current, onSaved }: { username: string; current: string; onSaved(): Promise<unknown> }) {
-  const [name, setName] = useState(current);
+/** Your display name and bio, saved together from the header. Your @username stays the same. */
+function ProfileForm({ profile, onSaved }: { profile: Profile; onSaved(): Promise<unknown> }) {
+  const [name, setName] = useState(profile.display_name);
+  const [bio, setBioText] = useState(profile.bio ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const changed = name.trim() !== current;
+  const nameChanged = name.trim() !== profile.display_name;
+  const bioChanged = bio.trim() !== (profile.bio ?? '').trim();
 
   async function save() {
     const next = name.trim();
@@ -126,11 +116,18 @@ function DisplayNameEditor({ username, current, onSaved }: { username: string; c
     setBusy(true);
     setError(null);
     try {
-      await claimUsername(username, next);
-      setName(next);
-      await onSaved();
+      if (nameChanged) await claimUsername(profile.username, next);
     } catch (e) {
       setError(apiErrorText(toApiError(e).code));
+      setBusy(false);
+      return;
+    }
+    try {
+      if (bioChanged) await setBio(bio);
+      await onSaved();
+      router.back();
+    } catch {
+      Alert.alert("Couldn't save your profile", 'Check your connection and try again.');
     } finally {
       setBusy(false);
     }
@@ -138,6 +135,9 @@ function DisplayNameEditor({ username, current, onSaved }: { username: string; c
 
   return (
     <>
+      <Stack.Screen
+        options={{ headerRight: () => <HeaderTextButton title="Save" bold busy={busy} disabled={!nameChanged && !bioChanged} onPress={() => void save()} /> }}
+      />
       <TextField
         label="Display name"
         value={name}
@@ -148,11 +148,17 @@ function DisplayNameEditor({ username, current, onSaved }: { username: string; c
         maxLength={40}
         autoCorrect={false}
         returnKeyType="done"
-        onSubmitEditing={() => changed && void save()}
         error={error}
         hint="How your name shows to everyone. Your @username stays the same."
       />
-      {changed ? <Button title="Save name" onPress={() => void save()} busy={busy} /> : null}
+      <TextField
+        label="Bio"
+        placeholder="A line about you and your game. Anyone who can open your profile sees it."
+        value={bio}
+        onChangeText={setBioText}
+        multiline
+        maxLength={BIO_MAX}
+      />
     </>
   );
 }

@@ -23,7 +23,7 @@ test('groups newest-first logs by month with your net and count', () => {
     'me',
   );
   expect(s.map((x) => x.title)).toEqual(['December 2026', 'November 2026']);
-  expect(s[0].count).toBe(2);
+  expect(s[0].games).toHaveLength(2);
   expect(s[0].netCents).toBe(5300);
   expect(monthSummary(s[0])).toBe('+$53.00 · 2 games');
   expect(monthSummary(s[1])).toBe('+$30.00 · 1 game');
@@ -33,4 +33,9 @@ test('a month with two currencies shows only its count', () => {
   const s = monthSections([post('2026-12-14T20:00:00', 100), post('2026-12-10T20:00:00', 100, 'EUR')], 'me');
   expect(s[0].netCents).toBeNull();
   expect(monthSummary(s[0])).toBe('2 games');
+});
+
+test("a month you didn't play in shows only its count", () => {
+  const s = monthSections([post('2026-12-14T20:00:00', 100, 'USD', 'sam'), post('2026-11-10T20:00:00', 500), post('2026-11-03T20:00:00', 900, 'USD', 'sam')], 'me');
+  expect(s.map(monthSummary)).toEqual(['1 game', '+$5.00 · 2 games']);
 });

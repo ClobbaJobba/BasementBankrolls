@@ -11,7 +11,7 @@ export const AUTOSAVE_DELAY_MS = 1000;
 export type SaveState = 'idle' | 'saving' | 'saved' | 'error';
 
 /**
- * A text box for a session log (or your bio) that saves itself: a moment after you stop typing, when
+ * A text box for a session log that saves itself: a moment after you stop typing, when
  * you leave the box, and when you leave the screen. Saving blank clears the log.
  */
 export function LogEditor({
@@ -28,7 +28,7 @@ export function LogEditor({
   placeholder: string;
   initial: string | null;
   onSave(text: string): Promise<unknown>;
-  /** The most characters allowed (a log: 2,000; a bio: 160). */
+  /** The most characters allowed (a log: 2,000). */
   maxLength?: number;
   /** False for a one-line box, like a post's title. */
   multiline?: boolean;
@@ -102,7 +102,7 @@ export function LogEditor({
       : state === 'saved'
         ? 'Saved'
         : state === 'error'
-          ? errorCode === 'text_too_long' || errorCode === 'invalid_bio'
+          ? errorCode === 'text_too_long'
             ? `Couldn't save: keep it under ${maxLength.toLocaleString('en-US')} characters.`
             : "Couldn't save. Check your connection; it tries again when you type or tap away."
           : null;

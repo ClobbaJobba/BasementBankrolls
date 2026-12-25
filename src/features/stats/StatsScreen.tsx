@@ -1,24 +1,23 @@
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Alert, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { listGroupMembers, listMyGroups } from '../../api/groups';
 import { listFriends } from '../../api/people';
 import { getBankrollSeries, getGroupBankrollSeries, getMyResults } from '../../api/stats';
-import { formatMoney, moneyTone } from '../../lib/money';
 import { useAuth } from '../../lib/auth';
 import { useAsync } from '../../lib/useAsync';
 import { Chips } from '../../ui/Chips';
 import { Dropdown } from '../../ui/Dropdown';
-import { IconButton } from '../../ui/IconButton';
 import { Screen } from '../../ui/Screen';
 import { SegmentedTabs } from '../../ui/SegmentedTabs';
 import { SkeletonCard } from '../../ui/Skeleton';
-import { colors, radius, space } from '../../ui/theme';
+import { colors, space } from '../../ui/theme';
 import { Body } from '../../ui/Title';
 import { gameTypeOptions, matchesFilters, PERSONAL, sourceOptions } from '../filters/logFilters';
 import { SessionsView } from '../logs/SessionsView';
+import { AllStatsCard } from './AllStatsCard';
 import { BankrollGraphCard } from './BankrollGraphCard';
 import {
   buildLines,
@@ -37,7 +36,7 @@ import {
 import { BANKROLL_PERIODS, bankrollRange, DEFAULT_PERIOD, periodChip, periodLabel, startOfDay, type BankrollPeriod } from './bankrollRange';
 import { PlayerPicker } from './PlayerPicker';
 import { HeroCard, UnlockTrends } from './HeroCard';
-import { summarize, type StatsSummary } from './statsSummary';
+import { summarize } from './statsSummary';
 
 export type StatsTab = 'overview' | 'sessions' | 'graphs' | 'advanced';
 const TABS: readonly StatsTab[] = ['overview', 'sessions', 'graphs', 'advanced'];
@@ -51,7 +50,7 @@ const tabLabel: Record<StatsTab, string> = { overview: 'Overview', sessions: 'Se
  * - Graphs: your running bankroll. The Compare line adds up to 10 friends, or one group (everyone
  *   in it, with a Players menu to take people off). The Groups pick narrows the lines unless a group
  *   is being compared. Dragging across it locks onto each logged session. Share sits in its corner.
- * - Advanced: average buy-in, win rate, streaks, comeback rate and more, each with an (i).
+ * - Advanced: your net and every stat, each with an (i), on the same card a profile shows (AllStatsCard).
  */
 export function StatsScreen() {
   const { profile } = useAuth();
@@ -238,7 +237,7 @@ export function StatsScreen() {
           {loadingResults ? <SkeletonCard lines={6} block={0} /> : null}
           {nothing}
           {summaries.map((s) => (
-            <AdvancedStats key={s.currency} s={s} showCurrency={summaries.length > 1} />
+            <AllStatsCard key={s.currency} s={s} showCurrency={summaries.length > 1} />
           ))}
         </>
       ) : null}
@@ -324,110 +323,11 @@ export function StatsScreen() {
   );
 }
 
-function AdvancedStats({ s, showCurrency }: { s: StatsSummary; showCurrency: boolean }) {
-  const money = (c: number, sign = false) => formatMoney(c, s.currency, { sign });
-  const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-  const items: { label: string; value: string; cents?: number | null; info: string }[] = [
-    {
-      label: 'Average buy-in',
-      value: money(s.averageStakeCents),
-      info: 'What you put in per session on average: all your buy-ins (and flip prices) added up, divided by the sessions you played.',
-    },
-    {
-      label: 'Sessions played',
-      value: String(s.sessions),
-      info: 'How many finished sessions match the time frame and filters. A session with more than one game type counts once.',
-    },
-    {
-      label: 'Hourly rate',
-      value: s.hourlyCents === null ? '–' : `${money(s.hourlyCents, true)}/hr`,
-      cents: s.hourlyCents,
-      info: 'What you win or lose per hour: your net result divided by the hours you played. Only sessions with a real start and end time count, so logs without times are left out.',
-    },
-    {
-      label: 'Win rate',
-      value: `${Math.round(s.winRate * 100)}%`,
-      info: 'The share of your sessions you finished up. Breaking even doesn’t count as a win.',
-    },
-    {
-      label: 'Biggest win',
-      value: s.biggestWinCents === null ? '–' : money(s.biggestWinCents, true),
-      cents: s.biggestWinCents,
-      info: 'Your best result in a single session.',
-    },
-    {
-      label: 'Biggest loss',
-      value: s.biggestLossCents === null ? '–' : money(s.biggestLossCents, true),
-      cents: s.biggestLossCents,
-      info: 'Your worst result in a single session.',
-    },
-    {
-      label: 'Longest win streak',
-      value: count(s.longestWinStreak, 'session', 'sessions'),
-      info: 'The most sessions in a row you finished up, in the order they ended. A loss or breaking even ends the streak.',
-    },
-    {
-      label: 'Longest loss streak',
-      value: count(s.longestLossStreak, 'session', 'sessions'),
-      info: 'The most sessions in a row you finished down, in the order they ended. A win or breaking even ends the streak.',
-    },
-    {
-      label: 'Comeback rate',
-      value: s.comebackRate === null ? '–' : `${Math.round(s.comebackRate * 100)}%`,
-      info:
-        'How often you rebuy and still finish up. Of the sessions where you rebought at least once, the share you ended up in. ' +
-        (s.rebuySessions ? `You came back in ${s.comebacks} of ${s.rebuySessions}.` : 'It shows once you’ve rebought in a session.'),
-    },
-    {
-      label: 'Most rebuys in a session',
-      value: count(s.mostRebuys, 'rebuy', 'rebuys'),
-      info: 'The most times you bought in again in one session. Your first buy-in isn’t a rebuy, so three buy-ins is two rebuys. Flips have no rebuys.',
-    },
-  ];
-  return (
-    <View style={styles.box}>
-      {showCurrency ? <Text style={styles.currency}>{s.currency}</Text> : null}
-      {items.map((i) => {
-        const tone = i.cents === undefined || i.cents === null ? undefined : moneyTone(i.cents);
-        return (
-          <View key={i.label} style={styles.stat}>
-            <View style={styles.statName}>
-              <Text style={styles.statLabel}>{i.label}</Text>
-              <IconButton symbol="info.circle" fallback="ⓘ" label={`About ${i.label}`} size={15} tint={colors.muted} onPress={() => Alert.alert(i.label, i.info)} />
-            </View>
-            <Text style={[styles.statValue, tone && { color: colors[tone] }]}>{i.value}</Text>
-          </View>
-        );
-      })}
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   bar: { gap: space.sm },
   dates: { flexDirection: 'row', gap: space.md },
   date: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   dateLabel: { color: colors.muted, fontSize: 15 },
-  box: {
-    padding: space.md,
-    gap: space.sm,
-    borderRadius: radius.md,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  hero: { gap: space.xs },
-  heroLabel: { color: colors.muted, fontSize: 13, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5 },
-  heroContext: { color: colors.muted, fontSize: 13, marginBottom: space.xs },
-  net: { color: colors.text, fontSize: 40, fontWeight: '800', fontVariant: ['tabular-nums'] },
-  pills: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.xs },
-  pill: { paddingVertical: 5, paddingHorizontal: 10, borderRadius: radius.lg, backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border },
-  pillText: { color: colors.text, fontSize: 13, fontWeight: '600', fontVariant: ['tabular-nums'] },
-  currency: { color: colors.muted, fontSize: 13, fontWeight: '700' },
-  stat: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  statName: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
-  statLabel: { color: colors.muted, fontSize: 16 },
-  statValue: { color: colors.text, fontSize: 16, fontWeight: '700', fontVariant: ['tabular-nums'] },
   filters: { flexDirection: 'row', alignItems: 'center', gap: space.sm, flexWrap: 'wrap' },
   filterLabel: { color: colors.muted, fontSize: 14, fontWeight: '600' },
 });

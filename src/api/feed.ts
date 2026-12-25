@@ -114,6 +114,23 @@ export async function getFeed(
   ) as unknown as FeedPost[];
 }
 
+/**
+ * The post of one group session, for lists that only know the session. Null when it isn't yours to
+ * see. With `playedBy`, a session that person played (it can be in a group you've since left).
+ */
+export async function getSessionPost(s: { sessionId: string; groupId: string; startedAt: string | null; endedAt: string; playedBy?: string }): Promise<FeedPost | null> {
+  const ms = Date.parse(s.startedAt ?? s.endedAt);
+  // The feed filters by when a session started. Without that, look through the week before it ended.
+  const from = s.startedAt ?? new Date(ms - 7 * 24 * 3600 * 1000).toISOString();
+  const posts = await getFeed({
+    view: s.playedBy ? 'people' : 'sessions',
+    ...(s.playedBy ? { userId: s.playedBy } : {}),
+    filters: { groupIds: [s.groupId], from, to: new Date(ms + 1).toISOString() },
+    limit: 50,
+  });
+  return posts.find((p) => p.key === `group:${s.sessionId}:`) ?? null;
+}
+
 /** Remembers that you've scrolled past these posts (by their key). */
 export async function markFeedSeen(keys: string[]): Promise<void> {
   if (keys.length === 0) return;

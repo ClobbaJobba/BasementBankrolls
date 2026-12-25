@@ -4,7 +4,7 @@ import { Dropdown } from '../../ui/Dropdown';
 import { colors, space } from '../../ui/theme';
 import { gameTypeOptions, sourceOptions, type LogFilters } from './logFilters';
 
-/** "Filters: [Game types ▾] [All groups ▾]", used on You > Sessions. */
+/** "Filters: [Game types ▾] [All groups ▾]", over a list of past games. Without `groups`, just the game types. */
 export function LogFilterBar({
   filters,
   onChange,
@@ -13,7 +13,7 @@ export function LogFilterBar({
 }: {
   filters: LogFilters;
   onChange(f: LogFilters): void;
-  groups: { id: string; name: string }[];
+  groups?: { id: string; name: string }[];
   label?: string;
 }) {
   return (
@@ -26,15 +26,17 @@ export function LogFilterBar({
         selected={filters.gameKinds}
         onChange={(gameKinds) => onChange({ ...filters, gameKinds })}
       />
-      <Dropdown
-        label="Groups"
-        emptyText="All groups"
-        title="Which games"
-        allLabel="All groups"
-        options={sourceOptions(groups)}
-        selected={filters.sources}
-        onChange={(sources) => onChange({ ...filters, sources })}
-      />
+      {groups ? (
+        <Dropdown
+          label="Groups"
+          emptyText="All groups"
+          title="Which games"
+          allLabel="All groups"
+          options={sourceOptions(groups)}
+          selected={filters.sources}
+          onChange={(sources) => onChange({ ...filters, sources })}
+        />
+      ) : null}
     </View>
   );
 }

@@ -81,6 +81,15 @@ test('Members lists people with accounts, with role badges and their net in the 
   expect(screen.queryByText('Dave K.')).toBeNull();
 });
 
+test('tapping a member opens their profile, and only other people have a menu', async () => {
+  await render(<GroupMembersScreen />);
+  await fireEvent.press(await screen.findByRole('button', { name: 'Open Sam' }));
+  expect(mockPush).toHaveBeenLastCalledWith('/user/sam');
+  await fireEvent.press(screen.getByRole('button', { name: 'Your profile' }));
+  expect(mockPush).toHaveBeenLastCalledWith('/user/me');
+  expect(screen.getAllByRole('button', { name: /^Options for / })).toHaveLength(2);
+});
+
 test("Guests lists this group's guests, and a guest opens their page", async () => {
   await render(<GroupMembersScreen />);
   await fireEvent.press(await screen.findByRole('tab', { name: 'Guests 1' }));
@@ -116,7 +125,7 @@ test('an admin removes a member and stops them rejoining, but is not offered it 
   const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
   await render(<GroupMembersScreen />);
   await fireEvent.press(await screen.findByRole('button', { name: 'Options for Sam' }));
-  expect(sheet.mock.calls[0][0].options).toEqual(['View profile', 'Sessions in this group', 'Compare with me', 'Block', 'Report', 'Cancel']);
+  expect(sheet.mock.calls[0][0].options).toEqual(['Sessions in this group', 'Compare with me', 'Block', 'Report', 'Cancel']);
   await fireEvent.press(screen.getByRole('button', { name: 'Options for Ed' }));
   const [opts, choose] = sheet.mock.calls[1];
   choose(opts.options.indexOf('Remove from group'));

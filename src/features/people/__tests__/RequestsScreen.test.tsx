@@ -28,7 +28,8 @@ test('lists follow requests and group join requests, and approves a join', async
   expect(await screen.findByText('Follow requests · 1')).toBeTruthy();
   expect(screen.getByText('@bob')).toBeTruthy();
   expect(screen.getByText('Join requests · 1')).toBeTruthy();
-  expect(screen.getByText('@carol · Friday Game')).toBeTruthy();
+  expect(screen.getByText('@carol')).toBeTruthy();
+  expect(screen.getByText('Friday Game')).toBeTruthy();
   await fireEvent.press(screen.getByRole('button', { name: 'Accept Bob' }));
   expect(respondFollowRequest).toHaveBeenCalledWith('u2', true);
   await fireEvent.press(screen.getByRole('button', { name: 'Approve Carol' }));

@@ -34,6 +34,7 @@ import { ClaimGuest } from "./ClaimGuest";
 import { NightCard } from "../nights/NightCard";
 import { nightDay, seatsText } from "../nights/nightText";
 import { GroupHead, HeroCard } from "./GroupHead";
+import { GroupNights } from "./GroupNights";
 import { GroupRules } from "./GroupRules";
 import { Highlights } from "./Highlights";
 import { ManageButton } from "./ManageButton";
@@ -45,9 +46,6 @@ import { currentSeason } from "./seasons";
 export const GROUP_TABS = ["highlights", "leaderboard", "nights", "rules"] as const;
 export type GroupTab = (typeof GROUP_TABS)[number];
 const groupTabName: Record<GroupTab, string> = { highlights: "Highlights", leaderboard: "Leaderboard", nights: "Nights", rules: "Rules" };
-
-/** Recent sessions show this many at a time. */
-export const SESSIONS_PAGE = 5;
 
 /**
  * The hero card's main button: "Start a game" normally, but while the group has a live
@@ -85,14 +83,13 @@ export function GroupScreen() {
 /**
  * The page for people in the group: the hero card with the next night, anything owed, Start a
  * game (or Join live session while one is running) and Members; any live session; then four
- * tabs: highlights, the leaderboard, nights (five at a time) and the group's rules. Owners and
+ * tabs: highlights, the leaderboard, nights (listed like You > Sessions) and the group's rules. Owners and
  * admins also get Manage in the header (with a count of join requests); members get a ••• menu
  * instead, with the presets and the settings they can look at.
  */
 function MemberGroupScreen({ page, onPageChange }: { page: GroupPage; onPageChange(): Promise<void> }) {
   const id = page.id;
   const { profile } = useAuth();
-  const [sessionCount, setSessionCount] = useState(SESSIONS_PAGE);
   const [tab, setTab] = useState<GroupTab>("highlights");
   const state = useAsync(async () => {
     const [group, members, sessions, requests, mine, guests, claims, debts, nights, seasons] = await Promise.all([
@@ -257,27 +254,29 @@ function MemberGroupScreen({ page, onPageChange }: { page: GroupPage; onPageChan
           />
         )
       ) : (
-        <>
-          {nights.length > 0 ? <SectionTitle>Coming up</SectionTitle> : null}
-          {nights.map((n) => (
-            <NightCard key={n.id} night={n} myId={profile?.id} showGroup={false} />
-          ))}
-          {nights.length > 0 && pastSessions.length > 0 ? <SectionTitle>Played</SectionTitle> : null}
-          {pastSessions.length === 0 && nights.length === 0 ? (
-            <EmptyState
-              emoji="🎲"
-              title="No finished sessions yet"
-              text="Sessions show up here when they end, and everyone's results count toward the leaderboard."
-              action={{ title: primary.title, onPress: onPrimary }}
-            />
-          ) : null}
-          {pastSessions.slice(0, sessionCount).map((s) => (
-            <Card key={s.id} onPress={() => router.push(`/session/${s.id}`)} label="Open session">
-              <Row left={title(s)} aside={sessionWhen(s)} sub={pastSessionLine(s)} />
-            </Card>
-          ))}
-          {pastSessions.length > sessionCount ? <Button title="Load more" variant="secondary" onPress={() => setSessionCount((n) => n + SESSIONS_PAGE)} /> : null}
-        </>
+        <GroupNights
+          groupId={group.id}
+          upcoming={
+            nights.length > 0 ? (
+              <>
+                <SectionTitle>Coming up</SectionTitle>
+                {nights.map((n) => (
+                  <NightCard key={n.id} night={n} myId={profile?.id} showGroup={false} />
+                ))}
+              </>
+            ) : null
+          }
+          empty={
+            nights.length > 0
+              ? undefined
+              : {
+                  emoji: "🎲",
+                  title: "No finished sessions yet",
+                  text: "Sessions show up here when they end, and everyone's results count toward the leaderboard.",
+                  action: { title: primary.title, onPress: onPrimary },
+                }
+          }
+        />
       )}
     </Screen>
   );
@@ -309,9 +308,4 @@ export function gameLabel(kind: string): string {
   } catch {
     return kind;
   }
-}
-
-/** "Hosted by Alice" above the game type, for a finished session. */
-export function pastSessionLine(s: { hostName: string | null; game_kind: string }): string {
-  return [s.hostName ? `Hosted by ${s.hostName}` : null, gameLabel(s.game_kind)].filter((l): l is string => l !== null).join("\n");
 }
