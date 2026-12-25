@@ -7,7 +7,6 @@ import { addGuestToSession } from '../../api/guests';
 import { removePhotoFiles } from '../../api/photos';
 import {
   deleteSession,
-  endSession,
   gamesForSession,
   joinSession,
   removeSeat,
@@ -38,7 +37,6 @@ import { CohostSheet } from './CohostSheet';
 import { LogEditor } from './LogEditor';
 import { SessionPhotos } from './SessionPhotos';
 import { SettleUpCard } from './SettleUpCard';
-import { differenceMessage, endErrorMessage } from './messages';
 import { useLiveSession } from './useLiveSession';
 
 /** A live (or ended) session: the timer, then the panel for the session's game. Logged games (flips) show no timer. */
@@ -47,7 +45,6 @@ export function SessionScreen() {
   const { profile } = useAuth();
   const live = useLiveSession(id);
   const [joining, setJoining] = useState(false);
-  const [ending, setEnding] = useState(false);
   const [guestSheet, setGuestSheet] = useState(false);
   const [cohostSheet, setCohostSheet] = useState(false);
   const groupId = live.data?.session.group_id;
@@ -197,48 +194,6 @@ export function SessionScreen() {
     );
   }
 
-  async function end(name: string, withDifference = false) {
-    setEnding(true);
-    try {
-      if (name !== (session.name ?? '')) await renameSession(session.id, name);
-      await endSession(session.id, withDifference);
-      await live.refresh();
-    } catch (e) {
-      const err = toApiError(e);
-      if (err.code === 'ledger_mismatch') {
-        Alert.alert("The bank doesn't add up", differenceMessage(Number(err.detail ?? 0), currency, live.data?.bankDifferenceNote), [
-          { text: 'Fix the numbers', style: 'cancel' },
-          { text: 'End anyway', style: 'destructive', onPress: () => void end(name, true) },
-        ]);
-        return;
-      }
-      Alert.alert("Can't end the session yet", endErrorMessage(err.code, err.detail, currency));
-    } finally {
-      setEnding(false);
-    }
-  }
-
-  /** Ending asks the host to name the session; the name goes on everyone's posts. */
-  function confirmEnd(problem?: string) {
-    Alert.prompt(
-      'Name this session to end it',
-      problem ?? "Everyone's results are saved to their stats, and the name goes on the posts.",
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'End session',
-          onPress: (value?: string) => {
-            const name = (value ?? '').trim();
-            if (!name) confirmEnd('Give the session a name first.');
-            else void end(name);
-          },
-        },
-      ],
-      'plain-text',
-      session.name ?? '',
-    );
-  }
-
   /** The host cancels a session nobody ever sat down at. */
   function confirmCancel() {
     Alert.alert('Cancel this session?', "Nobody is at the table, so there's nothing to save.", [
@@ -364,7 +319,7 @@ export function SessionScreen() {
       {empty ? (
         <Button title="Cancel session" variant="danger" onPress={confirmCancel} />
       ) : (
-        <Button title="End session" variant="danger" onPress={() => confirmEnd()} busy={ending} />
+        <Button title="End session" variant="danger" onPress={() => router.push(`/session/${session.id}/end` as Href)} />
       )}
     </>
   ) : undefined;
@@ -413,6 +368,13 @@ export function SessionScreen() {
           <Button title="What you owe and are owed" variant="secondary" onPress={() => router.push(`/group/${session.group_id}/debts` as Href)} />
         ) : null
       ) : settle && !isLive ? <SettleUpCard title={title} players={players} results={results} currency={currency} onOpenDebts={session.tracks_debts ? () => router.push(`/group/${session.group_id}/debts` as Href) : undefined} /> : null}
+      {!isLive && me && !logged ? (
+        <Button
+          title={me.log ? 'Your night: notes and photos' : 'How did your night go? Add notes and photos'}
+          variant="secondary"
+          onPress={() => router.push(`/session/${session.id}/wrap-up` as Href)}
+        />
+      ) : null}
       {canPost && me ? (
         <>
           <LogEditor

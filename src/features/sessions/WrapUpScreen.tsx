@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { gamesForSession, setMyLog, setMyPostTitle } from '../../api/sessions';
+import { gamesForSession, setMyLog } from '../../api/sessions';
 import type { SessionPlayer } from '../../api/types';
 import type { SessionView } from '../../games/types';
 import { useAuth } from '../../lib/auth';
@@ -47,18 +47,18 @@ export function nightSummary(
 }
 
 /**
- * Your night (route /session/<id>/wrap-up): opens right after you cash out. A hero card with
- * your result and its numbers, then your post's headline and caption (each saves itself, with
- * one Saved for both) and your photos. Done closes it.
+ * Your night (route /session/<id>/wrap-up): opens right after you cash out, and from an ended
+ * session's page. A hero card with your result and its numbers, then your notes on how the
+ * night went (they save themselves) and your photos. A session has one post on the feed, the
+ * group's: the host names it when they end the session, and everyone's notes and photos go on
+ * it next to their name. Done closes it.
  */
 export function WrapUpScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { profile } = useAuth();
   const live = useLiveSession(id);
-  const [states, setStates] = useState<Record<string, SaveState>>({});
-  // One "Saved" for both boxes.
-  const trackTitle = useCallback((s: SaveState) => setStates((all) => (all.title === s ? all : { ...all, title: s })), []);
-  const trackLog = useCallback((s: SaveState) => setStates((all) => (all.log === s ? all : { ...all, log: s })), []);
+  const [saveState, setSaveState] = useState<SaveState>('idle');
+  const trackLog = useCallback((s: SaveState) => setSaveState(s), []);
 
   if (!live.data) return live.error ? <ErrorView onRetry={live.refresh} /> : <Loading />;
   const { session, players, gameData, currency, fallbackName } = live.data;
@@ -70,8 +70,13 @@ export function WrapUpScreen() {
   const waiting = !!me && !isHost && me.cash_out_cents !== null && !me.cash_out_approved;
   const leftAt = me?.cash_out_at ?? session.ended_at ?? new Date().toISOString();
   const ran = formatDuration(session.started_at, leftAt);
-  const all = Object.values(states);
-  const saveText = all.includes('saving') ? 'Saving…' : all.includes('saved') && !all.includes('error') ? '✓ Saved' : null;
+  const saveText = saveState === 'saving' ? 'Saving…' : saveState === 'saved' ? '✓ Saved' : null;
+  const ended = session.status === 'ended';
+  const howItWorks = isHost
+    ? ended
+      ? "These go on the session's post, next to your name."
+      : "These go on the session's post, next to your name. You'll write the post's headline when you end the session."
+    : "These go on the session's post, next to your name. The host writes the post's headline when they end the session.";
 
   return (
     <Screen scroll footer={<Button title="Done" onPress={() => router.back()} />}>
@@ -92,25 +97,15 @@ export function WrapUpScreen() {
       {me ? (
         <>
           <View style={styles.sectionLine}>
-            <SectionTitle>Your post</SectionTitle>
+            <SectionTitle>How did the night go?</SectionTitle>
             {saveText ? <Text style={[styles.saved, saveText === 'Saving…' && styles.saving]}>{saveText}</Text> : null}
           </View>
+          <Text style={styles.explain}>{howItWorks}</Text>
           <FormGroup>
             <LogEditor
-              key={`title:${session.id}`}
-              label="Headline"
-              placeholder="Rivered twice and still up"
-              initial={me.post_title}
-              onSave={(t) => setMyPostTitle(session.id, t)}
-              maxLength={80}
-              multiline={false}
-              variant="row"
-              onStateChange={trackTitle}
-            />
-            <LogEditor
               key={`me:${session.id}`}
-              label="Caption"
-              placeholder="How did the night go?"
+              label="Your notes"
+              placeholder="Big hands, bad beats, who brought the snacks…"
               initial={me.log}
               onSave={(t) => setMyLog(session.id, t)}
               variant="area"
@@ -129,6 +124,7 @@ const styles = StyleSheet.create({
   badgeLine: { flexDirection: 'row', alignItems: 'center', gap: space.sm, flexWrap: 'wrap', justifyContent: 'center' },
   detail: { color: colors.muted, fontSize: 14 },
   result: { color: colors.text, fontSize: 40, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  explain: { color: colors.muted, fontSize: 14, lineHeight: 20, marginTop: -space.xs },
   sectionLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   saved: { color: colors.win, fontSize: 13, fontWeight: '700' },
   saving: { color: colors.muted },

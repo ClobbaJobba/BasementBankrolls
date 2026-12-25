@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
-import { setMyPostTitle } from '../../../api/sessions';
+import { setMyLog } from '../../../api/sessions';
 import { AUTOSAVE_DELAY_MS } from '../LogEditor';
 import { nightSummary, WrapUpScreen } from '../WrapUpScreen';
 
@@ -67,14 +67,20 @@ test('says it is waiting for the host until your cash-out is approved', async ()
   expect(await screen.findByText('Waiting for host')).toBeTruthy();
 });
 
-test('the headline saves itself and shows one Saved, and Done closes the screen', async () => {
+test('there is no headline: the host writes that when ending the session', async () => {
+  await render(<WrapUpScreen />);
+  expect(screen.queryByLabelText('Headline')).toBeNull();
+  expect(screen.getByText(/The host writes the post's headline when they end the session/)).toBeTruthy();
+});
+
+test('your notes save themselves and show Saved, and Done closes the screen', async () => {
   jest.useFakeTimers();
   await render(<WrapUpScreen />);
-  await fireEvent.changeText(screen.getByLabelText('Headline'), 'Rivered twice');
+  await fireEvent.changeText(screen.getByLabelText('Your notes'), 'Rivered twice');
   await act(async () => {
     jest.advanceTimersByTime(AUTOSAVE_DELAY_MS + 10);
   });
-  expect(setMyPostTitle).toHaveBeenCalledWith('s1', 'Rivered twice');
+  expect(setMyLog).toHaveBeenCalledWith('s1', 'Rivered twice');
   expect(await screen.findByText('✓ Saved')).toBeTruthy();
   jest.useRealTimers();
   // The last Done is the screen's (a text box can show its own keyboard Done too).
