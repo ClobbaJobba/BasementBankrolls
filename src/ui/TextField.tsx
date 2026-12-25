@@ -77,6 +77,9 @@ export function TextField({ label, error, hint, value, onChangeText, variant = '
           accessibilityLabel={label}
           placeholderTextColor={colors.muted}
           style={[v.input, input.multiline ? styles.multiline : null, (variant === 'stacked' || variant === 'inline') && error ? styles.inputError : null]}
+          // A multi-line box grows with its text, so it never needs to scroll by itself. Left on,
+          // a swipe that starts inside it stays in the box, and the screen can't close the keyboard.
+          scrollEnabled={!input.multiline}
           inputAccessoryViewID={withDoneBar ? accessoryId : undefined}
           {...input}
         />

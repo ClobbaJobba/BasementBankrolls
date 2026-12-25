@@ -48,3 +48,8 @@ test('typing is left to the box, but a value the screen sets itself is shown', a
   await fireEvent.press(screen.getByRole('button', { name: 'Use 25' }));
   expect(screen.getByLabelText('Amount').props.defaultValue).toBe('25');
 });
+
+test('a multi-line box leaves swipes to the screen, which closes the keyboard', async () => {
+  await render(<TextField label="House rules" multiline />);
+  expect(screen.getByLabelText('House rules').props.scrollEnabled).toBe(false);
+});

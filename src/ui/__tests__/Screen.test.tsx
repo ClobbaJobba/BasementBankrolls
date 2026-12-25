@@ -28,3 +28,14 @@ test('with no header the screen keeps clear of the status bar itself', async () 
   );
   expect(screen.getByTestId('safe').props.edges).toBeUndefined();
 });
+
+test('swiping a scrolling screen closes the keyboard', async () => {
+  await render(
+    <Screen scroll>
+      <Text testID="inside">hi</Text>
+    </Screen>,
+  );
+  let node = screen.getByTestId('inside').parent;
+  while (node && node.props.keyboardDismissMode === undefined) node = node.parent;
+  expect(node?.props.keyboardDismissMode).toBe('on-drag');
+});
