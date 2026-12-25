@@ -23,7 +23,7 @@ test('groups newest-first logs by month with your net and count', () => {
     'me',
   );
   expect(s.map((x) => x.title)).toEqual(['December 2026', 'November 2026']);
-  expect(s[0].count).toBe(2);
+  expect(s[0].games).toHaveLength(2);
   expect(s[0].netCents).toBe(5300);
   expect(monthSummary(s[0])).toBe('+$53.00 · 2 games');
   expect(monthSummary(s[1])).toBe('+$30.00 · 1 game');

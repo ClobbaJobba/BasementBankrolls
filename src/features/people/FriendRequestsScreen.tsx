@@ -1,16 +1,16 @@
-import { router, useFocusEffect } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, StyleSheet, Text, View } from 'react-native';
 
 import { approveJoinRequest, declineJoinRequest, listMyJoinRequests, type MyJoinRequest } from '../../api/groups';
 import { listIncomingRequests, respondFollowRequest, type PersonSummary } from '../../api/people';
 import { useAsync } from '../../lib/useAsync';
-import { Avatar } from '../../ui/Avatar';
 import { EmptyState } from '../../ui/EmptyState';
+import { PersonCard, PersonRow } from '../../ui/PersonRow';
 import { Pill } from '../../ui/Pill';
 import { Screen } from '../../ui/Screen';
 import { ErrorView, Loading } from '../../ui/StateViews';
-import { colors, radius, space } from '../../ui/theme';
+import { colors, space } from '../../ui/theme';
 
 /** The people waiting for you: follow requests to your private profile. */
 export function incomingList(data: { follows: PersonSummary[] } | null | undefined) {
@@ -28,48 +28,12 @@ export function requestCount(data: Awaited<ReturnType<typeof loadAllRequests>> |
   return incomingList(data?.people).length + (data?.joins.length ?? 0);
 }
 
-/** One person waiting on you: picture, name and @username (and the group, for a join), with the answer pill and ✕. */
-function RequestLine({
-  userId,
-  name,
-  sub,
-  avatarPath,
-  yes,
-  busy,
-  first,
-  onAnswer,
-}: {
-  userId: string;
-  name: string;
-  sub: string;
-  avatarPath?: string | null;
-  yes: string;
-  busy: boolean;
-  first: boolean;
-  onAnswer(accept: boolean): void;
-}) {
+/** The answers to someone waiting on you: Accept or Approve, and ✕. */
+function AnswerPills({ name, yes, busy, onAnswer }: { name: string; yes: string; busy: boolean; onAnswer(accept: boolean): void }) {
   return (
-    <View style={[styles.row, !first && styles.divider]}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`Open ${name}`}
-        onPress={() => router.push(`/user/${userId}`)}
-        style={({ pressed }) => [styles.who, pressed && styles.pressed]}
-      >
-        <Avatar name={name} path={avatarPath} size={40} />
-        <View style={styles.names}>
-          <Text style={styles.name} numberOfLines={1}>
-            {name}
-          </Text>
-          <Text style={styles.sub} numberOfLines={2}>
-            {sub}
-          </Text>
-        </View>
-      </Pressable>
-      <View style={styles.pair}>
-        <Pill title={yes} primary busy={busy} onPress={() => onAnswer(true)} label={`${yes} ${name}`} />
-        <Pill title="✕" onPress={() => onAnswer(false)} label={`Decline ${name}`} />
-      </View>
+    <View style={styles.pair}>
+      <Pill title={yes} primary busy={busy} onPress={() => onAnswer(true)} label={`${yes} ${name}`} />
+      <Pill title="✕" onPress={() => onAnswer(false)} label={`Decline ${name}`} />
     </View>
   );
 }
@@ -116,46 +80,56 @@ export function FriendRequestsScreen() {
       {incoming.length > 0 ? (
         <>
           <Text style={[styles.section, styles.gold]}>{`Follow requests · ${incoming.length}`}</Text>
-          <View style={[styles.card, styles.goldCard]}>
+          <PersonCard gold>
             {incoming.map(({ p }, i) => (
-              <RequestLine
+              <PersonRow
                 key={`follow:${p.id}`}
                 userId={p.id}
                 name={p.displayName}
                 sub={`@${p.username}`}
                 avatarPath={p.avatarPath}
-                yes="Accept"
-                busy={busy === `follow:${p.id}`}
                 first={i === 0}
-                onAnswer={(accept) => void settle(`follow:${p.id}`, () => respondFollowRequest(p.id, accept))}
+                right={
+                  <AnswerPills
+                    name={p.displayName}
+                    yes="Accept"
+                    busy={busy === `follow:${p.id}`}
+                    onAnswer={(accept) => void settle(`follow:${p.id}`, () => respondFollowRequest(p.id, accept))}
+                  />
+                }
               />
             ))}
-          </View>
+          </PersonCard>
         </>
       ) : null}
 
       {joins.length > 0 ? (
         <>
           <Text style={styles.section}>{`Join requests · ${joins.length}`}</Text>
-          <View style={styles.card}>
+          <PersonCard>
             {joins.map((r, i) => {
               const key = `join:${r.groupId}:${r.userId}`;
+              const name = r.displayName || r.username;
               return (
-                <RequestLine
+                <PersonRow
                   key={key}
                   userId={r.userId}
-                  name={r.displayName || r.username}
-                  sub={`@${r.username} · ${r.groupName}`}
-                  yes="Approve"
-                  busy={busy === key}
+                  name={name}
+                  sub={`@${r.username}`}
+                  line={r.groupName}
                   first={i === 0}
-                  onAnswer={(accept) =>
-                    void settle(key, () => (accept ? approveJoinRequest(r.groupId, r.userId) : declineJoinRequest(r.groupId, r.userId)))
+                  right={
+                    <AnswerPills
+                      name={name}
+                      yes="Approve"
+                      busy={busy === key}
+                      onAnswer={(accept) => void settle(key, () => (accept ? approveJoinRequest(r.groupId, r.userId) : declineJoinRequest(r.groupId, r.userId)))}
+                    />
                   }
                 />
               );
             })}
-          </View>
+          </PersonCard>
         </>
       ) : null}
     </Screen>
@@ -165,20 +139,5 @@ export function FriendRequestsScreen() {
 const styles = StyleSheet.create({
   section: { color: colors.muted, fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.6 },
   gold: { color: colors.accent },
-  card: {
-    paddingHorizontal: space.md,
-    borderRadius: radius.md,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  goldCard: { borderColor: '#5A4A1E' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: space.sm + 2 },
-  divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
-  who: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.md },
-  pressed: { opacity: 0.6 },
-  names: { flex: 1, gap: 2 },
-  name: { color: colors.text, fontSize: 16, fontWeight: '600' },
-  sub: { color: colors.muted, fontSize: 13 },
   pair: { flexDirection: 'row', gap: space.xs + 2 },
 });

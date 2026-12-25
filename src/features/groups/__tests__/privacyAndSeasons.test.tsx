@@ -4,7 +4,10 @@ import { Alert } from 'react-native';
 import { GroupPrivacyScreen } from '../GroupPrivacyScreen';
 import { SeasonsScreen } from '../SeasonsScreen';
 
-jest.mock('expo-router', () => ({ useLocalSearchParams: () => ({ id: 'g1' }) }));
+jest.mock('expo-router', () => ({
+  useLocalSearchParams: () => ({ id: 'g1' }),
+  Stack: { Screen: ({ options }: { options: { headerRight?: () => React.ReactNode } }) => options.headerRight?.() ?? null },
+}));
 jest.mock('../../../lib/supabase', () => ({ supabase: {} }));
 jest.mock('@react-native-community/datetimepicker', () => () => null);
 let mockRole = 'owner';
@@ -86,12 +89,12 @@ test('its members are told, and other groups have no such choice', async () => {
 
 test('a season needs a name, then saves with its dates; tapping one edits it', async () => {
   await render(<SeasonsScreen />);
-  expect(await screen.findByRole('button', { name: 'Create season' })).toBeDisabled();
+  expect(await screen.findByRole('button', { name: 'Create' })).toBeDisabled();
   await fireEvent.changeText(screen.getByLabelText('Name'), ' Spring 2027 ');
   mockSeasons = [{ id: 's1', name: 'Spring 2027', startsOn: '2027-03-29', endsOn: '2027-06-11', startsAt: '2027-03-29T08:00:00Z', endsAt: '2027-06-12T08:00:00Z', nights: 0, leader: null }];
-  await fireEvent.press(screen.getByRole('button', { name: 'Create season' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Create' }));
   await waitFor(() => expect(mockSave).toHaveBeenCalledWith('g1', expect.objectContaining({ name: 'Spring 2027', startsOn: expect.stringMatching(/^\d{4}-\d\d-\d\d$/) })));
   await fireEvent.press(await screen.findByRole('button', { name: 'Change Spring 2027' }));
-  await fireEvent.press(screen.getByRole('button', { name: 'Save changes' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
   await waitFor(() => expect(mockSave).toHaveBeenLastCalledWith('g1', expect.objectContaining({ id: 's1', startsOn: '2027-03-29', endsOn: '2027-06-11' })));
 });

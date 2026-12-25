@@ -207,7 +207,7 @@ test('there are four tabs, and Advanced shows every stat with an (i)', async () 
   expect(screen.getByText('Comeback rate')).toBeTruthy();
   expect(screen.getByText('50%')).toBeTruthy();
   expect(screen.getByText('2 rebuys')).toBeTruthy();
-  const labels = ['Average buy-in', 'Sessions played', 'Hourly rate', 'Win rate', 'Biggest win', 'Biggest loss',
+  const labels = ['Total logged', 'Average buy-in', 'Sessions played', 'Hourly rate', 'Win rate', 'Biggest win', 'Biggest loss',
     'Longest win streak', 'Longest loss streak', 'Comeback rate', 'Most rebuys in a session'];
   expect(screen.getAllByRole('button', { name: /^About / })).toHaveLength(labels.length);
   for (const label of labels) {

@@ -1,24 +1,25 @@
-import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Stack, useLocalSearchParams } from 'expo-router';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { getGroup, listGroupMembers } from '../../api/groups';
 import { countFinishedSessions, getHistory } from '../../api/history';
 import { useAuth } from '../../lib/auth';
 import { formatMoney, moneyTone } from '../../lib/money';
-import { formatSessionTimes } from '../../lib/time';
 import { useAsync } from '../../lib/useAsync';
 import { Avatar } from '../../ui/Avatar';
-import { Card, SectionTitle } from '../../ui/Card';
+import { Card } from '../../ui/Card';
 import { EmptyState } from '../../ui/EmptyState';
 import { ScoreBoard } from '../../ui/ScoreBoard';
 import { Screen } from '../../ui/Screen';
 import { ErrorView, Loading } from '../../ui/StateViews';
-import { colors, radius, space } from '../../ui/theme';
-import { historyBoard, nightLine, nightResult } from './history';
+import { colors, space } from '../../ui/theme';
+import { inOutText } from '../feed/inOut';
+import { PastGames } from '../logs/PastGames';
+import { historyBoard, nightResult } from './history';
 
 /**
  * Someone's history in a group (route /group/<id>/history?user=<user>): every finished session
- * they played there, with what they bought in for, cashed out and won or lost. Yours opens from
+ * they played there, listed like You > Sessions. Yours opens from
  * the group's page, anyone else's from their row on Members. Guests have it on their own page.
  */
 export function HistoryScreen() {
@@ -59,33 +60,18 @@ export function HistoryScreen() {
       {nights.length === 0 ? (
         <EmptyState emoji="🎲" title="No finished sessions yet" text="Every session played in this group shows up here once it ends." />
       ) : (
-        <>
-          <SectionTitle>Every session</SectionTitle>
-          <View style={styles.list}>
-            {nights.map((n, i) => {
-              const result = nightResult(n);
-              const t = moneyTone(result);
-              const line = nightLine(n, group.currency);
-              return (
-                <Pressable
-                  key={n.sessionId}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Open ${n.title}`}
-                  onPress={() => router.push(`/session/${n.sessionId}`)}
-                  style={({ pressed }) => [styles.night, i > 0 && styles.divider, pressed && styles.pressed]}
-                >
-                  <View style={styles.flex}>
-                    <Text style={styles.title}>{n.title}</Text>
-                    <Text style={styles.sub}>{formatSessionTimes(n.startedAt, n.endedAt)}</Text>
-                    {line ? <Text style={styles.sub}>{line}</Text> : null}
-                  </View>
-                  <Text style={[styles.result, t && { color: colors[t] }]}>{money(result)}</Text>
-                  <Text style={styles.chev}>›</Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        </>
+        <PastGames
+          games={nights.map((n) => ({
+            sessionId: n.sessionId,
+            groupId: group.id,
+            startedAt: n.startedAt,
+            endedAt: n.endedAt,
+            title: n.title,
+            line: inOutText(n.details, group.currency) ?? '',
+            cents: nightResult(n),
+            currency: group.currency,
+          }))}
+        />
       )}
     </Screen>
   );
@@ -97,17 +83,4 @@ const styles = StyleSheet.create({
   name: { color: colors.text, fontSize: 20, fontWeight: '800' },
   sub: { color: colors.muted, fontSize: 13 },
   net: { color: colors.text, fontSize: 22, fontWeight: '800', fontVariant: ['tabular-nums'] },
-  list: {
-    paddingHorizontal: space.md,
-    borderRadius: radius.md,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  night: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: space.sm + 4 },
-  divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
-  title: { color: colors.text, fontSize: 16, fontWeight: '600' },
-  result: { color: colors.text, fontSize: 15, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  chev: { color: colors.muted, fontSize: 20 },
-  pressed: { opacity: 0.6 },
 });

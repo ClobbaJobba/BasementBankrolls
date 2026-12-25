@@ -1,10 +1,15 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import { AccountScreen } from '../AccountScreen';
-import { listIncomingRequests } from '../../../api/people';
+import { listIncomingRequests, setBio } from '../../../api/people';
 import { claimUsername } from '../../../api/profile';
 
-jest.mock('expo-router', () => ({ router: { push: jest.fn() }, useFocusEffect: () => undefined }));
+jest.mock('expo-router', () => ({
+  router: { push: jest.fn(), back: jest.fn() },
+  // Draws the header button, so Save can be pressed.
+  Stack: { Screen: ({ options }: { options: { headerRight?: () => unknown } }) => options.headerRight?.() ?? null },
+  useFocusEffect: () => undefined,
+}));
 jest.mock('expo-image', () => ({ Image: () => null }));
 jest.mock('expo-symbols', () => ({ SymbolView: ({ fallback }: { fallback: unknown }) => fallback }));
 jest.mock('../../../lib/supabase', () => ({ supabase: {} }));
@@ -28,12 +33,16 @@ test('no Totals section, and a Follow requests button when some are waiting', as
   expect(screen.queryByText('Totals')).toBeNull();
 });
 
-test('changing your display name saves it, keeping your username', async () => {
+test('Save in the header saves your name and bio together, keeping your username', async () => {
+  const { router } = jest.requireMock('expo-router') as { router: { back: jest.Mock } };
   (listIncomingRequests as jest.Mock).mockResolvedValue({ follows: [] });
   (claimUsername as jest.Mock).mockResolvedValue({});
   await render(<AccountScreen />);
-  expect(screen.queryByRole('button', { name: 'Save name' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
   await fireEvent.changeText(screen.getByLabelText('Display name'), '  Lucky Me ');
-  await fireEvent.press(screen.getByRole('button', { name: 'Save name' }));
+  await fireEvent.changeText(screen.getByLabelText('Bio'), 'Never folds.');
+  await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(router.back).toHaveBeenCalled());
   expect(claimUsername).toHaveBeenCalledWith('me', 'Lucky Me');
+  expect(setBio).toHaveBeenCalledWith('Never folds.');
 });

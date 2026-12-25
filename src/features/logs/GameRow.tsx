@@ -3,82 +3,94 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { FeedPost } from '../../api/feed';
 import { formatMoney, moneyTone } from '../../lib/money';
-import { pickResult } from '../../lib/results';
 import { sessionTitle } from '../../lib/sessionTitle';
 import { Badge } from '../../ui/Badge';
 import { colors, radius, space } from '../../ui/theme';
 import { inOutText } from '../feed/inOut';
+import { resultIn } from './months';
 
-const playersText = (n: number) => `${n} ${n === 1 ? 'player' : 'players'}`;
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const playersText = (n: number) => `${n} ${n === 1 ? 'player' : 'players'}`;
+
+/** What a row says about a past game. */
+export interface GameRowText {
+  startedAt: string;
+  title: string;
+  line: string;
+  /** The result, or null when there isn't one to show. */
+  cents: number | null;
+  currency: string;
+}
 
 /**
- * What a row says about a past game: its day, name, line and your result. For a game you didn't
- * play, the line is how many people did. On a group's own page the group's name is left out.
+ * A post as a row, with one player's result. For a game they didn't play, the line is how many
+ * people did. On a group's own page the group's name is left out.
  */
-export function gameRow(post: FeedPost, userId: string, showGroup = true) {
-  const at = new Date(post.startedAt);
-  const me = post.players.find((p) => p.userId === userId);
-  const result = me ? pickResult(me.results, 'combined') : null;
+export function gameRow(post: FeedPost, userId: string, showGroup = true): GameRowText {
+  const player = post.players.find((p) => p.userId === userId && !p.statsHidden);
   return {
-    day: DAYS[at.getDay()],
-    date: String(at.getDate()),
+    startedAt: post.startedAt,
     title: sessionTitle({ name: post.name }, post.fallbackName),
-    line: [me ? inOutText(me.details, post.currency) : playersText(post.playerCount), post.isPersonal || !showGroup ? null : post.groupName].filter(Boolean).join(' · '),
-    result: result === null ? '' : formatMoney(result, post.currency, { sign: true }),
-    tone: result === null ? null : moneyTone(result),
+    line: [player ? inOutText(player.details, post.currency) : playersText(post.playerCount), post.isPersonal || !showGroup ? null : post.groupName].filter(Boolean).join(' · '),
+    cents: resultIn(post, userId),
+    currency: post.currency,
   };
 }
 
-/** A past game as a short row. Tapping it opens the full post underneath (`children`), and again closes it. */
-export function GameRow({
-  post,
-  userId,
-  showGroup,
-  hosted,
-  first,
-  children,
-}: {
-  post: FeedPost;
-  userId: string;
-  showGroup?: boolean;
-  hosted: boolean;
-  first: boolean;
-  children: ReactNode;
-}) {
+/**
+ * A past game as a short row, the same wherever games are listed: its day, name, line and result.
+ * Tapping it opens the full post underneath (`children`, drawn only while open), and again closes it.
+ */
+export function GameRow({ game, badge, first, children }: { game: GameRowText; badge?: ReactNode; first: boolean; children: ReactNode }) {
   const [open, setOpen] = useState(false);
-  const r = gameRow(post, userId, showGroup);
+  const at = new Date(game.startedAt);
+  const day = DAYS[at.getDay()];
+  const result = game.cents === null ? '' : formatMoney(game.cents, game.currency, { sign: true });
+  const tone = game.cents === null ? null : moneyTone(game.cents);
   return (
     <View style={!first && styles.divider}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={[r.title, `${r.day} ${r.date}`, r.result].filter(Boolean).join(', ')}
+        accessibilityLabel={[game.title, `${day} ${at.getDate()}`, result].filter(Boolean).join(', ')}
         accessibilityState={{ expanded: open }}
         onPress={() => setOpen((o) => !o)}
         style={({ pressed }) => [styles.row, pressed && styles.pressed]}
       >
         <View style={styles.date}>
-          <Text style={styles.day}>{r.day}</Text>
-          <Text style={styles.number}>{r.date}</Text>
+          <Text style={styles.day}>{day}</Text>
+          <Text style={styles.number}>{String(at.getDate())}</Text>
         </View>
         <View style={styles.names}>
           <View style={styles.nameLine}>
             <Text style={styles.name} numberOfLines={1}>
-              {r.title}
+              {game.title}
             </Text>
-            {post.isPersonal ? <Badge title="Outside" tone="muted" /> : hosted ? <Badge title="Hosted" /> : null}
+            {badge}
           </View>
-          {r.line ? (
+          {game.line ? (
             <Text style={styles.line} numberOfLines={1}>
-              {r.line}
+              {game.line}
             </Text>
           ) : null}
         </View>
-        <Text style={[styles.result, r.tone ? { color: colors[r.tone] } : null]}>{r.result}</Text>
+        <Text style={[styles.result, tone ? { color: colors[tone] } : null]}>{result}</Text>
         <Text style={styles.chevron}>{open ? '⌄' : '›'}</Text>
       </Pressable>
       {open ? <View style={styles.post}>{children}</View> : null}
     </View>
+  );
+}
+
+/** A post's row, with an Outside or Hosted badge. */
+export function PostRow({ post, userId, showGroup, hosted, first, children }: { post: FeedPost; userId: string; showGroup?: boolean; hosted: boolean; first: boolean; children: ReactNode }) {
+  return (
+    <GameRow
+      game={gameRow(post, userId, showGroup)}
+      badge={post.isPersonal ? <Badge title="Outside" tone="muted" /> : hosted ? <Badge title="Hosted" /> : null}
+      first={first}
+    >
+      {children}
+    </GameRow>
   );
 }
 

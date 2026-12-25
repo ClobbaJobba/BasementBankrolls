@@ -7,7 +7,7 @@ import { listMyGuests } from '../../api/guests';
 import { ApiError, toApiError } from '../../api/rpc';
 import { getGuestRivalrySessions, getRivalrySessions } from '../../api/stats';
 import { useAuth } from '../../lib/auth';
-import { formatMoney, moneyTone } from '../../lib/money';
+import { formatMoney } from '../../lib/money';
 import { useAsync } from '../../lib/useAsync';
 import { Avatar } from '../../ui/Avatar';
 import { Card, SectionTitle } from '../../ui/Card';
@@ -17,8 +17,9 @@ import { EmptyState } from '../../ui/EmptyState';
 import { ScoreBoard } from '../../ui/ScoreBoard';
 import { Screen } from '../../ui/Screen';
 import { ErrorView, Loading } from '../../ui/StateViews';
-import { colors, radius, space } from '../../ui/theme';
+import { colors, space } from '../../ui/theme';
 import { gameTypeOptions } from '../filters/logFilters';
+import { PastGames } from '../logs/PastGames';
 import { BankrollGraphCard } from './BankrollGraphCard';
 import { buildLines, ME, shortDate } from './bankrollGraph';
 import { bankrollRange, isBankrollPeriod, periodChip, periodLabel, type BankrollPeriod } from './bankrollRange';
@@ -96,10 +97,6 @@ export function RivalryScreen() {
   const inCurrency = currency ? rows.filter((r) => r.currency === currency) : [];
   const s = currency ? summarizeRivalry(rows, currency) : null;
   const money = (c: number) => formatMoney(c, currency ?? 'USD', { sign: true });
-  const tone = (c: number) => {
-    const t = moneyTone(c);
-    return t ? { color: colors[t] } : undefined;
-  };
   const toneOf = (c: number) => (c > 0 ? ('win' as const) : c < 0 ? ('loss' as const) : undefined);
 
   // The graph runs over the time frame; for All time, from the first shared session.
@@ -208,24 +205,19 @@ export function RivalryScreen() {
             <SectionTitle>Sessions together</SectionTitle>
             <Text style={styles.count}>{String(inCurrency.length)}</Text>
           </View>
-          <View style={styles.list}>
-            {[...inCurrency].reverse().map((r, i) => (
-              <Pressable
-                key={r.session_id}
-                accessibilityRole="button"
-                accessibilityLabel={`Open ${r.title}`}
-                onPress={() => router.push(`/session/${r.session_id}`)}
-                style={({ pressed }) => [styles.session, i > 0 && styles.divider, pressed && styles.pressed]}
-              >
-                <View style={styles.flex}>
-                  <Text style={styles.sessionTitle}>{r.title}</Text>
-                  <Text style={styles.sub}>{`${shortDate(Date.parse(r.ended_at), true)} · ${them.displayName} ${money(r.their_result_cents)}`}</Text>
-                </View>
-                <Text style={[styles.result, tone(r.my_result_cents)]}>{money(r.my_result_cents)}</Text>
-                <Text style={styles.chev}>›</Text>
-              </Pressable>
-            ))}
-          </View>
+          <PastGames
+            playedBy={profile?.id}
+            games={[...inCurrency].reverse().map((r) => ({
+              sessionId: r.session_id,
+              groupId: r.group_id,
+              startedAt: r.started_at,
+              endedAt: r.ended_at,
+              title: r.title,
+              line: `${them.displayName} ${money(r.their_result_cents)}`,
+              cents: r.my_result_cents,
+              currency: r.currency,
+            }))}
+          />
         </>
       )}
     </Screen>
@@ -250,19 +242,4 @@ const styles = StyleSheet.create({
   headline: { color: colors.muted, fontSize: 14, textAlign: 'center' },
   sectionLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   count: { color: colors.muted, fontSize: 13 },
-  list: {
-    paddingHorizontal: space.md,
-    borderRadius: radius.md,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  session: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: space.sm + 4 },
-  divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
-  flex: { flex: 1, gap: 2 },
-  sessionTitle: { color: colors.text, fontSize: 16, fontWeight: '600' },
-  sub: { color: colors.muted, fontSize: 13 },
-  result: { color: colors.text, fontSize: 15, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  chev: { color: colors.muted, fontSize: 20 },
-  pressed: { opacity: 0.6 },
 });

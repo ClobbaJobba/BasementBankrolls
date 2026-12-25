@@ -1,14 +1,14 @@
 import DateTimePicker from '@react-native-community/datetimepicker';
-import { useLocalSearchParams } from 'expo-router';
+import { Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { deleteSeason, listSeasons, saveSeason, type Season } from '../../api/groupPage';
 import { toApiError, type ApiError } from '../../api/rpc';
 import { useAsync } from '../../lib/useAsync';
-import { Button } from '../../ui/Button';
 import { SectionTitle } from '../../ui/Card';
 import { FormGroup } from '../../ui/FormGroup';
+import { HeaderTextButton } from '../../ui/HeaderTextButton';
 import { Screen } from '../../ui/Screen';
 import { ErrorView, Loading } from '../../ui/StateViews';
 import { TextField } from '../../ui/TextField';
@@ -43,7 +43,7 @@ export function defaultSeasonDates(seasons: Pick<Season, 'endsOn'>[], now: Date)
 
 /**
  * Seasons (route /group/<id>/seasons, from Manage): name a stretch of dates and the
- * leaderboard keeps standings for it. Tapping one of the seasons below edits it.
+ * leaderboard keeps standings for it. Create and Save are in the header. Tapping one of the seasons below edits it.
  */
 export function SeasonsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -126,6 +126,12 @@ function SeasonForm({ groupId, season, seasons, onDone, onCancel }: { groupId: s
 
   return (
     <>
+      <Stack.Screen
+        options={{
+          headerLeft: season ? () => <HeaderTextButton title="Cancel" onPress={onCancel} /> : undefined,
+          headerRight: () => <HeaderTextButton title={season ? 'Save' : 'Create'} bold busy={busy} disabled={!name.trim()} onPress={save} />,
+        }}
+      />
       <FormGroup>
         <TextField variant="row" label="Name" placeholder="Spring 2027" value={name} onChangeText={setName} maxLength={40} />
         <View style={styles.line}>
@@ -149,14 +155,10 @@ function SeasonForm({ groupId, season, seasons, onDone, onCancel }: { groupId: s
       </FormGroup>
       <Text style={styles.note}>{"Pick any dates: a quarter, a month, or ten weeks from today. Seasons can't overlap."}</Text>
       {problem ? <Text style={styles.error}>{problem}</Text> : null}
-      <Button title={season ? 'Save changes' : 'Create season'} onPress={save} busy={busy} disabled={!name.trim()} />
       {season ? (
-        <>
-          <Button title="Cancel" variant="secondary" onPress={onCancel} />
-          <Pressable accessibilityRole="button" accessibilityLabel="Delete season" onPress={remove} hitSlop={8} style={styles.delete}>
-            <Text style={styles.deleteText}>Delete season</Text>
-          </Pressable>
-        </>
+        <Pressable accessibilityRole="button" accessibilityLabel="Delete season" onPress={remove} hitSlop={8} style={styles.delete}>
+          <Text style={styles.deleteText}>Delete season</Text>
+        </Pressable>
       ) : null}
     </>
   );

@@ -70,8 +70,9 @@ test("shows the guest's net, scoreboard and sessions, and compares with them", a
   expect(screen.getByText('Holiday game')).toBeTruthy();
   await fireEvent.press(screen.getByRole('button', { name: 'Compare with me' }));
   expect(mockPush).toHaveBeenCalledWith({ pathname: '/rival/[id]', params: { id: 'gd', guest: '1' } });
-  await fireEvent.press(screen.getByRole('button', { name: 'Open Holiday game' }));
-  expect(mockPush).toHaveBeenCalledWith('/session/s2');
+  // The same rows as You > Sessions, by month.
+  expect(screen.getByText('+$2.00 · 2 games')).toBeTruthy();
+  expect(screen.getByRole('button', { name: /^Holiday game, .*\+\$42\.00$/ })).toBeTruthy();
 });
 
 test('an admin merges the guest from the ••• menu, picking an account and confirming', async () => {

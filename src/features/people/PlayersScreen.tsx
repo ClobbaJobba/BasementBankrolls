@@ -1,7 +1,7 @@
 import { router, useFocusEffect } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { useCallback, useState, type ReactNode } from 'react';
-import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useCallback, useState } from 'react';
+import { Alert, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { playerMatches } from '../../api/guests';
 import {
@@ -16,12 +16,11 @@ import {
 import { getRivals, type RivalRow } from '../../api/stats';
 import { formatMoney } from '../../lib/money';
 import { useAsync } from '../../lib/useAsync';
-import { Avatar } from '../../ui/Avatar';
 import { EmptyState } from '../../ui/EmptyState';
+import { PersonCard, PersonRow, PersonRowsSkeleton } from '../../ui/PersonRow';
 import { Pill } from '../../ui/Pill';
 import { Screen } from '../../ui/Screen';
 import { SegmentedTabs } from '../../ui/SegmentedTabs';
-import { SkeletonBlock } from '../../ui/Skeleton';
 import { colors, radius, space } from '../../ui/theme';
 import { Body } from '../../ui/Title';
 import { RivalsSection } from '../stats/RivalsSection';
@@ -139,12 +138,16 @@ export function PlayersScreen() {
     </>
   );
 
-  const row = (p: MyPerson) => {
+  const row = (p: MyPerson, i: number) => {
     const b = rowButton(p);
     return (
-      <PersonLine
+      <PersonRow
         key={p.id}
-        person={p}
+        userId={p.id}
+        name={p.displayName}
+        avatarPath={p.avatarPath}
+        sub={`@${p.username}`}
+        first={i === 0}
         line={recordLine(byPerson.get(p.id)) ?? 'No games together yet'}
         right={<Pill title={b.title} primary={b.primary} busy={busy === p.id} onPress={() => press(p)} label={`${b.title}, ${p.displayName}`} />}
       />
@@ -164,32 +167,38 @@ export function PlayersScreen() {
 
   return (
     <Screen scroll header={header}>
-      {loading ? <SkeletonRows /> : null}
+      {loading ? <PersonRowsSkeleton /> : null}
       {people.error ? <Body muted>Couldn’t load your people. Switch tabs and come back to try again.</Body> : null}
 
       {tab === 'followers' && tabs.requests.length > 0 ? (
-        <View style={[styles.card, styles.requests]}>
+        <>
           <View style={styles.sectionHead}>
             <Text style={[styles.section, styles.gold]}>{`Follow requests · ${tabs.requests.length}`}</Text>
             <Text style={styles.muted}>Your profile is private</Text>
           </View>
-          {tabs.requests.map((p) => (
-            <PersonLine
-              key={p.id}
-              person={p}
-              line={recordLine(byPerson.get(p.id)) ?? 'No games with you yet'}
-              right={
-                <View style={styles.pair}>
-                  <Pill title="Accept" primary busy={busy === p.id} onPress={() => void act(p.id, () => respondFollowRequest(p.id, true))} label={`Accept ${p.displayName}`} />
-                  <Pill title="✕" onPress={() => void act(p.id, () => respondFollowRequest(p.id, false))} label={`Decline ${p.displayName}`} />
-                </View>
-              }
-            />
-          ))}
-        </View>
+          <PersonCard gold>
+            {tabs.requests.map((p, i) => (
+              <PersonRow
+                key={p.id}
+                userId={p.id}
+                name={p.displayName}
+                avatarPath={p.avatarPath}
+                sub={`@${p.username}`}
+                first={i === 0}
+                line={recordLine(byPerson.get(p.id)) ?? 'No games with you yet'}
+                right={
+                  <View style={styles.pair}>
+                    <Pill title="Accept" primary busy={busy === p.id} onPress={() => void act(p.id, () => respondFollowRequest(p.id, true))} label={`Accept ${p.displayName}`} />
+                    <Pill title="✕" onPress={() => void act(p.id, () => respondFollowRequest(p.id, false))} label={`Decline ${p.displayName}`} />
+                  </View>
+                }
+              />
+            ))}
+          </PersonCard>
+        </>
       ) : null}
 
-      {people.data && list.length > 0 ? <View style={styles.card}>{list.map(row)}</View> : null}
+      {people.data && list.length > 0 ? <PersonCard>{list.map(row)}</PersonCard> : null}
 
       {people.data && list.length === 0 && (tab !== 'followers' || tabs.requests.length === 0) ? (
         searching ? (
@@ -213,61 +222,23 @@ export function PlayersScreen() {
       {tab === 'following' && !searching && (suggested.data ?? []).length > 0 ? (
         <>
           <Text style={styles.section}>From your groups</Text>
-          <View style={styles.card}>
-            {(suggested.data ?? []).map((p: SuggestedPerson) => (
-              <PersonLine
+          <PersonCard>
+            {(suggested.data ?? []).map((p: SuggestedPerson, i) => (
+              <PersonRow
                 key={p.id}
-                person={p}
-                line={`${p.groupName} · ${p.sessionsTogether} ${p.sessionsTogether === 1 ? 'game' : 'games'} with you`}
+                userId={p.id}
+                name={p.displayName}
+                avatarPath={p.avatarPath}
+                sub={`@${p.username}`}
+                first={i === 0}
+                reason={`${p.groupName} · ${p.sessionsTogether} ${p.sessionsTogether === 1 ? 'game' : 'games'} with you`}
                 right={<Pill title="Follow" primary busy={busy === p.id} onPress={() => void act(p.id, () => followUser(p.id))} label={`Follow ${p.displayName}`} />}
               />
             ))}
-          </View>
+          </PersonCard>
         </>
       ) : null}
     </Screen>
-  );
-}
-
-function PersonLine({ person, line, right }: { person: { id: string; displayName: string; username: string; avatarPath?: string | null }; line: string; right: ReactNode }) {
-  return (
-    <View style={styles.row}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`Open ${person.displayName}`}
-        onPress={() => router.push(`/user/${person.id}`)}
-        style={({ pressed }) => [styles.who, pressed && styles.pressed]}
-      >
-        <Avatar name={person.displayName} path={person.avatarPath} size={42} />
-        <View style={styles.names}>
-          <Text style={styles.name} numberOfLines={1}>
-            {person.displayName}
-          </Text>
-          <Text style={styles.sub} numberOfLines={1}>{`@${person.username}`}</Text>
-          <Text style={styles.line} numberOfLines={2}>
-            {line}
-          </Text>
-        </View>
-      </Pressable>
-      {right}
-    </View>
-  );
-}
-
-function SkeletonRows() {
-  return (
-    <View style={styles.card} accessible accessibilityLabel="Loading">
-      {[0, 1, 2, 3].map((i) => (
-        <View key={i} style={styles.row}>
-          <SkeletonBlock width={42} height={42} round />
-          <View style={styles.names}>
-            <SkeletonBlock width="50%" height={14} />
-            <SkeletonBlock width="70%" height={12} />
-          </View>
-          <SkeletonBlock width={72} height={28} />
-        </View>
-      ))}
-    </View>
   );
 }
 
@@ -284,25 +255,9 @@ const styles = StyleSheet.create({
   },
   glyph: { color: colors.accent, fontSize: 20 },
   input: { flex: 1, color: colors.text, fontSize: 16, paddingVertical: space.sm + 4 },
-  card: {
-    paddingHorizontal: space.md,
-    paddingVertical: space.xs,
-    borderRadius: radius.md,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  requests: { borderColor: '#5A4A1E', paddingVertical: space.sm },
-  sectionHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', paddingTop: space.xs },
+  sectionHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
   section: { color: colors.muted, fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.6 },
   gold: { color: colors.accent },
   muted: { color: colors.muted, fontSize: 13 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: space.sm + 2 },
-  who: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.md },
-  pressed: { opacity: 0.6 },
-  names: { flex: 1, gap: 2 },
-  name: { color: colors.text, fontSize: 16, fontWeight: '600' },
-  sub: { color: colors.muted, fontSize: 13 },
-  line: { color: colors.text, fontSize: 13 },
   pair: { flexDirection: 'row', gap: space.xs + 2 },
 });
