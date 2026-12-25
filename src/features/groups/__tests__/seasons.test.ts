@@ -1,6 +1,5 @@
 import type { BoardRow, Season } from '../../../api/groupPage';
 import { visibilityQuestion } from '../GroupPrivacyScreen';
-import { nightHeadline } from '../GroupNightPosts';
 import { ordinal } from '../../../lib/ordinal';
 import { currentSeason, daysText, dayFrom, dayText, gapText, seasonLine, seasonWeek } from '../seasons';
 import { defaultSeasonDates, seasonErrorText } from '../SeasonsScreen';
@@ -62,13 +61,6 @@ test('the gap is to the next result up, or down when you lead', () => {
   expect(gapText(rows, 'a')).toEqual({ cents: 300, text: 'ahead of Bo' });
   expect(gapText(rows.slice(1), 'b')).toEqual({ cents: 0, text: 'level with Cy' });
   expect(gapText(rows.slice(0, 1), 'a')).toBeNull();
-});
-
-test("a night is called by its name, a player's title, or its weekday", () => {
-  const post = { name: null, startedAt: at(2027, 2, 11).toISOString(), players: [] };
-  expect(nightHeadline(post)).toBe('Thursday night');
-  expect(nightHeadline({ ...post, players: [{ title: 'Quad nines' }] as never })).toBe('Quad nines');
-  expect(nightHeadline({ ...post, name: 'Finals' })).toBe('Finals');
 });
 
 test('going public says old nights stay private and everyone is told', () => {

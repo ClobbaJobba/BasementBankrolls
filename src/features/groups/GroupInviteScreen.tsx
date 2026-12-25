@@ -8,30 +8,23 @@ import {
   getGroup,
   listJoinRequests,
   resetInviteToken,
-  updateGroupSettings,
 } from '../../api/groups';
 import { toApiError } from '../../api/rpc';
-import type { SessionStarters } from '../../api/types';
 import { joinLink } from '../../lib/links';
 import { useAsync } from '../../lib/useAsync';
 import { Avatar } from '../../ui/Avatar';
 import { Button } from '../../ui/Button';
 import { SectionTitle } from '../../ui/Card';
-import { ChoiceRow } from '../../ui/ChoiceRow';
 import { EmptyState } from '../../ui/EmptyState';
-import { FormGroup } from '../../ui/FormGroup';
 import { Pill } from '../../ui/Pill';
 import { Screen } from '../../ui/Screen';
 import { ErrorView, Loading } from '../../ui/StateViews';
 import { colors, radius, space } from '../../ui/theme';
 import { groupErrorText } from './messages';
 
-const EDITORS: readonly SessionStarters[] = ['members', 'admins'];
-const editorsLabel = (s: SessionStarters) => (s === 'members' ? 'Any member' : 'Owner and admins');
-
 /**
  * Invite people (route /group/<id>/invite, owners and admins): the invite code big in a hero card with Share invite (a link and the code) and
- * New code, who can add presets and chips, then join requests with Approve and ✕.
+ * New code, then join requests with Approve and ✕.
  */
 export function GroupInviteScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -51,7 +44,6 @@ export function GroupInviteScreen() {
   if (state.loading && !state.data) return <Loading />;
   if (!state.data) return <ErrorView onRetry={state.reload} />;
   const { group, requests } = state.data;
-  const editors = (group.preset_editors as SessionStarters | undefined) ?? 'members';
 
   const fail = (e: unknown) => Alert.alert('Something went wrong', groupErrorText(toApiError(e).code));
 
@@ -80,18 +72,6 @@ export function GroupInviteScreen() {
     ]);
   }
 
-  function setEditors(next: SessionStarters) {
-    if (next === editors) return;
-    void run('editors', () =>
-      updateGroupSettings(group.id, {
-        name: group.name,
-        currency: group.currency,
-        sessionStarters: group.session_starters as SessionStarters,
-        presetEditors: next,
-      }),
-    );
-  }
-
   return (
     <Screen scroll>
       <Stack.Screen options={{ title: 'Invite people' }} />
@@ -110,17 +90,6 @@ export function GroupInviteScreen() {
           </View>
         </View>
       </View>
-
-      <SectionTitle>Presets and chips</SectionTitle>
-      <FormGroup>
-        <ChoiceRow
-          label="Who can add presets and chips"
-          options={EDITORS}
-          value={editors}
-          onChange={setEditors}
-          format={editorsLabel}
-        />
-      </FormGroup>
 
       <SectionTitle>{requests.length > 0 ? `Join requests · ${requests.length}` : 'Join requests'}</SectionTitle>
       {requests.length === 0 ? (

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { StyleSheet, Text } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { getGroupBoard, type Season, type TimeSpan } from '../../api/groupPage';
 import { pickResult, resultViews, type ResultView } from '../../lib/results';
@@ -7,12 +7,12 @@ import { useAsync } from '../../lib/useAsync';
 import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
 import { Chips } from '../../ui/Chips';
-import { SkeletonCard } from '../../ui/Skeleton';
+import { SkeletonBlock } from '../../ui/Skeleton';
 import { ErrorView } from '../../ui/StateViews';
 import { colors } from '../../ui/theme';
-import { Body } from '../../ui/Title';
 import { BoardLine, HiddenPlayers } from '../groups/BoardLine';
-import { ALL_TIME, currentSeason, daysText, seasonSpan } from '../groups/seasons';
+import { CardHead } from '../groups/CardHead';
+import { ALL_TIME, currentSeason, daysText, nightsText, seasonSpan } from '../groups/seasons';
 import { ResultsFromSheet } from './ResultsFromSheet';
 import { tierLeaderboard, type Tier } from './tiers';
 import { viewLabel } from './viewLabel';
@@ -111,26 +111,26 @@ export function LeaderboardSection({
 
   return (
     <>
-      <Chips<Chip>
-        label="Time period"
-        hideLabel
-        options={['pick', ...QUICK]}
-        value={chip}
-        onChange={(c) => (c === 'pick' ? setPicking(true) : choose({ kind: c }))}
-        format={(c) => (c === 'pick' ? `${pickName} ▾` : chipName[c])}
-        describe={(c) => (c === 'pick' ? `${pickName}, choose a season or dates` : chipSays[c])}
-        fill
-        byText
-      />
-      {views.length > 2 ? <Chips label="Show" options={views} value={shown} onChange={setView} format={viewLabel} /> : null}
-      {state.error ? <ErrorView onRetry={state.reload} /> : null}
-      {!board && !state.error ? <SkeletonCard lines={3} block={0} /> : null}
-      {board && board.nights === 0 ? <Body muted>No finished nights in this period yet.</Body> : null}
-      {placed.length > 0 ? (
-        <Card>
-          {placed.slice(0, shownCount).map(({ row, cents, place }, i) => {
-            const tier = tierOf.get(row.who);
-            return (
+      <Card>
+        <CardHead title="Leaderboard" right={board && board.nights > 0 ? nightsText(board.nights) : null} />
+        <Chips<Chip>
+          label="Time period"
+          hideLabel
+          options={['pick', ...QUICK]}
+          value={chip}
+          onChange={(c) => (c === 'pick' ? setPicking(true) : choose({ kind: c }))}
+          format={(c) => (c === 'pick' ? `${pickName} ▾` : chipName[c])}
+          describe={(c) => (c === 'pick' ? `${pickName}, choose a season or dates` : chipSays[c])}
+          fill
+          byText
+        />
+        {views.length > 2 ? <Chips label="Show" hideLabel options={views} value={shown} onChange={setView} format={viewLabel} /> : null}
+        {state.error ? <ErrorView onRetry={state.reload} /> : null}
+        {!board && !state.error ? <SkeletonBlock width="100%" height={150} /> : null}
+        {board && board.nights === 0 ? <Text style={styles.note}>No finished nights in this period yet.</Text> : null}
+        {placed.length > 0 ? (
+          <View>
+            {placed.slice(0, shownCount).map(({ row, cents, place }, i) => (
               <BoardLine
                 key={row.who}
                 row={row}
@@ -139,23 +139,26 @@ export function LeaderboardSection({
                 currency={currency}
                 isMe={!!myId && row.userId === myId}
                 showMove={shown === 'combined'}
-                tier={tier}
+                tier={tierOf.get(row.who)}
                 first={i === 0}
               />
-            );
-          })}
-        </Card>
-      ) : null}
-      {board && !full && board.rows.length > 0 ? (
-        <Text style={styles.note}>
-          {board.view === 'ranks' ? "This group keeps everyone's amounts private, so you see places and your own result." : "This group keeps everyone's numbers private, so you only see your own."}
-        </Text>
-      ) : null}
-      {board?.topOnly ? <Text style={styles.note}>Only the top places show here, because one player keeps their stats private.</Text> : null}
+            ))}
+          </View>
+        ) : null}
+        {board && !full && board.rows.length > 0 ? (
+          <Text style={styles.note}>
+            {board.view === 'ranks' ? "This group keeps everyone's amounts private, so you see places and your own result." : "This group keeps everyone's numbers private, so you only see your own."}
+          </Text>
+        ) : null}
+        {board?.topOnly ? <Text style={styles.note}>Only the top places show here, because one player keeps their stats private.</Text> : null}
+      </Card>
       {placed.length > shownCount ? <Button title="+ View more" variant="secondary" onPress={() => setShownCount((n) => n + MORE_PLACES)} /> : null}
       {board && board.hidden.length > 0 ? (
         <Card>
-          <HiddenPlayers players={board.hidden} />
+          <CardHead title="Private stats" />
+          <View>
+            <HiddenPlayers players={board.hidden} />
+          </View>
         </Card>
       ) : null}
       {picking ? <ResultsFromSheet groupId={groupId} seasons={seasons} period={period} now={now} onPick={choose} onClose={() => setPicking(false)} /> : null}

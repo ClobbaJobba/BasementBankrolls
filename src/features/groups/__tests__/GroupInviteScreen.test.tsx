@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { ActionSheetIOS, Alert, Share } from 'react-native';
+import { Alert, Share } from 'react-native';
 
-import { approveJoinRequest, declineJoinRequest, getGroup, listJoinRequests, resetInviteToken, updateGroupSettings } from '../../../api/groups';
+import { approveJoinRequest, declineJoinRequest, getGroup, listJoinRequests, resetInviteToken } from '../../../api/groups';
 import { GroupInviteScreen } from '../GroupInviteScreen';
 
 jest.mock('expo-router', () => ({
@@ -17,17 +17,16 @@ jest.mock('../../../api/groups', () => ({
   getGroup: jest.fn(),
   listJoinRequests: jest.fn(),
   resetInviteToken: jest.fn(),
-  updateGroupSettings: jest.fn(),
 }));
 
-const group = { id: 'g1', name: 'Basement', currency: 'USD', invite_token: 'K7Q2MX', session_starters: 'admins', preset_editors: 'members' };
+const group = { id: 'g1', name: 'Basement', currency: 'USD', invite_token: 'K7Q2MX' };
 const mo = { userId: 'u1', username: 'mo_bets', displayName: 'Mo', requestedAt: '2026-12-01T00:00:00Z' };
 
 beforeEach(() => {
   jest.clearAllMocks();
   (getGroup as jest.Mock).mockResolvedValue(group);
   (listJoinRequests as jest.Mock).mockResolvedValue([mo]);
-  for (const f of [approveJoinRequest, declineJoinRequest, resetInviteToken, updateGroupSettings]) (f as jest.Mock).mockResolvedValue(undefined);
+  for (const f of [approveJoinRequest, declineJoinRequest, resetInviteToken]) (f as jest.Mock).mockResolvedValue(undefined);
 });
 
 test('shows the code big and shares it', async () => {
@@ -52,6 +51,7 @@ test('approves and declines join requests', async () => {
   await render(<GroupInviteScreen />);
   expect(await screen.findByText('Join requests · 1')).toBeTruthy();
   expect(screen.getByText('@mo_bets')).toBeTruthy();
+  expect(screen.queryByText('Who can add presets and chips')).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: 'Approve Mo' }));
   await waitFor(() => expect(approveJoinRequest).toHaveBeenCalledWith('g1', 'u1'));
   await fireEvent.press(screen.getByRole('button', { name: 'Decline Mo' }));
@@ -62,19 +62,4 @@ test('no requests shows an empty card', async () => {
   (listJoinRequests as jest.Mock).mockResolvedValue([]);
   await render(<GroupInviteScreen />);
   expect(await screen.findByText('No one waiting')).toBeTruthy();
-});
-
-test('sets who can add presets and chips, keeping the other settings', async () => {
-  const sheet = jest.spyOn(ActionSheetIOS, 'showActionSheetWithOptions').mockImplementation((_o, cb) => cb(1));
-  await render(<GroupInviteScreen />);
-  await fireEvent.press(await screen.findByRole('button', { name: 'Who can add presets and chips: Any member' }));
-  expect(sheet).toHaveBeenCalled();
-  await waitFor(() =>
-    expect(updateGroupSettings).toHaveBeenCalledWith('g1', {
-      name: 'Basement',
-      currency: 'USD',
-      sessionStarters: 'admins',
-      presetEditors: 'admins',
-    }),
-  );
 });

@@ -5,6 +5,7 @@ import { recapFromPost } from '../../recap/recap';
 import { GroupNightPosts } from '../GroupNightPosts';
 
 jest.mock('expo-router', () => ({ router: { push: jest.fn() }, useFocusEffect: () => undefined }));
+jest.mock('../../../lib/auth', () => ({ useAuth: () => ({ profile: { id: 'me' } }) }));
 jest.mock('../../../lib/supabase', () => ({ supabase: {} }));
 jest.mock('../../../api/photos', () => ({ signPhotoUrls: () => Promise.resolve({}) }));
 const mockFeed = jest.fn();
@@ -32,16 +33,15 @@ const night = (id: string) => ({
   ],
 });
 
-test('a night shows its top results, then everyone, without the hidden numbers', async () => {
+test('a night is the same recap post as on the feed, without the hidden numbers', async () => {
   mockFeed.mockResolvedValue([night('s1')]);
   await render(<GroupNightPosts groupId="g1" limit={3} />);
   expect(await screen.findByText('Quad nines on the river')).toBeTruthy();
   expect(mockFeed).toHaveBeenCalledWith({ view: 'sessions', filters: { groupIds: ['g1'] }, limit: 4 });
   expect(screen.getByText('+$92.00')).toBeTruthy();
-  expect(screen.queryByText('@mo_money')).toBeNull();
-  await fireEvent.press(screen.getByRole('button', { name: 'See all 4 players' }));
-  expect(screen.getByText('@mo_money')).toBeTruthy();
-  expect(screen.getAllByText('Stats private')).toHaveLength(1);
+  expect(screen.getByText('Session recap')).toBeTruthy();
+  expect(screen.getByRole('link', { name: "Open @mo_money's profile" })).toBeTruthy();
+  expect(screen.getAllByText('Private')).toHaveLength(1);
   expect(screen.queryByText('$0.00')).toBeNull();
 });
 
@@ -62,10 +62,11 @@ test('ranks only: everyone in place order, with just your own amount', async () 
   const inside = { results: {}, statsHidden: 'inside' as const };
   mockFeed.mockResolvedValue([{ ...night('s1'), players: [player('Jess', 3150, { place: 2 }), player('Ryan', 0, { ...inside, place: 1 }), player('Dev', 0, { ...inside, place: 3 })] }]);
   await render(<GroupNightPosts groupId="g1" />);
-  await fireEvent.press(await screen.findByRole('button', { name: 'See all 3 players' }));
-  expect(screen.getAllByText(/^(Ryan|Jess|Dev|1|2|3)$/).map((t) => String(t.props.children))).toEqual(['1', 'Ryan', '2', 'Jess', '3', 'Dev']);
+  await screen.findByText('Session recap');
+  expect(screen.getAllByRole('link', { name: /profile$/ }).map((t) => String(t.props.children))).toEqual(['Ryan', 'Jess', 'Dev']);
+  for (const place of ['1', '2', '3']) expect(screen.getByText(place)).toBeTruthy();
   expect(screen.getAllByText(/\$/)).toHaveLength(1);
-  expect(screen.queryByText('Stats private')).toBeNull();
+  expect(screen.queryByText('Private')).toBeNull();
 });
 
 test('own numbers only: you first, and no places', () => {
