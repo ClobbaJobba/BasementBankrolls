@@ -1,4 +1,4 @@
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -23,6 +23,7 @@ import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
 import { Card, SectionTitle } from '../../ui/Card';
 import { FormGroup } from '../../ui/FormGroup';
+import { HeaderTextButton } from '../../ui/HeaderTextButton';
 import { PickList, PickListAdd } from '../../ui/PickList';
 import { ScoreBoard, type ScoreBoardRow } from '../../ui/ScoreBoard';
 import { Screen } from '../../ui/Screen';
@@ -32,6 +33,9 @@ import { ErrorView, Loading } from '../../ui/StateViews';
 import { colors, radius, space } from '../../ui/theme';
 import { ChipRowsEditor } from '../chips/ChipRowsEditor';
 import { chipsFromRows, standardStackFromRows, type ChipFormRow } from '../chips/chipForm';
+import { nightDate, nightTime } from '../nights/nightText';
+import { readPlan } from '../nights/plan';
+import { saveNight, schedule } from '../nights/scheduleActions';
 import { canAddGroupItems } from '../groups/GroupPresetsTab';
 
 /** Whether the host takes a seat, or only runs the table. */
@@ -117,10 +121,13 @@ export function startErrorText(code: string): string {
   }
 }
 
-/** Pick the game (only games played live; flips are logged from the group page), then a preset or none, then start. */
+/** Pick the game (only games played live; flips are logged from the group page), then a preset or none, then start.
+ * With a `plan` (New game's Later, or changing a night) the same page saves a game night instead. */
 export function NewSessionScreen() {
   // `game` comes from the New game page.
-  const { id, game: gameParam } = useLocalSearchParams<{ id: string; game?: string }>();
+  const { id, game: gameParam, plan: planText } = useLocalSearchParams<{ id: string; game?: string; plan?: string }>();
+  const plan = readPlan(planText);
+  const nightId = plan?.nightId;
   const state = useAsync(async () => {
     const [group, members, myPresets, myStacks, groupPresets, groupStacks, last] = await Promise.all([
       getGroup(id),
@@ -227,6 +234,11 @@ export function NewSessionScreen() {
       // A named custom stack is saved to your chip stacks too.
       if (custom && customName.trim()) await saveChipStack(null, customName.trim(), custom);
       const settings = poker ? sessionSettings(custom) : undefined;
+      if (plan) {
+        const setup = { gameKind: game, presetId: chosen?.id ?? null, moneyMode, settings: (settings ?? {}) as Json };
+        await (nightId ? saveNight(nightId, plan, setup) : schedule(group.id, plan, setup, seat === 'playing'));
+        return;
+      }
       const session = await startSession(group.id, {
         gameKind: game,
         presetId: chosen?.id,
@@ -236,7 +248,7 @@ export function NewSessionScreen() {
       });
       router.replace(`/session/${session.id}`);
     } catch (e) {
-      Alert.alert("Couldn't start a session", startErrorText(toApiError(e).code));
+      Alert.alert(plan ? "Couldn't save the chip stack" : "Couldn't start a session", startErrorText(toApiError(e).code));
     } finally {
       setBusy(false);
     }
@@ -264,8 +276,14 @@ export function NewSessionScreen() {
   const badge = (m: string) => <Badge title={m === 'bank' ? 'Bank' : 'Settle up'} tone={m === 'bank' ? 'gold' : 'muted'} />;
 
   return (
-    <Screen scroll footer={<Button title="Start session" onPress={start} busy={busy} />}>
+    <Screen scroll footer={<Button title={nightId ? 'Save changes' : plan ? 'Schedule game' : 'Start session'} onPress={start} busy={busy} />}>
+      {plan ? (
+        <Stack.Screen
+          options={{ title: 'Game setup', ...(nightId ? { headerLeft: () => <HeaderTextButton title="Cancel" onPress={() => router.back()} /> } : {}) }}
+        />
+      ) : null}
       <Card>
+        {plan ? <Text style={styles.when}>{[nightDate(plan.startsAt.toISOString()), nightTime(plan.startsAt.toISOString()), plan.place.trim()].filter(Boolean).join(' · ')}</Text> : null}
         <View style={styles.titleLine}>
           <Text style={styles.title}>{preview.title}</Text>
           {badge(moneyMode)}
@@ -273,8 +291,13 @@ export function NewSessionScreen() {
         <Text style={styles.detail}>{preview.line}</Text>
         {preview.rows.length > 0 ? <ScoreBoard rows={preview.rows} /> : null}
       </Card>
-      <SectionTitle>Are you playing?</SectionTitle>
-      <SegmentedTabs<HostSeat> label="Are you playing?" tabs={HOST_SEATS} value={seat} onChange={setSeat} format={hostSeatLabel} />
+      {/* Changing a night leaves everyone's answers alone, yours too. */}
+      {nightId ? null : (
+        <>
+          <SectionTitle>Are you playing?</SectionTitle>
+          <SegmentedTabs<HostSeat> label="Are you playing?" tabs={HOST_SEATS} value={seat} onChange={setSeat} format={hostSeatLabel} />
+        </>
+      )}
       {games.length > 1 ? (
         <>
           <SectionTitle>Game</SectionTitle>
@@ -427,6 +450,7 @@ const styles = StyleSheet.create({
   switchOn: { backgroundColor: colors.accent },
   switchText: { color: colors.muted, fontSize: 12.5, fontWeight: '700' },
   switchTextOn: { color: colors.background },
+  when: { color: colors.accent, fontSize: 13, fontWeight: '700' },
   titleLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm },
   title: { color: colors.text, fontSize: 18, fontWeight: '700', flexShrink: 1 },
   detail: { color: colors.muted, fontSize: 14 },

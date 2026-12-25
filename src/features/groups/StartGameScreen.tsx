@@ -1,25 +1,25 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState, type ReactNode } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert } from 'react-native';
 
 import { getGroup } from '../../api/groups';
-import { listGameNights, scheduleGame, type GameNight } from '../../api/nights';
+import { listGameNights, type GameNight } from '../../api/nights';
 import { toApiError } from '../../api/rpc';
 import { getLastSetup, startSession, type LastSetup } from '../../api/sessions';
 import { getGame, liveGames, loggedGames } from '../../games/registry';
 import { useAsync } from '../../lib/useAsync';
-import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
-import { SectionTitle } from '../../ui/Card';
 import { HeaderTextButton } from '../../ui/HeaderTextButton';
 import { Screen } from '../../ui/Screen';
 import { SegmentedTabs } from '../../ui/SegmentedTabs';
 import { Loading } from '../../ui/StateViews';
-import { colors, radius, space } from '../../ui/theme';
 import { startNight } from '../nights/actions';
-import { NightForm } from '../nights/NightForm';
 import { isToday, nightDay, nightTime, seatedCount } from '../nights/nightText';
+import { newPlan, planParam } from '../nights/plan';
+import { PlanFields } from '../nights/PlanFields';
+import { planIsAhead, schedule } from '../nights/scheduleActions';
 import { HOST_SEATS, hostSeatLabel, startErrorText, type HostSeat } from '../sessions/NewSessionScreen';
+import { GameChoices, ReadyCard, type GameChoice } from './GameChoices';
 
 export interface StartGameOption {
   key: string;
@@ -64,8 +64,8 @@ type When = 'now' | 'later';
 const WHENS: readonly When[] = ['now', 'later'];
 
 /**
- * New game (route /group/<id>/start), with Now or Later at the top. Later is the form that
- * schedules a game night (`?when=later` opens on it).
+ * New game (route /group/<id>/start), with Now or Later at the top (`?when=later` opens on
+ * Later). Both offer the same choices; Later asks when and where first.
  */
 export function StartGameScreen() {
   const { id, when: whenParam } = useLocalSearchParams<{ id: string; when?: string }>();
@@ -76,18 +76,7 @@ export function StartGameScreen() {
       <SegmentedTabs<When> label="When" tabs={WHENS} value={when} onChange={setWhen} format={(w) => (w === 'now' ? 'Now' : 'Later')} />
     </>
   );
-  if (when === 'later') {
-    return (
-      <NightForm
-        groupId={id}
-        header={header}
-        submitTitle="Schedule game"
-        onSave={async (input) => {
-          router.replace(`/night/${await scheduleGame(id, input)}`);
-        }}
-      />
-    );
-  }
+  if (when === 'later') return <StartLater id={id} header={header} />;
   return <StartNow id={id} header={header} />;
 }
 
@@ -102,11 +91,7 @@ function StartNow({ id, header }: { id: string; header: ReactNode }) {
   const nights = useAsync(() => listGameNights(id), [id]);
   const today = separate ? undefined : nights.data?.find((n) => isToday(n.startsAt, new Date()));
   const [seat, setSeat] = useState<HostSeat>('playing');
-  // A shortcut, so the page works without it: nothing shows until (or unless) it loads.
-  const last = useAsync(async () => {
-    const [group, setup] = await Promise.all([getGroup(id), getLastSetup(id)]);
-    return setup ? { setup, ...lastSetupLines(setup, group.currency) } : null;
-  }, [id]).data;
+  const last = useLastSetup(id);
 
   async function startAgain(setup: LastSetup) {
     setBusy(true);
@@ -133,31 +118,60 @@ function StartNow({ id, header }: { id: string; header: ReactNode }) {
   return (
     <Screen scroll header={header}>
       {last ? (
-        <View style={styles.again}>
-          <Text style={styles.againLabel}>Same as last time</Text>
-          <Text style={styles.title}>{last.title}</Text>
-          <Text style={styles.detail}>{last.detail}</Text>
+        <ReadyCard label="Same as last time" title={last.title} detail={last.detail}>
           <SegmentedTabs<HostSeat> label="Are you playing?" tabs={HOST_SEATS} value={seat} onChange={setSeat} format={hostSeatLabel} />
           <Button title="Start now" onPress={() => void startAgain(last.setup)} busy={busy} />
-        </View>
+        </ReadyCard>
       ) : null}
-      {last ? <SectionTitle>Or set up a new one</SectionTitle> : null}
-      {startGameOptions().map((o) => (
-        <Pressable
-          key={o.key}
-          accessibilityRole="button"
-          accessibilityLabel={o.title}
-          onPress={() => router.push(o.route(id))}
-          style={({ pressed }) => [styles.row, pressed && styles.pressed]}
-        >
-          {o.icon ? <Text style={styles.icon}>{o.icon}</Text> : null}
-          <Text style={styles.rowTitle}>{o.title}</Text>
-          <Badge title={o.live ? 'Live' : 'Log it'} tone={o.live ? 'live' : 'muted'} />
-          <Text style={styles.chev}>›</Text>
-        </Pressable>
-      ))}
+      <GameChoices
+        heading={last ? 'Or set up a new one' : null}
+        choices={startGameOptions().map((o) => ({ ...o, badge: { title: o.live ? 'Live' : 'Log it', tone: o.live ? 'live' : 'muted' }, onPress: () => router.push(o.route(id)) }))}
+      />
     </Screen>
   );
+}
+
+/**
+ * Scheduling a game: when and where, then the same choices as Now. "Same as last time"
+ * schedules it in one tap, and a game's row goes on to its setup with the plan carried along.
+ */
+function StartLater({ id, header }: { id: string; header: ReactNode }) {
+  const [busy, setBusy] = useState(false);
+  const [seat, setSeat] = useState<HostSeat>('playing');
+  const [plan, setPlan] = useState(() => newPlan(new Date()));
+  const last = useLastSetup(id);
+
+  async function scheduleAgain(setup: LastSetup) {
+    setBusy(true);
+    await schedule(id, plan, setup, seat === 'playing');
+    setBusy(false);
+  }
+
+  return (
+    <Screen scroll header={header}>
+      <PlanFields plan={plan} onChange={(change) => setPlan((p) => ({ ...p, ...change }))} />
+      {last ? (
+        <ReadyCard label="Same as last time" title={last.title} detail={last.detail}>
+          <SegmentedTabs<HostSeat> label="Are you playing?" tabs={HOST_SEATS} value={seat} onChange={setSeat} format={hostSeatLabel} />
+          <Button title="Schedule it" onPress={() => void scheduleAgain(last.setup)} busy={busy} />
+        </ReadyCard>
+      ) : null}
+      <GameChoices heading={last ? 'Or set up a new one' : 'Game'} choices={laterChoices((game) => planIsAhead(plan) && router.push(`/group/${id}/start/session?game=${game}&plan=${planParam(plan)}`))} />
+    </Screen>
+  );
+}
+
+/** The games that can be scheduled: the ones played live. */
+export function laterChoices(onPick: (game: string) => void): GameChoice[] {
+  return liveGames().map((g) => ({ key: g.key, title: g.label, icon: g.icon ?? null, badge: { title: 'Set up', tone: 'gold' }, onPress: () => onPick(g.key) }));
+}
+
+/** The group's last setup in words. A shortcut, so the page works without it: null until (or unless) it loads. */
+function useLastSetup(groupId: string): { setup: LastSetup; title: string; detail: string } | null {
+  return useAsync(async () => {
+    const [group, setup] = await Promise.all([getGroup(groupId), getLastSetup(groupId)]);
+    return setup ? { setup, ...lastSetupLines(setup, group.currency) } : null;
+  }, [groupId]).data;
 }
 
 /** "You have a game tonight": start that one, with its people and setup, or carry on with a separate one. */
@@ -166,45 +180,16 @@ function TodayCard({ night, onSeparate }: { night: GameNight; onSeparate(): void
   const day = nightDay(night.startsAt, new Date()).toLowerCase();
   const seated = seatedCount(night);
   return (
-    <View style={styles.again}>
-      <Text style={styles.title}>{`You have a game ${day}`}</Text>
-      <Text style={styles.detail}>
-        {`${night.groupName} is set for ${nightTime(night.startsAt)} with ${seated} ${seated === 1 ? 'person' : 'people'} in.${night.canManage ? ' Starting it brings them and the setup with it.' : ''}`}
-      </Text>
+    <ReadyCard
+      title={`You have a game ${day}`}
+      detail={`${night.groupName} is set for ${nightTime(night.startsAt)} with ${seated} ${seated === 1 ? 'person' : 'people'} in.${night.canManage ? ' Starting it brings them and the setup with it.' : ''}`}
+    >
       {night.canManage ? (
         <Button title={day === 'tonight' ? "Start tonight's game" : "Start today's game"} busy={busy} onPress={() => startNight(night, setBusy, true)} />
       ) : (
         <Button title="See that game" onPress={() => router.replace(`/night/${night.id}`)} />
       )}
       <Button title="Start a separate game" variant="secondary" onPress={onSeparate} />
-    </View>
+    </ReadyCard>
   );
 }
-
-const styles = StyleSheet.create({
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.md,
-    padding: space.md,
-    borderRadius: radius.md,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  again: {
-    gap: space.sm,
-    padding: space.md,
-    borderRadius: radius.md,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.accent,
-  },
-  againLabel: { color: colors.accent, fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.6 },
-  title: { color: colors.text, fontSize: 18, fontWeight: '700' },
-  detail: { color: colors.muted, fontSize: 14 },
-  icon: { fontSize: 24, color: colors.accent, width: 28, textAlign: 'center' },
-  rowTitle: { flex: 1, color: colors.text, fontSize: 17, fontWeight: '700' },
-  chev: { color: colors.muted, fontSize: 22 },
-  pressed: { opacity: 0.6 },
-});
