@@ -23,9 +23,10 @@ export function searchFilters(search: { query: string; byDate: boolean; from: Da
 /**
  * The top of a list of past games, the same on You > Sessions and a group's Nights: a search box
  * (key words in the name or note; the calendar adds a date range) over the Game types menu.
- * With `groups` there's a Groups menu too; a group's own page leaves it out.
+ * With `groups` there's a Groups menu too; a group's own page leaves it out. `calendar: false`
+ * drops the calendar, for a page with its own way to pick dates.
  */
-export function useGameSearch({ placeholder, groups }: { placeholder: string; groups?: { id: string; name: string }[] }): {
+export function useGameSearch({ placeholder, groups, calendar = true }: { placeholder: string; groups?: { id: string; name: string }[]; calendar?: boolean }): {
   bar: ReactNode;
   /** What was picked, ready for the feed. */
   filters: FeedFilters;
@@ -66,14 +67,16 @@ export function useGameSearch({ placeholder, groups }: { placeholder: string; gr
           returnKeyType="search"
           style={styles.input}
         />
-        <IconButton
-          symbol="calendar"
-          fallback="📅"
-          label={byDate ? 'Stop searching between dates' : 'Search between dates'}
-          onPress={() => setByDate((b) => !b)}
-          size={20}
-          tint={byDate ? colors.accent : colors.muted}
-        />
+        {calendar ? (
+          <IconButton
+            symbol="calendar"
+            fallback="📅"
+            label={byDate ? 'Stop searching between dates' : 'Search between dates'}
+            onPress={() => setByDate((b) => !b)}
+            size={20}
+            tint={byDate ? colors.accent : colors.muted}
+          />
+        ) : null}
       </View>
       {byDate ? (
         <View style={styles.dates}>

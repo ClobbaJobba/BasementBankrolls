@@ -101,6 +101,7 @@ export function PublicGroupScreen({ page, onChange }: { page: GroupPage; onChang
       {tab === 'nights' ? (
         <GroupNights
           groupId={page.id}
+          seasons={seasons.data ?? []}
           empty={{ emoji: '🎲', title: 'No nights yet', text: 'Finished games show up here, with their photos and results.' }}
         />
       ) : !seasons.data ? (
