@@ -6,6 +6,7 @@ import { askToJoin, followGroup, listSeasons, type GroupPage } from '../../api/g
 import { toApiError } from '../../api/rpc';
 import { useAsync } from '../../lib/useAsync';
 import { Button } from '../../ui/Button';
+import { ButtonPair } from '../../ui/ButtonPair';
 import { Pill } from '../../ui/Pill';
 import { ProfileLink } from '../../ui/ProfileLink';
 import { Screen } from '../../ui/Screen';
@@ -88,16 +89,12 @@ export function PublicGroupScreen({ page, onChange }: { page: GroupPage; onChang
           {count(page.players, 'player', 'players')}
           {count(page.nights, 'night', 'nights')}
         </View>
-        <View style={styles.actions}>
-          <View style={styles.flex}>
-            <Button title={page.following ? 'Following' : 'Follow'} variant={page.following ? 'secondary' : 'primary'} busy={busy === 'follow'} onPress={toggleFollow} />
-          </View>
+        <ButtonPair>
+          <Button snug title={page.following ? 'Following' : 'Follow'} variant={page.following ? 'secondary' : 'primary'} busy={busy === 'follow'} onPress={toggleFollow} />
           {page.canAsk || page.asked ? (
-            <View style={styles.flex}>
-              <Button title={page.asked ? 'Asked to join' : 'Ask to join'} variant="secondary" disabled={page.asked} busy={busy === 'ask'} onPress={() => void run('ask', () => askToJoin(page.id))} />
-            </View>
+            <Button snug title={page.asked ? 'Asked to join' : 'Ask to join'} variant="secondary" disabled={page.asked} busy={busy === 'ask'} onPress={() => void run('ask', () => askToJoin(page.id))} />
           ) : null}
-        </View>
+        </ButtonPair>
         {!page.canAsk && !page.asked ? <Text style={styles.muted}>Join by code only. Ask someone in the group for it.</Text> : null}
       </HeroCard>
       <SegmentedTabs<Tab> label="Group sections" tabs={TABS} value={tab} onChange={setTab} format={(t) => tabName[t]} />
@@ -127,6 +124,4 @@ const styles = StyleSheet.create({
   count: { flex: 1, gap: 1 },
   number: { color: colors.text, fontSize: 19, fontWeight: '800', fontVariant: ['tabular-nums'] },
   muted: { color: colors.muted, fontSize: 14 },
-  actions: { flexDirection: 'row', gap: space.sm, marginTop: space.xs },
-  flex: { flex: 1 },
 });

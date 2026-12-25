@@ -7,9 +7,11 @@ import { cancelGameNight } from '../../api/nights';
 import { toApiError } from '../../api/rpc';
 import { moneyModeLabel } from '../../api/types';
 import { useAuth } from '../../lib/auth';
+import { useAsync } from '../../lib/useAsync';
 import { Avatar } from '../../ui/Avatar';
 import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
+import { ButtonPair } from '../../ui/ButtonPair';
 import { SectionTitle } from '../../ui/Card';
 import { FormGroup } from '../../ui/FormGroup';
 import { IconButton } from '../../ui/IconButton';
@@ -17,11 +19,12 @@ import { ProfileLink } from '../../ui/ProfileLink';
 import { ScoreBoard, type ScoreBoardRow } from '../../ui/ScoreBoard';
 import { Screen } from '../../ui/Screen';
 import { ErrorView, Loading } from '../../ui/StateViews';
-import { colors, radius, space } from '../../ui/theme';
+import { colors, space } from '../../ui/theme';
 import { Body } from '../../ui/Title';
+import { GroupHead, HeroCard } from '../groups/GroupHead';
 import { startNight } from './actions';
 import { AnswerButtons } from './AnswerButtons';
-import { hostedBy, inviteText, myAnswerText, nightDate, nightDay, nightErrorText, nightTime, personBadge, seatedCount, seatsLeftText, seatsText, setupText, waitlistCount } from './nightText';
+import { hostedBy, inviteText, myAnswerText, nightDate, nightDay, nightErrorText, nightTime, personBadge, seatsLeftText, seatsText, setupText, waitlistCount } from './nightText';
 import { useNight } from './useNight';
 
 /**
@@ -33,6 +36,9 @@ export function NightScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { profile } = useAuth();
   const state = useNight(id);
+  // For its picture; the page works without it.
+  const groupId = state.data?.night?.groupId;
+  const group = useAsync(async () => (groupId ? getGroup(groupId) : null), [groupId]);
   const [starting, setStarting] = useState(false);
 
   useFocusEffect(
@@ -54,13 +60,12 @@ export function NightScreen() {
   const n = night;
   const open = n.status === 'scheduled';
   const isHost = !!profile && n.hostId === profile.id;
-  const seated = seatedCount(n);
   const waiting = waitlistCount(n);
 
   async function invite() {
     try {
-      const group = await getGroup(n.groupId);
-      await Share.share({ message: inviteText(n, group.invite_token) });
+      const { invite_token } = await getGroup(n.groupId);
+      await Share.share({ message: inviteText(n, invite_token) });
     } catch {
       Alert.alert("Couldn't make the invite", 'Check your connection and try again.');
     }
@@ -94,9 +99,11 @@ export function NightScreen() {
 
   const hasSeat = n.myAnswer === 'in' && myAnswerText(n) === 'In';
   const rows: ScoreBoardRow[] = [
+    { label: 'When', value: `${nightDate(n.startsAt)} · ${nightTime(n.startsAt)}`, tone: 'gold' },
+    ...(n.place ? [{ label: 'Where', value: n.place }] : []),
     { label: 'Game', value: setupText(n) },
     { label: 'Money', value: moneyModeLabel(n.moneyMode) },
-    { label: 'Seats', value: seatsText(n), tone: 'gold' },
+    { label: 'Seats', value: seatsText(n) },
     ...(waiting > 0 ? [{ label: 'Waitlist', value: String(waiting) }] : []),
     ...(open && (n.address || !(isHost || hasSeat)) ? [{ label: 'Address', value: n.address ?? "Shows once you're in" }] : []),
   ];
@@ -105,36 +112,27 @@ export function NightScreen() {
     <Screen scroll>
       <Stack.Screen
         options={{
-          title: n.groupName,
+          title: '',
           headerRight: open && n.canManage ? () => <IconButton symbol="ellipsis" fallback="•••" label="Game options" onPress={showMenu} size={20} /> : undefined,
         }}
       />
-      <View style={styles.hero}>
-        <View style={styles.badgeLine}>
-          <Badge title={n.status === 'cancelled' ? 'Called off' : n.status === 'started' ? 'Started' : nightDay(n.startsAt, new Date())} tone={open ? 'gold' : 'muted'} />
-          <Text style={styles.detail}>{hostedBy(n, profile?.id)}</Text>
-        </View>
-        <Text style={styles.time} accessibilityRole="header">
-          {nightTime(n.startsAt)}
-        </Text>
-        <Text style={styles.detail}>{[nightDate(n.startsAt), n.place].filter(Boolean).join(' · ')}</Text>
-        <ScoreBoard rows={rows} />
+      <HeroCard>
+        <GroupHead
+          name={n.groupName}
+          avatar={group.data?.avatar_url ?? null}
+          badge={<Badge title={n.status === 'cancelled' ? 'Called off' : n.status === 'started' ? 'Started' : nightDay(n.startsAt, new Date())} tone={open ? 'gold' : 'muted'} />}
+          detail={['Game night', hostedBy(n, profile?.id)].filter(Boolean).join(' · ')}
+        />
         {n.note ? <Text style={styles.note}>{n.note}</Text> : null}
+        <ScoreBoard rows={rows} />
         {n.status === 'started' && n.sessionId ? <Button title="Open the session" onPress={() => router.push(`/session/${n.sessionId}`)} /> : null}
         {open ? (
-          <View style={styles.actions}>
-            {n.canManage ? (
-              <View style={styles.flex}>
-                <Button title="Start the game" busy={starting} onPress={() => startNight(n, setStarting, true)} />
-              </View>
-            ) : null}
-            <View style={styles.flex}>
-              <Button title="Invite" variant="secondary" onPress={() => void invite()} />
-            </View>
-          </View>
+          <ButtonPair>
+            {n.canManage ? <Button snug title="Start the game" busy={starting} onPress={() => startNight(n, setStarting, true)} /> : null}
+            <Button snug title="Invite" variant="secondary" onPress={() => void invite()} />
+          </ButtonPair>
         ) : null}
-        {open && n.canManage ? <Text style={styles.caption}>{`Seats the ${seated} ${seated === 1 ? 'person' : 'people'} who ${seated === 1 ? 'is' : 'are'} in`}</Text> : null}
-      </View>
+      </HeroCard>
 
       {open ? (
         <>
@@ -167,13 +165,8 @@ export function NightScreen() {
 }
 
 const styles = StyleSheet.create({
-  hero: { padding: space.md, gap: space.sm, borderRadius: radius.md, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
-  badgeLine: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   detail: { color: colors.muted, fontSize: 14 },
-  time: { color: colors.text, fontSize: 40, fontWeight: '800', fontVariant: ['tabular-nums'] },
   note: { color: colors.text, fontSize: 15, lineHeight: 21 },
-  actions: { flexDirection: 'row', gap: space.sm, marginTop: space.xs },
-  caption: { color: colors.muted, fontSize: 13, textAlign: 'center' },
   flex: { flex: 1 },
   person: { flexDirection: 'row', alignItems: 'center', gap: space.sm + 4, paddingVertical: space.sm + 2 },
   name: { color: colors.text, fontSize: 16, fontWeight: '600' },

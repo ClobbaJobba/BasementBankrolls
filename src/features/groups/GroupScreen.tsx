@@ -19,6 +19,7 @@ import { formatDuration, formatElapsed, formatSessionTimes } from "../../lib/tim
 import { useAsync } from "../../lib/useAsync";
 import { Badge } from "../../ui/Badge";
 import { Button } from "../../ui/Button";
+import { ButtonPair } from "../../ui/ButtonPair";
 import { Card, Row, SectionTitle } from "../../ui/Card";
 import { EmptyState } from "../../ui/EmptyState";
 import { IconButton } from "../../ui/IconButton";
@@ -208,14 +209,10 @@ function MemberGroupScreen({ page, onPageChange }: { page: GroupPage; onPageChan
             ))}
           </View>
         ) : null}
-        <View style={styles.actions}>
-          <View style={styles.flex}>
-            <Button title={primary.title} onPress={onPrimary} />
-          </View>
-          <View style={styles.flex}>
-            <Button title="Members" variant="secondary" onPress={() => router.push(`/group/${group.id}/members`)} />
-          </View>
-        </View>
+        <ButtonPair>
+          <Button snug title={primary.title} onPress={onPrimary} />
+          <Button snug title="Members" variant="secondary" onPress={() => router.push(`/group/${group.id}/members`)} />
+        </ButtonPair>
       </HeroCard>
       {canClaim && profile ? <ClaimGuest groupId={group.id} myId={profile.id} guests={guests} claim={myClaim} onChange={state.reload} /> : null}
       {liveSessions.map((s) => (
@@ -293,8 +290,6 @@ const styles = StyleSheet.create({
   divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   boardLabel: { color: colors.text, fontSize: 15 },
   boardValue: { color: colors.text, fontSize: 15, fontWeight: "700", fontVariant: ["tabular-nums"] },
-  actions: { flexDirection: "row", gap: space.sm, marginTop: space.xs },
-  flex: { flex: 1 },
   live: { flexDirection: "row", alignItems: "center", gap: 4 },
   liveDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.win },
   liveText: { color: colors.win, fontSize: 12, fontWeight: "800", letterSpacing: 0.5 },
