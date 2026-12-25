@@ -2,7 +2,8 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 
 import { getGroupBoard, type BoardRow, type GroupBoard, type Season } from '../../../api/groupPage';
 import { colors } from '../../../ui/theme';
-import { LeaderboardSection, periodSpan } from '../LeaderboardSection';
+import { LeaderboardSection } from '../LeaderboardSection';
+import { periodSpan } from '../PeriodChips';
 import { DEFAULT_TIERS } from '../tiers';
 
 jest.mock('../../../lib/supabase', () => ({ supabase: {} }));

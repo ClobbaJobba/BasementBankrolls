@@ -10,7 +10,7 @@ import { FormGroup } from '../../ui/FormGroup';
 import { PickList } from '../../ui/PickList';
 import { colors, space } from '../../ui/theme';
 import { ALL_TIME, nightsText, seasonLine } from '../groups/seasons';
-import type { BoardPeriod } from './LeaderboardSection';
+import type { BoardPeriod } from './PeriodChips';
 
 /** "Show results from": every season with its dates and who leads or won, all time, or your own dates. */
 export function ResultsFromSheet({
