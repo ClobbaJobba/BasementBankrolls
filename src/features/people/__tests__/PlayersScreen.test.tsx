@@ -115,7 +115,7 @@ test('player search matches names and usernames', () => {
   expect(playerMatches({ displayName: 'Bob Smith', username: 'bobby' }, 'carol')).toBe(false);
 });
 
-test('Rivals lists the people you played with, sorts them, and opens a rivalry with the picked time frame', async () => {
+test('Compare (last tab) lists the people you played with, sorts them, and opens a rivalry with the picked time frame', async () => {
   const { router } = jest.requireMock('expo-router');
   const row = (p: Record<string, unknown>) => ({
     user_id: 'bob', display_name: 'Bob', username: 'bob', avatar_url: null, currency: 'USD', sessions: 6, wins: 4, losses: 2, ties: 0,
@@ -126,7 +126,7 @@ test('Rivals lists the people you played with, sorts them, and opens a rivalry w
     row({ user_id: 'amy', display_name: 'Amy', sessions: 3, wins: 1, losses: 2, my_net_cents: -500, their_net_cents: 800 }),
   ]);
   await render(<PlayersScreen />);
-  await fireEvent.press(screen.getByRole('tab', { name: 'Rivals' }));
+  await fireEvent.press(screen.getByRole('tab', { name: 'Compare' }));
   await fireEvent.press(screen.getByRole('radio', { name: 'Last 90 days' }));
   expect(await screen.findByText('4–2 · 6 sessions')).toBeTruthy();
   expect(screen.getByText('You +$30.00')).toBeTruthy();
@@ -136,4 +136,10 @@ test('Rivals lists the people you played with, sorts them, and opens a rivalry w
   expect(screen.getByText('Amy')).toBeTruthy();
   await fireEvent.press(screen.getByRole('button', { name: 'Rivalry with Amy' }));
   expect(router.push).toHaveBeenCalledWith({ pathname: '/rival/[id]', params: { id: 'amy', period: '90d' } });
+});
+
+test('tabs go Friends, Following, Followers, then Compare', async () => {
+  await render(<PlayersScreen />);
+  const names = (await screen.findAllByRole('tab')).map((t) => t.props.accessibilityLabel ?? '');
+  expect(names.map((n: string) => n.split(' ')[0])).toEqual(['Friends', 'Following', 'Followers', 'Compare']);
 });
