@@ -18,6 +18,7 @@ jest.mock('../../../lib/supabase', () => {
   const channel = { on: () => channel, subscribe: () => channel };
   return { supabase: { channel: () => channel, removeChannel: () => Promise.resolve() } };
 });
+jest.mock('../../../api/groups', () => ({ getGroup: () => Promise.resolve({ id: 'g1', avatar_url: null, invite_token: 'ABC' }) }));
 jest.mock('../../../lib/auth', () => ({ useAuth: () => ({ profile: { id: 'me' } }) }));
 let mockNight: GameNight | null = null;
 let mockPeople: NightPerson[] = [];
@@ -40,7 +41,7 @@ beforeEach(() => {
 test('a player on the waitlist sees their place, and no address or host tools', async () => {
   mockNight = gameNight({ seats: 2, inCount: 3, myAnswer: 'in', myPlace: 3 });
   await render(<NightScreen />);
-  expect(await screen.findByText('8:00 PM')).toBeTruthy();
+  expect(await screen.findByText('Fri Jan 1 · 8:00 PM')).toBeTruthy();
   expect(screen.getByText('2 of 2 in')).toBeTruthy();
   expect(screen.getByText("Shows once you're in")).toBeTruthy();
   expect(screen.getByText('Waitlist, number 1. You move up when someone drops out.')).toBeTruthy();
@@ -55,7 +56,7 @@ test('the host sees the address, and starting early asks first', async () => {
   const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
   await render(<NightScreen />);
   expect(await screen.findByText('12 Elm St')).toBeTruthy();
-  expect(screen.getByText('Seats the 5 people who are in')).toBeTruthy();
+  expect(screen.getByText('5 in')).toBeTruthy();
   await fireEvent.press(screen.getByRole('button', { name: 'Start the game' }));
   expect(mockStart).not.toHaveBeenCalled();
   const start = (alert.mock.calls[0][2] as { text: string; onPress?: () => void }[]).find((b) => b.text === 'Start now');
