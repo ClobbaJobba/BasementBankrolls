@@ -3,11 +3,11 @@ import { ActionSheetIOS, Alert, Share } from 'react-native';
 
 import { SessionScreen } from '../SessionScreen';
 import { endSession, transferSessionOwner } from '../../../api/sessions';
-import { ApiError } from '../../../api/rpc';
 
 const mockBack = jest.fn();
+const mockPush = jest.fn();
 jest.mock('expo-router', () => ({
-  router: { back: () => mockBack() },
+  router: { back: () => mockBack(), push: (href: string) => mockPush(href) },
   // Draws the header buttons, so the share icon and the "..." menu can be pressed.
   Stack: { Screen: ({ options }: { options: { headerRight?: () => unknown } }) => options.headerRight?.() ?? null },
   useLocalSearchParams: () => ({ id: 's1' }),
@@ -77,18 +77,6 @@ beforeEach(() => {
 });
 afterEach(() => alertSpy.mockRestore());
 
-let promptSpy: jest.SpyInstance;
-beforeEach(() => {
-  promptSpy = jest.spyOn(Alert, 'prompt').mockImplementation(() => undefined);
-});
-afterEach(() => promptSpy.mockRestore());
-
-/** Types this into the most recent prompt and presses the button with this text. */
-function answerPrompt(text: string, value: string) {
-  const buttons = promptSpy.mock.calls[promptSpy.mock.calls.length - 1][2] as { text: string; onPress?: (v: string) => void }[];
-  buttons.find((b) => b.text === text)?.onPress?.(value);
-}
-
 /** The labels in the header's "..." menu, or [] when there's no menu. */
 async function menuOptions(): Promise<string[]> {
   const button = screen.queryByRole('button', { name: 'Session options' });
@@ -118,47 +106,20 @@ function pressAlertButton(text: string) {
   buttons.find((b) => b.text === text)?.onPress?.();
 }
 
-test('the owner names the session to end it', async () => {
-  const { renameSession } = jest.requireMock('../../../api/sessions') as { renameSession: jest.Mock };
-  renameSession.mockResolvedValue({});
-  mockData = sessionData('live');
-  end.mockResolvedValue({});
-  await render(<SessionScreen />);
-  await fireEvent.press(screen.getByRole('tab', { name: /^Host/ }));
-  await fireEvent.press(screen.getByRole('button', { name: 'End session' }));
-  expect(promptSpy.mock.calls[0][0]).toBe('Name this session to end it');
-  answerPrompt('End session', '  Big Friday ');
-  await waitFor(() => expect(end).toHaveBeenCalledWith('s1', false));
-  expect(renameSession).toHaveBeenCalledWith('s1', 'Big Friday');
-  expect(mockRefresh).toHaveBeenCalled();
-});
-
-test('a session cannot end without a name', async () => {
+test('End session opens the End session screen', async () => {
   mockData = sessionData('live');
   await render(<SessionScreen />);
   await fireEvent.press(screen.getByRole('tab', { name: /^Host/ }));
   await fireEvent.press(screen.getByRole('button', { name: 'End session' }));
-  answerPrompt('End session', '   ');
-  expect(promptSpy).toHaveBeenCalledTimes(2);
-  expect(promptSpy.mock.calls[1][1]).toBe('Give the session a name first.');
+  expect(mockPush).toHaveBeenCalledWith('/session/s1/end');
   expect(end).not.toHaveBeenCalled();
 });
 
-test("ending with a difference says how much, shows the group's rule, and asks first", async () => {
-  mockData = { ...sessionData('live'), bankDifferenceNote: 'The host covers it.' };
-  end.mockRejectedValueOnce(new ApiError('ledger_mismatch', 'ledger_mismatch', '-500'));
+test('after it ends, players are asked how their night went', async () => {
+  mockData = sessionData('ended');
   await render(<SessionScreen />);
-  await fireEvent.press(screen.getByRole('tab', { name: /^Host/ }));
-  await fireEvent.press(screen.getByRole('button', { name: 'End session' }));
-  answerPrompt('End session', 'Friday');
-  await waitFor(() =>
-    expect(alertSpy).toHaveBeenLastCalledWith("The bank doesn't add up", expect.stringContaining('$5.00 less than the buy-ins'), expect.anything()),
-  );
-  expect(alertSpy.mock.calls[0][1]).toContain('The host covers it.');
-  expect(end).toHaveBeenCalledTimes(1);
-  end.mockResolvedValueOnce({});
-  pressAlertButton('End anyway');
-  await waitFor(() => expect(end).toHaveBeenLastCalledWith('s1', true));
+  await fireEvent.press(screen.getByRole('button', { name: 'How did your night go? Add notes and photos' }));
+  expect(mockPush).toHaveBeenCalledWith('/session/s1/wrap-up');
 });
 
 test('an ended session shows only its own buy-ins and cash-outs, with no leaderboard', async () => {

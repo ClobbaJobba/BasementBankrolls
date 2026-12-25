@@ -79,6 +79,7 @@ function RootNavigator() {
         <Stack.Screen name="group/[id]/new-session" options={{ headerShown: true, title: 'Start a session', presentation: 'modal' }} />
         <Stack.Screen name="session/[id]/index" options={{ headerShown: true, title: 'Session' }} />
         <Stack.Screen name="session/[id]/wrap-up" options={{ headerShown: true, title: 'Your night', presentation: 'modal' }} />
+        <Stack.Screen name="session/[id]/end" options={{ headerShown: true, title: 'End session', presentation: 'modal' }} />
         <Stack.Screen name="user/[id]" options={{ headerShown: true, title: '' }} />
         <Stack.Screen name="rival/[id]" options={{ headerShown: true, title: 'Rivalry' }} />
         <Stack.Screen name="settings" options={{ headerShown: true, title: 'Settings' }} />
