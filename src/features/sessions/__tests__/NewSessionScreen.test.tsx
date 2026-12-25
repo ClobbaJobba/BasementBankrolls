@@ -2,15 +2,25 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 
 import { saveChipStack } from '../../../api/chipStacks';
 import { startSession } from '../../../api/sessions';
+import { planParam } from '../../nights/plan';
 import { NewSessionScreen, startErrorText } from '../NewSessionScreen';
 import { ActionSheetIOS } from 'react-native';
 
 const mockReplace = jest.fn();
+const mockDismissTo = jest.fn();
 const mockPush = jest.fn();
 jest.mock('expo-router', () => ({
-  router: { replace: (p: string) => mockReplace(p), push: (p: string) => mockPush(p) },
-  useLocalSearchParams: () => ({ id: 'g1' }),
+  router: { dismissTo: (p: string) => mockDismissTo(p), replace: (p: string) => mockReplace(p), push: (p: string) => mockPush(p) },
+  useLocalSearchParams: () => ({ id: 'g1', plan: mockPlan }),
   useFocusEffect: () => undefined,
+  Stack: { Screen: () => null },
+}));
+let mockPlan: string | undefined;
+const mockSchedule = jest.fn((_group: string, _night: unknown) => Promise.resolve('n9'));
+const mockUpdate = jest.fn((_id: string, _night: unknown) => Promise.resolve());
+jest.mock('../../../api/nights', () => ({
+  scheduleGame: (group: string, night: unknown) => mockSchedule(group, night),
+  updateGameNight: (id: string, night: unknown) => mockUpdate(id, night),
 }));
 jest.mock('../../../lib/supabase', () => ({ supabase: {} }));
 jest.mock('../../../lib/auth', () => ({ useAuth: () => ({ profile: { id: 'me' } }) }));
@@ -48,6 +58,7 @@ let mockLast: unknown = null;
 const start = startSession as jest.Mock;
 
 beforeEach(() => {
+  mockPlan = undefined;
   mockLast = null;
   mockNothingSaved = false;
   mockGroupEmpty = false;
@@ -230,4 +241,28 @@ test("starts from what the group accepted last time, with credit off until the h
   await fireEvent.press(screen.getByRole('button', { name: 'Start session' }));
   await waitFor(() => expect(start).toHaveBeenCalled());
   expect(start.mock.calls[0][1].settings).toEqual({ payments: ['cash', 'owed'] });
+});
+
+describe('with a plan', () => {
+  const plan = { startsAt: new Date(2100, 0, 1, 20), place: 'My place', address: '', seats: 6, note: '' };
+
+  test('the same page schedules the game', async () => {
+    mockPlan = decodeURIComponent(planParam(plan));
+    await render(<NewSessionScreen />);
+    expect(await screen.findByText(/8:00 PM · My place/)).toBeTruthy();
+    await fireEvent.press(screen.getByRole('radio', { name: /Group \$20/ }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Schedule game' }));
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/night/n9'));
+    expect(start).not.toHaveBeenCalled();
+    expect(mockSchedule).toHaveBeenCalledWith('g1', expect.objectContaining({ seats: 6, place: 'My place', gameKind: 'poker_cash', presetId: 'gp1', moneyMode: 'bank' }));
+  });
+
+  test('changing a night saves it, without asking if you play', async () => {
+    mockPlan = decodeURIComponent(planParam(plan, 'n1'));
+    await render(<NewSessionScreen />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(mockDismissTo).toHaveBeenCalledWith('/night/n1'));
+    expect(screen.queryByText('Are you playing?')).toBeNull();
+    expect(mockUpdate).toHaveBeenCalledWith('n1', expect.objectContaining({ seats: 6, presetId: null }));
+  });
 });

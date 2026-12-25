@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState, type ComponentRef } from 'react';
 import {
   InputAccessoryView,
   Keyboard,
@@ -57,14 +57,18 @@ export function TextField({ label, error, hint, value, onChangeText, variant = '
     setTyped(value);
     setShown({ text: value, version: shown.version + 1 });
   }
+  const box = useRef<ComponentRef<typeof TextInput>>(null);
   const withDoneBar = Platform.OS === 'ios' && needsDoneBar(input);
   const v = VARIANTS[variant];
   return (
-    <View style={[styles.wrap, v.wrap, variant === 'box' && error ? styles.inputError : null]}>
+    // In a row the text is a small target at the right, so a tap anywhere on the row counts.
+    // Screen readers still go straight to the box.
+    <Pressable accessible={false} disabled={variant !== 'row'} onPress={() => box.current?.focus()} style={[styles.wrap, v.wrap, variant === 'box' && error ? styles.inputError : null]}>
       <View style={v.line}>
         {variant === 'inline' ? null : <Text style={v.label}>{label}</Text>}
         <TextInput
           key={shown.version}
+          ref={box}
           defaultValue={shown.text}
           onChangeText={(text) => {
             setTyped(text);
@@ -93,7 +97,7 @@ export function TextField({ label, error, hint, value, onChangeText, variant = '
       ) : hint ? (
         <Text style={styles.hint}>{hint}</Text>
       ) : null}
-    </View>
+    </Pressable>
   );
 }
 

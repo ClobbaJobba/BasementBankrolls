@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import { getLastSetup, startSession } from '../../../api/sessions';
+import { readPlan } from '../../nights/plan';
 import { gameNight } from '../../nights/testNight';
 import { primaryGameAction } from '../GroupScreen';
 import { StartGameScreen, startGameOptions } from '../StartGameScreen';
@@ -17,7 +18,12 @@ const mockStartNight = jest.fn((..._args: unknown[]) => Promise.resolve({ id: 's
 jest.mock('../../../api/nights', () => ({
   listGameNights: () => Promise.resolve(mockNights),
   startGameNight: (id: string) => mockStartNight(id),
+  scheduleGame: (group: string, night: unknown) => mockSchedule(group, night),
+  answerGameNight: (id: string, answer: string) => mockAnswer(id, answer),
 }));
+jest.mock('@react-native-community/datetimepicker', () => () => null);
+const mockSchedule = jest.fn((_group: string, _night: unknown) => Promise.resolve('n9'));
+const mockAnswer = jest.fn((_id: string, _answer: string) => Promise.resolve());
 const mockPush = jest.fn();
 const mockReplace = jest.fn();
 jest.mock('expo-router', () => ({
@@ -108,5 +114,55 @@ describe('with a game scheduled today', () => {
     await render(<StartGameScreen />);
     await fireEvent.press(await screen.findByRole('button', { name: 'See that game' }));
     expect(mockReplace).toHaveBeenCalledWith('/night/n1');
+  });
+});
+
+describe('Later', () => {
+  const settings = { variant: 'NLH', smallBlindCents: 10, bigBlindCents: 20 };
+  beforeEach(() => {
+    mockPush.mockClear();
+    mockReplace.mockClear();
+    mockSchedule.mockClear();
+    mockAnswer.mockClear();
+  });
+
+  async function openLater() {
+    await render(<StartGameScreen />);
+    await fireEvent.press(await screen.findByRole('tab', { name: 'Later' }));
+  }
+
+  test('has when and where, then the same choices as Now', async () => {
+    (getLastSetup as jest.Mock).mockResolvedValue({ gameKind: 'poker_cash', settings, moneyMode: 'settle', presetName: 'Dime game', presetId: 'pr1' });
+    await openLater();
+    expect(await screen.findByText('Same as last time')).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText('Place'), 'My place');
+    await fireEvent.press(screen.getByRole('button', { name: 'More seats' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'More seats' }));
+    expect(screen.getByLabelText('Seats: 7')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Schedule it' }));
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/night/n9'));
+    expect(mockSchedule).toHaveBeenCalledWith('g1', expect.objectContaining({ place: 'My place', seats: 7, gameKind: 'poker_cash', settings, moneyMode: 'settle', presetId: 'pr1' }));
+    expect(mockAnswer).not.toHaveBeenCalled();
+    (getLastSetup as jest.Mock).mockResolvedValue(null);
+  });
+
+  test("just hosting doesn't take a seat", async () => {
+    (getLastSetup as jest.Mock).mockResolvedValue({ gameKind: 'poker_cash', settings, moneyMode: 'bank', presetName: null, presetId: null });
+    await openLater();
+    await fireEvent.press(await screen.findByRole('tab', { name: 'Just hosting' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Schedule it' }));
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/night/n9'));
+    expect(mockAnswer).toHaveBeenCalledWith('n9', 'out');
+    (getLastSetup as jest.Mock).mockResolvedValue(null);
+  });
+
+  test('a game goes on to its setup with the plan, and games you only log are left out', async () => {
+    await openLater();
+    expect(screen.queryByRole('button', { name: 'Flip' })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'More seats' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Poker' }));
+    const url = new URL(mockPush.mock.calls[0][0], 'http://x');
+    expect(url.pathname).toBe('/group/g1/start/session');
+    expect(readPlan(url.searchParams.get('plan') ?? undefined)?.seats).toBe(6);
   });
 });

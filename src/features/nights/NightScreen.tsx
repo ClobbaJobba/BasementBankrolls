@@ -149,7 +149,8 @@ export function NightScreen() {
       <SectionTitle>{open ? 'Who’s coming' : 'Who answered'}</SectionTitle>
       <FormGroup>
         {people.map((p) => {
-          const badge = personBadge(p, n.seats);
+          // A host who isn't playing is still there, so not just "Out".
+          const badge = p.userId === n.hostId && p.answer === 'out' ? ({ title: 'Hosting', tone: 'gold' } as const) : personBadge(p, n.seats);
           return (
             <View key={p.userId} style={styles.person}>
               <Avatar name={p.displayName} path={p.avatarUrl} size={38} />
