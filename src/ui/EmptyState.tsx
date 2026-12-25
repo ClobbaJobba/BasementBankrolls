@@ -8,7 +8,7 @@ export interface EmptyStateProps {
   emoji: string;
   title: string;
   /** One line on why it's empty, or what will show up here. */
-  text: string;
+  text?: string;
   /** The one button that fixes it, if there is one. */
   action?: { title: string; onPress(): void };
 }
@@ -23,7 +23,7 @@ export function EmptyState({ emoji, title, text, action }: EmptyStateProps) {
       <Text style={styles.title} accessibilityRole="header">
         {title}
       </Text>
-      <Text style={styles.text}>{text}</Text>
+      {text ? <Text style={styles.text}>{text}</Text> : null}
       {action ? (
         <View style={styles.button}>
           <Button title={action.title} onPress={action.onPress} />
