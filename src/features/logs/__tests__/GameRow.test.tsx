@@ -49,3 +49,19 @@ test('a game played outside your groups says so', async () => {
   expect(screen.getByText('Outside')).toBeTruthy();
   expect(screen.queryByText('Hosted')).toBeNull();
 });
+
+test("on a group's own page the group isn't named, and a night you missed says how many played", async () => {
+  await render(
+    <>
+      <GameRow post={post()} userId="me" showGroup={false} hosted={false} first>
+        <Text>x</Text>
+      </GameRow>
+      <GameRow post={post({ name: 'Missed it', playerCount: 6 })} userId="someone" showGroup={false} hosted={false} first={false}>
+        <Text>x</Text>
+      </GameRow>
+    </>,
+  );
+  expect(screen.getByText('In $40.00 · out $112.50')).toBeTruthy();
+  expect(screen.getByText('6 players')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Missed it, Fri 4' })).toBeTruthy();
+});

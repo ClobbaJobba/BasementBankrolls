@@ -36,7 +36,7 @@ async function withUrls(posts: Post[], hostedBy?: string) {
 const postKey = (p: Post) => p.key ?? `${p.kind}:${p.sessionId ?? ''}:${p.endedAt}:${p.players[0]?.userId ?? ''}`;
 
 /**
- * A page of feed posts with "Load more". Used by the Feed tab and You > Sessions.
+ * A page of feed posts with "Load more". Used by the Feed tab, You > Sessions and a group's Nights.
  * With `viewport` (the Feed), posts you haven't seen come first under "Unseen", and each is
  * remembered as seen once you've scrolled to its bottom; the rest sit under "Old logs".
  */
@@ -55,7 +55,7 @@ export function FeedList({
   emptyText: string;
   /** With nothing to show: this friendly card instead of the plain emptyText line. */
   empty?: EmptyStateProps;
-  /** Short rows under a heading per month, with that month's net and count (You > Sessions, with `userId` yours). */
+  /** Short rows under a heading per month, with your net that month and the count (You > Sessions, a group's Nights). */
   months?: boolean;
   filters?: FeedFilters;
   viewport?: Viewport;
@@ -63,8 +63,9 @@ export function FeedList({
   suggestions?: ReactNode[];
 }) {
   const { profile } = useAuth();
+  const myId = profile?.id;
   const filterKey = JSON.stringify(filters ?? {});
-  const first = useAsync(async () => withUrls(await getFeed({ view, userId, filters, limit: PAGE }), months ? userId : undefined), [view, userId, filterKey]);
+  const first = useAsync(async () => withUrls(await getFeed({ view, userId, filters, limit: PAGE }), months ? myId : undefined), [view, userId, filterKey, months && myId]);
   const [more, setMore] = useState<{ posts: Post[]; urls: Record<string, string>; hosted: string[]; done: boolean }>({ posts: [], urls: {}, hosted: [], done: false });
   const [loadingMore, setLoadingMore] = useState(false);
 
@@ -128,7 +129,7 @@ export function FeedList({
     if (!last) return;
     setLoadingMore(true);
     try {
-      const next = await withUrls(await getFeed({ view, userId, filters, before: last.sortAt ?? last.endedAt, limit: PAGE }), months ? userId : undefined);
+      const next = await withUrls(await getFeed({ view, userId, filters, before: last.sortAt ?? last.endedAt, limit: PAGE }), months ? myId : undefined);
       setMore((m) => ({ posts: [...m.posts, ...next.posts], urls: { ...m.urls, ...next.urls }, hosted: [...m.hosted, ...next.hosted], done: next.posts.length < PAGE }));
     } finally {
       setLoadingMore(false);
@@ -169,10 +170,10 @@ export function FeedList({
     );
   }
 
-  if (!viewport && months && userId) {
+  if (!viewport && months && myId) {
     return (
       <>
-        {monthSections(posts, userId).map((m) => (
+        {monthSections(posts, myId).map((m) => (
           <View key={m.key} style={styles.month}>
             <View style={styles.monthHead} accessibilityRole="header">
               <Text style={styles.monthTitle}>{m.title}</Text>
@@ -180,7 +181,7 @@ export function FeedList({
             </View>
             <View style={styles.rows}>
               {m.posts.map((p, i) => (
-                <GameRow key={postKey(p)} post={p} userId={userId} hosted={!!p.sessionId && hosted.has(p.sessionId)} first={i === 0}>
+                <GameRow key={postKey(p)} post={p} userId={myId} showGroup={!!userId} hosted={!!p.sessionId && hosted.has(p.sessionId)} first={i === 0}>
                   {render(p, false)}
                 </GameRow>
               ))}

@@ -9,10 +9,14 @@ import { Badge } from '../../ui/Badge';
 import { colors, radius, space } from '../../ui/theme';
 import { inOutText } from '../feed/inOut';
 
+const playersText = (n: number) => `${n} ${n === 1 ? 'player' : 'players'}`;
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-/** What a row says about one of your games: its day, name, line and your result. */
-export function gameRow(post: FeedPost, userId: string) {
+/**
+ * What a row says about a past game: its day, name, line and your result. For a game you didn't
+ * play, the line is how many people did. On a group's own page the group's name is left out.
+ */
+export function gameRow(post: FeedPost, userId: string, showGroup = true) {
   const at = new Date(post.startedAt);
   const me = post.players.find((p) => p.userId === userId);
   const result = me ? pickResult(me.results, 'combined') : null;
@@ -20,16 +24,30 @@ export function gameRow(post: FeedPost, userId: string) {
     day: DAYS[at.getDay()],
     date: String(at.getDate()),
     title: sessionTitle({ name: post.name }, post.fallbackName),
-    line: [me ? inOutText(me.details, post.currency) : null, post.isPersonal ? null : post.groupName].filter(Boolean).join(' · '),
+    line: [me ? inOutText(me.details, post.currency) : playersText(post.playerCount), post.isPersonal || !showGroup ? null : post.groupName].filter(Boolean).join(' · '),
     result: result === null ? '' : formatMoney(result, post.currency, { sign: true }),
     tone: result === null ? null : moneyTone(result),
   };
 }
 
-/** One of your past games as a short row. Tapping it opens the full post underneath (`children`), and again closes it. */
-export function GameRow({ post, userId, hosted, first, children }: { post: FeedPost; userId: string; hosted: boolean; first: boolean; children: ReactNode }) {
+/** A past game as a short row. Tapping it opens the full post underneath (`children`), and again closes it. */
+export function GameRow({
+  post,
+  userId,
+  showGroup,
+  hosted,
+  first,
+  children,
+}: {
+  post: FeedPost;
+  userId: string;
+  showGroup?: boolean;
+  hosted: boolean;
+  first: boolean;
+  children: ReactNode;
+}) {
   const [open, setOpen] = useState(false);
-  const r = gameRow(post, userId);
+  const r = gameRow(post, userId, showGroup);
   return (
     <View style={!first && styles.divider}>
       <Pressable

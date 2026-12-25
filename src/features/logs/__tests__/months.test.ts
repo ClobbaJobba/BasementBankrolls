@@ -34,3 +34,8 @@ test('a month with two currencies shows only its count', () => {
   expect(s[0].netCents).toBeNull();
   expect(monthSummary(s[0])).toBe('2 games');
 });
+
+test("a month you didn't play in shows only its count", () => {
+  const s = monthSections([post('2026-12-14T20:00:00', 100, 'USD', 'sam'), post('2026-11-10T20:00:00', 500), post('2026-11-03T20:00:00', 900, 'USD', 'sam')], 'me');
+  expect(s.map(monthSummary)).toEqual(['1 game', '+$5.00 · 2 games']);
+});

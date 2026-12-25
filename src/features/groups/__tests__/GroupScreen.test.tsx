@@ -16,6 +16,8 @@ jest.mock('../../../lib/supabase', () => ({ supabase: {} }));
 jest.mock('../../../lib/auth', () => ({ useAuth: () => ({ profile: { id: 'me' } }) }));
 jest.mock('../../stats/LeaderboardSection', () => ({ LeaderboardSection: () => null }));
 jest.mock('../GroupNightPosts', () => ({ GroupNightPosts: () => null }));
+jest.mock('@react-native-community/datetimepicker', () => () => null);
+jest.mock('../../../api/feed', () => ({ getFeed: () => Promise.resolve([]) }));
 let mockPage: Record<string, unknown> = {};
 const mockFollow = jest.fn(() => Promise.resolve());
 const mockSeen = jest.fn(() => Promise.resolve());
@@ -41,7 +43,7 @@ jest.mock('../../../api/groups', () => ({
   listGroupMembers: () => Promise.resolve([{ userId: 'me', role: mockRole }, { userId: 'sam', role: 'member' }]),
   listJoinRequests: () => Promise.resolve([{ userId: 'mo' }]),
 }));
-jest.mock('../../../api/sessions', () => ({ listGroupSessions: () => Promise.resolve([]) }));
+jest.mock('../../../api/sessions', () => ({ listGroupSessions: () => Promise.resolve([]), sessionsIHosted: () => Promise.resolve([]) }));
 let mockNights: unknown[] = [];
 jest.mock('../../../api/nights', () => ({ listGameNights: () => Promise.resolve(mockNights) }));
 jest.mock('../../../api/stats', () => ({
@@ -94,7 +96,7 @@ test('the hero card shows the group and its buttons', async () => {
 test('the Nights tab has a friendly empty card', async () => {
   await render(<GroupScreen />);
   await fireEvent.press(await screen.findByRole('tab', { name: 'Nights' }));
-  expect(screen.getByText('No finished sessions yet')).toBeTruthy();
+  expect(await screen.findByText('No finished sessions yet')).toBeTruthy();
 });
 
 test('an owner gets Manage, with how many people are waiting to join', async () => {

@@ -14,7 +14,7 @@ import { SkeletonCard } from '../../ui/Skeleton';
 import { colors, space } from '../../ui/theme';
 import { LeaderboardSection } from '../stats/LeaderboardSection';
 import { GroupHead, HeroCard } from './GroupHead';
-import { GroupNightPosts } from './GroupNightPosts';
+import { GroupNights } from './GroupNights';
 import { Highlights } from './Highlights';
 import { currentSeason } from './seasons';
 
@@ -102,7 +102,10 @@ export function PublicGroupScreen({ page, onChange }: { page: GroupPage; onChang
       </HeroCard>
       <SegmentedTabs<Tab> label="Group sections" tabs={TABS} value={tab} onChange={setTab} format={(t) => tabName[t]} />
       {tab === 'nights' ? (
-        <GroupNightPosts groupId={page.id} />
+        <GroupNights
+          groupId={page.id}
+          empty={{ emoji: '🎲', title: 'No nights yet', text: 'Finished games show up here, with their photos and results.' }}
+        />
       ) : !seasons.data ? (
         <SkeletonCard lines={3} block={0} />
       ) : tab === 'highlights' ? (

@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
-import { SessionsView, searchFilters } from '../SessionsView';
+import { SessionsView } from '../SessionsView';
+import { searchFilters } from '../useGameSearch';
 
 const mockPush = jest.fn();
 jest.mock('expo-router', () => ({ router: { push: (p: string) => mockPush(p) } }));
