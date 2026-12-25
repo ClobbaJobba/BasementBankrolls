@@ -4,7 +4,7 @@ import { colors, radius, space } from '../../ui/theme';
 import { PAID_BY, paidByLabel, type PaidBy } from './bank';
 
 /**
- * Which ways of paying a bank session accepts: any of cash, payment app and owing it, with
+ * Which ways of paying a bank session accepts: any of cash, payment app and credit, with
  * at least one on. Credit is the host's call each time, so it says what turning it on does.
  */
 export function PaymentPicker({
@@ -39,7 +39,7 @@ export function PaymentPicker({
         })}
       </View>
       <Text style={styles.note}>
-        {value.includes('owed') ? 'Players can buy in on credit. What they owe comes off their cash-out.' : 'No credit: turn on Owes it to let players buy in now and pay later.'}
+        {value.includes('owed') ? 'Players can buy in on credit. What they owe comes off their cash-out.' : 'Turn on Credit to let players buy in now and pay later.'}
       </Text>
     </View>
   );

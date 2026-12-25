@@ -1,6 +1,7 @@
 import type { ComponentType, ReactNode } from 'react';
 
 import type { GroupRole, MemberView, Session, SessionPlayer } from '../api/types';
+import type { SettingRow } from '../ui/SettingRows';
 
 /**
  * Game types are plug-ins. Each game (poker, flips, maybe blackjack one day) lives in its
@@ -58,11 +59,19 @@ export interface SessionView {
    * anyone's if you run the session. The panel offers it only where the seat is still unused.
    */
   onRemoveSeat?: (player: SessionPlayer) => void;
-  /**
-   * The host's controls for the session itself (hand over, end), for whoever runs a live
-   * session (co-hosts get none). A panel shows them at the bottom of its Host tab, under its own approvals.
-   */
-  hostTools?: ReactNode;
+  /** The host's controls for a live session itself (co-hosts get none). A panel shows them on its Host tab. */
+  hostTools?: HostTools;
+}
+
+/** What only the host can do to a live session. */
+export interface HostTools {
+  /** Co-hosts and handing over, as settings a panel lists with its own. */
+  cohosts: SettingRow;
+  handOver: SettingRow;
+  /** Goes on to end the session. The panel first makes sure its own numbers are in. */
+  onEnd(): void;
+  /** Set while nobody has sat down: there's nothing to end, so the session is cancelled instead. */
+  onCancel?: () => void;
 }
 
 export interface GameModule {

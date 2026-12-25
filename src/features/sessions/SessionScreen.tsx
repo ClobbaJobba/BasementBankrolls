@@ -18,14 +18,14 @@ import {
 } from '../../api/sessions';
 import { toApiError } from '../../api/rpc';
 import type { SessionPlayer } from '../../api/types';
-import type { SessionView } from '../../games/types';
+import type { HostTools, SessionView } from '../../games/types';
 import { useAuth } from '../../lib/auth';
 import { sessionTitle } from '../../lib/sessionTitle';
 import { formatSessionTimes } from '../../lib/time';
 import { useAsync } from '../../lib/useAsync';
 import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
-import { SectionTitle } from '../../ui/Card';
+import { SettingRows } from '../../ui/SettingRows';
 import { Screen } from '../../ui/Screen';
 import { ErrorView, Loading } from '../../ui/StateViews';
 import { colors, radius, space } from '../../ui/theme';
@@ -288,7 +288,8 @@ export function SessionScreen() {
   // The session's less common actions live in a "..." menu in the header.
   const menu: { label: string; run(): void; destructive?: boolean }[] = [];
   if (isOwner && !logged) menu.push({ label: 'Rename session', run: rename });
-  if (canHandOver) menu.push({ label: 'Hand over session', run: handOver });
+  // The host has it on the Host tab; this is for a group owner or admin who isn't running it.
+  if (canHandOver && !isOwner) menu.push({ label: 'Hand over session', run: handOver });
   if (canDelete) menu.push({ label: `Delete ${thing}`, run: confirmDelete, destructive: true });
   function showMenu() {
     const destructive = menu.findIndex((m) => m.destructive);
@@ -310,19 +311,15 @@ export function SessionScreen() {
           </View>
         )
       : undefined;
-  // Ending and handing over sit on the panel's Host tab, away from everyone's own buttons.
-  const hostTools = canEnd ? (
-    <>
-      <SectionTitle>The session</SectionTitle>
-      <Button title={cohosts.length > 0 ? `Co-hosts · ${cohosts.length}` : 'Add a co-host'} variant="secondary" onPress={() => setCohostSheet(true)} />
-      <Button title="Hand over session" variant="secondary" onPress={handOver} />
-      {empty ? (
-        <Button title="Cancel session" variant="danger" onPress={confirmCancel} />
-      ) : (
-        <Button title="End session" variant="danger" onPress={() => router.push(`/session/${session.id}/end` as Href)} />
-      )}
-    </>
-  ) : undefined;
+  // Ending, co-hosts and handing over sit on the panel's Host tab, away from everyone's own buttons.
+  const hostTools: HostTools | undefined = canEnd
+    ? {
+        cohosts: { label: 'Co-hosts', value: cohosts.length > 0 ? cohosts.map((c) => c.name).join(', ') : 'None', onPress: () => setCohostSheet(true) },
+        handOver: { label: 'Hand over to someone else', onPress: handOver },
+        onEnd: () => router.push(`/session/${session.id}/end` as Href),
+        onCancel: empty ? confirmCancel : undefined,
+      }
+    : undefined;
   if (hasPanel) view.hostTools = hostTools;
 
   return (
@@ -340,7 +337,16 @@ export function SessionScreen() {
       {gamesForSession(session).map((game) =>
         game.Panel ? <game.Panel key={game.key} {...view} /> : null,
       )}
-      {hasPanel ? null : hostTools}
+      {!hasPanel && hostTools ? (
+        <>
+          <SettingRows rows={[hostTools.cohosts, hostTools.handOver]} />
+          {hostTools.onCancel ? (
+            <Button title="Cancel session" variant="danger" onPress={hostTools.onCancel} />
+          ) : (
+            <Button title="End session" variant="danger" onPress={hostTools.onEnd} />
+          )}
+        </>
+      ) : null}
       {cohostSheet && canEnd ? (
         <CohostSheet
           groupId={session.group_id}

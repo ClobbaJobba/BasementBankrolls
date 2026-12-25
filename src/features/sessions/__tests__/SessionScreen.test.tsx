@@ -106,8 +106,13 @@ function pressAlertButton(text: string) {
   buttons.find((b) => b.text === text)?.onPress?.();
 }
 
-test('End session opens the End session screen', async () => {
-  mockData = sessionData('live');
+test('End session opens the End session screen once the chips are all in', async () => {
+  const d = sessionData('live');
+  mockData = {
+    ...d,
+    players: d.players.map((p) => ({ ...p, cash_out_approved: true })),
+    gameData: { ...d.gameData, poker_cash: { buyIns: [{ id: 'b1', session_id: 's1', player_id: 'p1', amount_cents: 4000, approved: true, created_at: '2026-12-13T00:00:00Z' }] } },
+  };
   await render(<SessionScreen />);
   await fireEvent.press(screen.getByRole('tab', { name: /^Host/ }));
   await fireEvent.press(screen.getByRole('button', { name: 'End session' }));
@@ -204,19 +209,21 @@ describe('handing over a session', () => {
     mockData = liveData('u1');
     await render(<SessionScreen />);
     expect(screen.getByText(/You've cashed out/)).toBeTruthy();
-    await fireEvent.press(screen.getByRole('button', { name: 'Session options' }));
-    const [menu, pick] = sheetSpy.mock.calls[0] as [{ options: string[] }, (i: number) => void];
-    pick(menu.options.indexOf('Hand over session'));
-    const [opts, choose] = sheetSpy.mock.calls[1] as [{ options: string[] }, (i: number) => void];
+    await fireEvent.press(screen.getByRole('tab', { name: /^Host/ }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Hand over to someone else' }));
+    const [opts, choose] = sheetSpy.mock.calls[sheetSpy.mock.calls.length - 1] as [{ options: string[] }, (i: number) => void];
     expect(opts.options).toEqual(['Carol', 'Cancel']);
     choose(0);
     await waitFor(() => expect(transferSessionOwner).toHaveBeenCalledWith('s1', 'u3'));
+    // The host's is on the Host tab, so it isn't in the menu as well.
+    expect(await menuOptions()).not.toContain('Hand over session');
   });
 
   test('a co-host can take over without playing', async () => {
     mockData = { ...liveData('u1'), cohosts: [{ userId: 'u9', name: 'Nina' }] };
     await render(<SessionScreen />);
-    await pickFromMenu('Hand over session');
+    await fireEvent.press(screen.getByRole('tab', { name: /^Host/ }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Hand over to someone else' }));
     const [opts, choose] = sheetSpy.mock.calls[sheetSpy.mock.calls.length - 1] as [{ options: string[] }, (i: number) => void];
     expect(opts.options).toEqual(['Nina', 'Carol', 'Cancel']);
     choose(0);
@@ -246,7 +253,7 @@ describe('co-hosts and hosting without playing', () => {
     mockData = sessionData('live');
     await render(<SessionScreen />);
     await fireEvent.press(screen.getByRole('tab', { name: /^Host/ }));
-    await fireEvent.press(screen.getByRole('button', { name: 'Add a co-host' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Co-hosts, None' }));
     await fireEvent.press(await screen.findByRole('button', { name: 'Make Nina a co-host' }));
     await waitFor(() => expect(setCohost).toHaveBeenCalledWith('s1', 'u9', true));
     expect(screen.queryByRole('button', { name: 'Make Alice a co-host' })).toBeNull(); // the host
@@ -260,9 +267,10 @@ describe('co-hosts and hosting without playing', () => {
     await render(<SessionScreen />);
     expect(screen.getByText(/hosted by Bob, co-hosted by you/)).toBeTruthy();
     await fireEvent.press(screen.getByRole('tab', { name: /^Host/ }));
-    expect(screen.getByRole('button', { name: 'Close the table' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Count final chips' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'End session' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Add a co-host' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Co-hosts/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Hand over to someone else' })).toBeNull();
   });
 
   test('a session nobody sat down at is cancelled, not ended', async () => {

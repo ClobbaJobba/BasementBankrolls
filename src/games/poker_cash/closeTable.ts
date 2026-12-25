@@ -1,6 +1,16 @@
 import { parseMoney } from '../../lib/money';
 import { cashOutWithDebt, owedOn, type PaidBy } from './bank';
-import type { PokerPlayerLine } from './summary';
+import type { PokerPlayerLine, PokerSummary } from './summary';
+
+/** A cash-out the host has approved: it's this player's final chips, with nothing left to enter. */
+export function isSettled(line: PokerPlayerLine): boolean {
+  return line.cashOut !== null && line.approved;
+}
+
+/** Everyone's cash-out is approved, no buy-in is waiting and it all adds up, so there's nothing to count. */
+export function readyToEnd(summary: PokerSummary): boolean {
+  return summary.difference === 0 && summary.lines.every((l) => isSettled(l) && l.buyIns.every((b) => b.approved));
+}
 
 export interface CloseTally {
   /** Final chips by player id, for everyone whose box is filled in. */
@@ -36,7 +46,7 @@ export function closeTally(lines: PokerPlayerLine[], typed: Record<string, strin
   return { counted, invalid, missing, difference: sum - lines.reduce((s, l) => s + l.buyInTotal, 0) };
 }
 
-/** The line at the bottom of Close the table, which changes as you type. */
+/** The line at the bottom of Final chips, which changes as you type. */
 export function tallyLine(t: CloseTally, money: (cents: number) => string): string {
   if (t.invalid.length > 0) return "One of these doesn't look like an amount.";
   if (t.missing > 0) {
