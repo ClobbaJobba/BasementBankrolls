@@ -32,9 +32,11 @@ export function Screen({
       {scroll ? (
         <ScrollView
           contentContainerStyle={styles.content}
-          // Buttons work with the keyboard open, and you can scroll to reach them: the
-          // scroll area grows by the keyboard's height instead of hiding content behind it.
+          // Buttons work with the keyboard open, and the scroll area grows by the keyboard's
+          // height, so the box you're typing in isn't hidden behind it. A swipe either way
+          // closes the keyboard (as in comments), which brings back whatever it covered.
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
           automaticallyAdjustKeyboardInsets
           {...scrollProps}
         >

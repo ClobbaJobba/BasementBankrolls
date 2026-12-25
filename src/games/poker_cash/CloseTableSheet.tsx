@@ -89,7 +89,7 @@ export function CloseTableSheet({
       }}
     >
       <View style={styles.sheet}>
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets keyboardDismissMode="on-drag">
           <Text style={styles.title} accessibilityRole="header">
             Final chips
           </Text>

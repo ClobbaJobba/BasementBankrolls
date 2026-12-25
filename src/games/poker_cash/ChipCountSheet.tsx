@@ -72,7 +72,7 @@ export function ChipCountSheet({
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => onFinish(null)} onDismiss={onDismiss}>
       <View style={styles.sheet}>
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
           <Text style={styles.title} accessibilityRole="header">
             {title}
           </Text>
