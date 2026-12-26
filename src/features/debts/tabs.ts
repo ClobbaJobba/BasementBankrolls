@@ -87,6 +87,12 @@ export function tabPayments(tab: Tab): TabPayment[] {
   return [...byBatch.values()].sort((a, b) => b.at.localeCompare(a.at));
 }
 
+/** Where one night's debt stands: paid, waiting for a yes to a payment that covers it, or still open. */
+export function debtStatus(debt: Pick<Debt, 'leftCents' | 'payments'>): 'paid' | 'waiting' | 'open' {
+  if (debt.leftCents === 0) return 'paid';
+  return sum(debt.payments.filter((p) => !p.confirmed), (p) => p.cents) >= debt.leftCents ? 'waiting' : 'open';
+}
+
 export function methodLabel(m: DebtMethod): string {
   return m === 'cash' ? 'Cash' : m === 'app' ? 'Payment app' : m === 'payout' ? 'Taken off a payout' : 'Forgiven';
 }

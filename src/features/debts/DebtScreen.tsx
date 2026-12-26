@@ -16,12 +16,14 @@ import { Screen } from '../../ui/Screen';
 import { ErrorView, Loading } from '../../ui/StateViews';
 import { colors, space } from '../../ui/theme';
 import { Body } from '../../ui/Title';
+import { PaySheet } from '../pay/PaySheet';
 import { askCreditLimit } from './DebtsScreen';
 import { debtErrorText, groupTabs, methodLabel, shortDate, tabPayments, type TabPayment } from './tabs';
 
 /**
  * One tab (route /group/<id>/debt?debtor=…&creditor=…): what's left, the nights it came from
- * and every payment. Whoever owes marks it paid; whoever is owed (or hosted) confirms, or
+ * and every payment. Whoever owes pays from here or marks it paid; whoever is owed (or
+ * hosted) confirms, or
  * records it, reminds them or forgives it.
  */
 export function DebtScreen() {
@@ -29,6 +31,7 @@ export function DebtScreen() {
   const { profile } = useAuth();
   const myId = profile?.id;
   const [busy, setBusy] = useState(false);
+  const [paying, setPaying] = useState(false);
   const state = useAsync(async () => {
     const [debts, limits] = await Promise.all([listDebts(id), myId ? listMyCreditLimits(id, myId) : {}]);
     return {
@@ -151,7 +154,31 @@ export function DebtScreen() {
         </>
       ) : null}
 
-      {open > 0 && tab.mine ? <Button title="I paid" onPress={pay} busy={busy} /> : null}
+      {open > 0 && tab.mine ? (
+        <>
+          <Button title={`Pay ${tab.creditorName}`} onPress={() => setPaying(true)} />
+          <Button title="I paid" variant="secondary" onPress={pay} busy={busy} />
+        </>
+      ) : null}
+      {paying ? (
+        <PaySheet
+          payeeId={tab.creditorUser}
+          payeeName={tab.creditorName}
+          cents={open}
+          currency={tab.currency}
+          detail={`What you owe in ${tab.groupName}`}
+          onPaid={async (method) => {
+            try {
+              await payDebt(debtId, open, method);
+            } catch (e) {
+              return debtErrorText(toApiError(e).code);
+            }
+            void state.reload();
+            return null;
+          }}
+          onClose={() => setPaying(false)}
+        />
+      ) : null}
       {open > 0 && tab.canClose ? (
         <>
           <Button title="Record a payment" onPress={pay} busy={busy} />

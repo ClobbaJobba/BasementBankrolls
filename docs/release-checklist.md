@@ -26,6 +26,6 @@ Everything that can be done without your accounts is done. These steps need you,
 - [ ] `npx eas-cli submit --platform ios --latest`. It uploads to App Store Connect, where it appears under TestFlight after Apple processes it (usually 10 to 30 minutes).
 
 ## 5. App Store Connect
-- [ ] App Privacy answers: Data linked to you = User ID, Email (if shared), Name (display name), Other user content (game records). Used for App Functionality only. No tracking.
+- [ ] App Privacy answers: Data linked to you = User ID, Email (if shared), Name (display name), Phone number (if added for Zelle), Other financial info (Venmo username, if added), Other user content (game records). Used for App Functionality only. No tracking.
 - [ ] Age rating questionnaire. Note: the app tracks real-money home games but isn't a gambling service; answer the gambling questions honestly ("simulated gambling: none"; it doesn't take bets).
 - [ ] TestFlight > add your home game crew as **external testers** by email (or a public link). The first build for external testers goes through a short Apple beta review, usually under a day.

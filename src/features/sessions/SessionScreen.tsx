@@ -373,7 +373,7 @@ export function SessionScreen() {
         session.tracks_debts ? (
           <Button title="What you owe and are owed" variant="secondary" onPress={() => router.push(`/group/${session.group_id}/debts` as Href)} />
         ) : null
-      ) : settle && !isLive ? <SettleUpCard title={title} players={players} results={results} currency={currency} onOpenDebts={session.tracks_debts ? () => router.push(`/group/${session.group_id}/debts` as Href) : undefined} /> : null}
+      ) : settle && !isLive ? <SettleUpCard title={title} sessionId={session.id} groupId={session.group_id} myUserId={profile?.id ?? null} players={players} results={results} currency={currency} onOpenDebts={session.tracks_debts ? () => router.push(`/group/${session.group_id}/debts` as Href) : undefined} /> : null}
       {!isLive && me && !logged ? (
         <Button
           title={me.log ? 'Your night: notes and photos' : 'How did your night go? Add notes and photos'}

@@ -1,11 +1,20 @@
-import { Alert, Share, StyleSheet, Text } from 'react-native';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { Alert, Share, StyleSheet, Text, View } from 'react-native';
 
+import { listDebts, payDebt, type Debt } from '../../api/debts';
+import { toApiError } from '../../api/rpc';
 import type { SessionPlayer, SessionResult } from '../../api/types';
 import { formatMoney } from '../../lib/money';
 import { netsFromResults, settleUp, type Payment } from '../../lib/settleUp';
+import { useAsync } from '../../lib/useAsync';
 import { Button } from '../../ui/Button';
-import { Card, Row, SectionTitle } from '../../ui/Card';
-import { colors } from '../../ui/theme';
+import { Card, SectionTitle } from '../../ui/Card';
+import { Pill } from '../../ui/Pill';
+import { colors, space } from '../../ui/theme';
+import { tabHref } from '../debts/DebtsScreen';
+import { debtErrorText, debtStatus, groupTabs } from '../debts/tabs';
+import { PaySheet } from '../pay/PaySheet';
 
 /** What the payments can't cover when the session ended with a difference, or null when it adds up. */
 export function settleGap(results: readonly SessionResult[], currency: string): string | null {
@@ -25,18 +34,36 @@ export function settleUpText(title: string, payments: readonly Payment[], curren
   );
 }
 
+/** The debt one payment on the card became, if you're allowed to see it. Debts know people, not seats. */
+export function debtFor(payment: Payment, sessionId: string, players: readonly SessionPlayer[], debts: readonly Debt[]): Debt | null {
+  const key = (playerId: string) => {
+    const p = players.find((x) => x.id === playerId);
+    return p?.user_id ?? (p?.guest_id ? `guest:${p.guest_id}` : `seat:${playerId}`);
+  };
+  const from = key(payment.from);
+  const to = key(payment.to);
+  return debts.find((d) => d.sessionId === sessionId && d.kind === 'settle' && d.debtorKey === from && d.creditorKey === to) ?? null;
+}
+
 /**
  * On an ended "Settle up after" session (no bank): the fewest payments that square
  * everyone up, worked out from the saved results, with a Share button for the group chat.
+ * Your own lines have Pay, and every line you can see the debt of says where it stands.
  */
 export function SettleUpCard({
   title,
+  sessionId,
+  groupId,
+  myUserId,
   players,
   results,
   currency,
   onOpenDebts,
 }: {
   title: string;
+  sessionId: string;
+  groupId: string;
+  myUserId: string | null;
   players: readonly SessionPlayer[];
   results: readonly SessionResult[];
   currency: string;
@@ -45,6 +72,20 @@ export function SettleUpCard({
 }) {
   const payments = settleUp(netsFromResults(results, players));
   const gap = settleGap(results, currency);
+  const tracked = !!onOpenDebts;
+  // Without these the card still says who pays who, just without the buttons.
+  const debts = useAsync(async () => (tracked ? await listDebts(groupId) : []), [tracked, groupId, sessionId]);
+  // Coming back from a tab's page, where a payment may just have been confirmed.
+  useFocusEffect(
+    useCallback(() => {
+      if (tracked) void debts.reload();
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [tracked]),
+  );
+  const [paying, setPaying] = useState<string | null>(null);
+  const tabs = groupTabs(debts.data ?? []);
+  const tabOf = (debtId: string) => tabs.find((t) => t.nights.some((d) => d.id === debtId)) ?? null;
+  const isMe = (playerId: string) => !!myUserId && players.find((p) => p.id === playerId)?.user_id === myUserId;
 
   async function share() {
     try {
@@ -54,6 +95,30 @@ export function SettleUpCard({
     }
   }
 
+  function side(p: Payment) {
+    const debt = debtFor(p, sessionId, players, debts.data ?? []);
+    const tab = debt ? tabOf(debt.id) : null;
+    if (!debt || !tab) return null;
+    const status = debtStatus(debt);
+    if (status === 'paid') return <Text style={styles.paid}>Paid</Text>;
+    if (status === 'waiting') {
+      // Your own payments never count until the other person says yes.
+      return debt.canClose ? (
+        <Pill title="Confirm" primary label={`Confirm ${p.fromName} paid ${p.toName}`} onPress={() => router.push(tabHref(tab))} />
+      ) : (
+        <Text style={styles.waiting}>Waiting for a yes</Text>
+      );
+    }
+    return debt.mine ? <Pill title="Pay" primary label={`Pay ${p.toName}`} onPress={() => setPaying(debt.id)} /> : null;
+  }
+
+  const paid = paying ? tabOf(paying) : null;
+  // The oldest night is paid off first, so paying covers everything between the two of you.
+  const toPay = paid ? paid.leftCents - paid.pendingCents : 0;
+  const thisNight = paid?.nights.find((d) => d.id === paying);
+  const waitingHere = thisNight ? thisNight.payments.reduce((n, x) => n + (x.confirmed ? 0 : x.cents), 0) : 0;
+  const elsewhere = thisNight ? toPay - (thisNight.leftCents - waitingHere) : 0;
+
   return (
     <>
       <SectionTitle>Who pays who</SectionTitle>
@@ -62,11 +127,36 @@ export function SettleUpCard({
           <Text style={styles.muted}>Everyone broke even, so nobody pays anyone.</Text>
         ) : (
           payments.map((p) => (
-            <Row key={`${p.from}:${p.to}`} left={`${p.fromName} pays ${p.toName}`} right={formatMoney(p.cents, currency)} />
+            <View key={`${p.from}:${p.to}`} style={styles.row}>
+              <View style={styles.flex}>
+                <Text style={styles.who}>{isMe(p.from) ? `You pay ${p.toName}` : `${p.fromName} pays ${isMe(p.to) ? 'you' : p.toName}`}</Text>
+                <Text style={styles.cents}>{formatMoney(p.cents, currency)}</Text>
+              </View>
+              {side(p)}
+            </View>
           ))
         )}
         {gap ? <Text style={styles.muted}>{gap}</Text> : null}
       </Card>
+      {paid && paying && toPay > 0 ? (
+        <PaySheet
+          payeeId={paid.creditorUser}
+          payeeName={paid.creditorName}
+          cents={toPay}
+          currency={paid.currency}
+          detail={elsewhere > 0 ? `Includes ${formatMoney(elsewhere, paid.currency)} you owe from other games` : `For ${title}`}
+          onPaid={async (method) => {
+            try {
+              await payDebt(paying, toPay, method);
+            } catch (e) {
+              return debtErrorText(toApiError(e).code);
+            }
+            void debts.reload();
+            return null;
+          }}
+          onClose={() => setPaying(null)}
+        />
+      ) : null}
       <Button title="Share who pays who" variant="secondary" onPress={() => void share()} />
       {onOpenDebts && payments.length > 0 ? <Button title="See what's been paid" variant="secondary" onPress={onOpenDebts} /> : null}
     </>
@@ -75,4 +165,10 @@ export function SettleUpCard({
 
 const styles = StyleSheet.create({
   muted: { color: colors.muted },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  flex: { flex: 1, gap: 2 },
+  who: { color: colors.text, fontSize: 17, fontWeight: '600' },
+  cents: { color: colors.muted, fontSize: 15, fontVariant: ['tabular-nums'] },
+  paid: { color: colors.win, fontSize: 14, fontWeight: '700' },
+  waiting: { color: colors.accent, fontSize: 14, fontWeight: '600' },
 });

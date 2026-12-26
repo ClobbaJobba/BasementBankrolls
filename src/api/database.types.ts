@@ -449,6 +449,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"payment_accounts": {
+                  Row: {
+                    "updated_at": string,"user_id": string,"venmo": string | null,"zelle": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "updated_at"?: string,"user_id": string,"venmo"?: string | null,"zelle"?: string | null
+                  }
+                  Update: {
+                    "updated_at"?: string,"user_id"?: string,"venmo"?: string | null,"zelle"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "payment_accounts_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: true
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"preset_shares": {
                   Row: {
                     "created_at": string,"from_id": string,"id": string,"preset_id": string,"to_id": string
@@ -1667,6 +1687,9 @@ isOneToOne: false
                            },
 "set_avatar":
 { Args: { "p_path": string | null }; Returns: undefined
+                           },
+"set_payment_accounts":
+{ Args: { "p_venmo": string; "p_zelle": string }; Returns: undefined
                            },
 "set_bio":
 { Args: { "p_bio": string }; Returns: string | null

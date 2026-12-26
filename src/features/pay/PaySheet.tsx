@@ -1,0 +1,179 @@
+import * as Clipboard from 'expo-clipboard';
+import { useState } from 'react';
+import { Linking, Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
+
+import { getPaymentAccounts } from '../../api/paymentAccounts';
+import { formatMoney } from '../../lib/money';
+import { payNote, plainAmount, showZelle, venmoLinks } from '../../lib/payLinks';
+import { useAsync } from '../../lib/useAsync';
+import { Button } from '../../ui/Button';
+import { SectionTitle } from '../../ui/Card';
+import { FormGroup } from '../../ui/FormGroup';
+import { PickList, type PickOption } from '../../ui/PickList';
+import { Pill } from '../../ui/Pill';
+import { colors, space } from '../../ui/theme';
+
+type Way = 'venmo' | 'zelle' | 'cash';
+
+/**
+ * Paying someone. Venmo opens with the person, amount and today's date filled in; for Zelle
+ * you copy the details into your bank app; cash is just marked. None of them can tell us the
+ * money went through, so the sheet always asks before `onPaid`. Mount it only while it's open.
+ */
+export function PaySheet({
+  payeeId,
+  payeeName,
+  cents,
+  currency,
+  detail,
+  onPaid,
+  onClose,
+}: {
+  /** Null for a guest or a deleted account: only cash then. */
+  payeeId: string | null;
+  payeeName: string;
+  cents: number;
+  currency: string;
+  /** A line under the amount, e.g. what it's for. */
+  detail: string;
+  /** Records it. Resolves to what went wrong, in words, or null once it's saved. */
+  onPaid(method: 'cash' | 'app'): Promise<string | null>;
+  onClose(): void;
+}) {
+  const accounts = useAsync(async () => ({ of: payeeId ? await getPaymentAccounts(payeeId) : null }), [payeeId]);
+  const [picked, setPicked] = useState<Way | null>(null);
+  const [step, setStep] = useState<'pick' | 'venmo' | 'zelle'>('pick');
+  const [copied, setCopied] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  const amount = formatMoney(cents, currency);
+  const note = payNote(new Date());
+  // Venmo and Zelle only send US dollars.
+  const usd = currency === 'USD';
+  const venmo = usd ? (accounts.data?.of?.venmo ?? null) : null;
+  const zelle = usd ? (accounts.data?.of?.zelle ?? null) : null;
+  const options: PickOption<Way>[] = [
+    ...(venmo ? [{ value: 'venmo' as const, title: 'Venmo', detail: `@${venmo}` }] : []),
+    ...(zelle ? [{ value: 'zelle' as const, title: 'Zelle', detail: 'Copy the details into your bank app' }] : []),
+    { value: 'cash', title: 'Cash or another way', detail: 'Mark it paid once you’ve handed it over' },
+  ];
+  const way = picked ?? options[0].value;
+
+  async function openVenmo() {
+    if (!venmo) return;
+    setProblem(null);
+    const links = venmoLinks(venmo, cents, note);
+    try {
+      // Rejects when the Venmo app isn't installed.
+      await Linking.openURL(links.app).catch(() => Linking.openURL(links.web));
+      setStep('venmo');
+    } catch {
+      setProblem("Couldn't open Venmo.");
+    }
+  }
+
+  async function paid(method: 'cash' | 'app') {
+    setBusy(true);
+    setProblem(null);
+    const wrong = await onPaid(method);
+    setBusy(false);
+    if (wrong) setProblem(wrong);
+    else onClose();
+  }
+
+  async function copy(what: string, text: string) {
+    try {
+      await Clipboard.setStringAsync(text);
+      setCopied(what);
+    } catch {
+      setProblem("Couldn't copy that. Try again.");
+    }
+  }
+
+  return (
+    <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+      <ScrollView style={styles.sheet} contentContainerStyle={styles.content}>
+        <Text style={styles.title} accessibilityRole="header">
+          {step === 'venmo' ? 'Did it go through?' : step === 'zelle' ? 'Pay with Zelle' : `Pay ${payeeName}`}
+        </Text>
+        <Text style={styles.amount}>{amount}</Text>
+        <Text style={styles.detail}>{step === 'venmo' ? `To ${payeeName} on Venmo` : detail}</Text>
+
+        {step === 'pick' && accounts.loading && !accounts.data ? <Text style={styles.detail}>{`Looking up how to pay ${payeeName}…`}</Text> : null}
+        {step === 'pick' && !(accounts.loading && !accounts.data) ? (
+          <>
+            <SectionTitle>Pay with</SectionTitle>
+            <PickList<Way> label="Pay with" options={options} value={way} onChange={setPicked} />
+            {accounts.error ? (
+              <View style={styles.again}>
+                <Text style={[styles.hint, styles.flex]}>{`Couldn’t check for ${payeeName}’s Venmo or Zelle.`}</Text>
+                <Pill title="Try again" onPress={() => void accounts.reload()} />
+              </View>
+            ) : usd && payeeId && !venmo && !zelle ? (
+              <Text style={styles.hint}>{`${payeeName} hasn’t added Venmo or Zelle yet. They can in Edit profile, under Ways to pay you.`}</Text>
+            ) : null}
+            {way === 'venmo' ? (
+              <>
+                <Button title={`Pay ${amount} with Venmo`} onPress={() => void openVenmo()} />
+                <Text style={styles.hint}>{`Venmo opens with ${payeeName}, ${amount} and “${note}” filled in. Check them, then press Pay there.`}</Text>
+              </>
+            ) : way === 'zelle' ? (
+              <Button title="Show the Zelle details" onPress={() => setStep('zelle')} />
+            ) : (
+              <Button title={`I paid ${amount}`} busy={busy} onPress={() => void paid('cash')} />
+            )}
+          </>
+        ) : null}
+
+        {step === 'zelle' && zelle ? (
+          <>
+            <FormGroup>
+              {(
+                [
+                  ['Send to', showZelle(zelle), zelle],
+                  ['Amount', plainAmount(cents), plainAmount(cents)],
+                  ['Note', note, note],
+                ] as const
+              ).map(([label, shown, text]) => (
+                <View key={label} style={styles.row}>
+                  <View style={styles.flex}>
+                    <Text style={styles.hint}>{label}</Text>
+                    <Text style={styles.value}>{shown}</Text>
+                  </View>
+                  <Pill title={copied === label ? 'Copied' : 'Copy'} label={`Copy ${label.toLowerCase()}`} onPress={() => void copy(label, text)} />
+                </View>
+              ))}
+            </FormGroup>
+            <Text style={styles.hint}>Open your bank app, find Zelle and paste these in. Then come back here.</Text>
+          </>
+        ) : null}
+
+        {step !== 'pick' ? (
+          <>
+            <Button title="Yes, I paid" busy={busy} onPress={() => void paid('app')} />
+            {step === 'venmo' ? <Button title="Open Venmo again" variant="secondary" onPress={() => void openVenmo()} /> : null}
+            <Button title="Pay another way" variant="secondary" onPress={() => setStep('pick')} />
+          </>
+        ) : null}
+        {problem ? <Text style={styles.error}>{problem}</Text> : null}
+        {step === 'pick' ? null : <Text style={styles.hint}>{`${payeeName} confirms it once the money arrives.`}</Text>}
+        <Button title={step === 'pick' ? 'Cancel' : 'I didn’t pay'} variant="secondary" onPress={onClose} />
+      </ScrollView>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  sheet: { flex: 1, backgroundColor: colors.background },
+  content: { padding: space.md, gap: space.md, paddingBottom: space.xl },
+  title: { color: colors.text, fontSize: 22, fontWeight: '700', marginTop: space.sm, textAlign: 'center' },
+  amount: { color: colors.text, fontSize: 48, fontWeight: '800', fontVariant: ['tabular-nums'], textAlign: 'center' },
+  detail: { color: colors.muted, fontSize: 15, textAlign: 'center' },
+  hint: { color: colors.muted, fontSize: 13.5, lineHeight: 19 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: space.sm + 2 },
+  again: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  flex: { flex: 1, gap: 2 },
+  value: { color: colors.text, fontSize: 17, fontWeight: '700' },
+  error: { color: colors.danger, fontSize: 14 },
+});

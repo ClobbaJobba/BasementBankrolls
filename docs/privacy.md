@@ -1,6 +1,6 @@
 # Basement Poker Privacy Policy
 
-_Last updated: December 24, 2026_
+_Last updated: December 26, 2026_
 
 Basement Poker is an iPhone app for tracking home poker games with friends. This policy explains what the app stores and why. In short: we keep only what's needed to run your games, we don't sell anything, and there are no ads or tracking.
 
@@ -14,6 +14,7 @@ Basement Poker is an iPhone app for tracking home poker games with friends. This
 | Groups you create or join, your role in them, and any group that has stopped you from rejoining | To show you your groups, and to let a group's owner and admins decide who can join. |
 | Game records: sessions you play in or help run, buy-ins and how they were paid (cash, app or owed, seen only by you and whoever runs the session), corrections to them, chip stacks, flips, and the results worked out from them | That's what the app is for: group history, leaderboards and your totals. |
 | What you owe or are owed in a group, payments you mark on it, and any credit limit a host sets | To keep track of unpaid buy-ins. Only the two people involved see it. |
+| Your Venmo username and the phone number or email you use for Zelle, if you choose to add them | So people can pay you back after a game. The app opens Venmo or lets people copy these; it never moves money or connects to your Venmo or bank account. |
 | Groups you follow, and your likes and comments | To show their nights on your Feed, and to show your comments to people who can see that night. |
 | Your session logs (notes) and up to 2 photos per session that you choose to add | To show on the Feed with your result. Photos are stored privately and only shown to people allowed to see that session. |
 | Your friends, the people you follow and who follow you | So friends and followers can see the results you've chosen to share. |
@@ -28,7 +29,8 @@ We don't collect your location, contacts, device identifiers for advertising, or
 - **Discreet groups** show nothing outside the group: not on your profile, and not in the totals other people see. The group's owner can also keep players' numbers from each other: members then see only where everyone finished, or only their own numbers. The owner, admins and whoever hosts a night still see everyone's numbers for it.
 - **Friends and followers** (and anyone, if you make your profile public) can see your overall results and every session you've played, including personal logs: the group's name, your buy-in and cash-out, your note and photos, and the other players' buy-ins and cash-outs. Other players are only named if they're the viewer's friend or the viewer is in that group; otherwise they show as "Unknown Player". You can keep any one group off your profile. Profiles start private.
 - **Signed-in users** can see your username, picture and friend/follower counts (so people can find you). If your profile is private, the app shows your username in place of your display name to people who can't see your profile and don't share a group with you.
-- Nobody can see your email address or reports you've filed in the app.
+- **Your Venmo and Zelle details** are seen only by your friends and by people with an unpaid debt between you and them from a game. Clear them any time in **Edit profile > Ways to pay you**.
+- Nobody can see the email address you sign in with, unless you add the same one for Zelle, or reports you've filed in the app.
 - We don't sell or share your data with advertisers or data brokers.
 
 ## Where it's stored
