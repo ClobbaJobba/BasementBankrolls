@@ -102,3 +102,13 @@ test('an undone entry keeps its line: who approved it, then who undid it', async
   expect(undo).toHaveBeenCalledTimes(1);
   expect(screen.getAllByRole('button')).toHaveLength(1);
 });
+
+test('the bank and the host changing hands are in the activity', async () => {
+  const change = (id: string, kind: string, to: string, toUser: string, at: string) =>
+    ({ id, session_id: 's1', player_id: null, kind, edited_by: toUser, edited_by_name: to, from_name: 'Lucas', to_name: to, to_user: toUser, created_at: at }) as PokerEdit;
+  const edits = [change('e1', 'bank_changed', 'Alice', 'u-p1', '2026-12-13T22:00:00Z'), change('e2', 'host_changed', 'Bob', 'u-p2', '2026-12-13T23:00:00Z')];
+  await render(<ActivityLog players={[seat('p1', 'Alice'), seat('p2', 'Bob')]} buyIns={[]} edits={edits} currency="USD" startedAt="2026-12-13T20:00:00Z" myPlayerId="p1" full />);
+  expect(screen.getByLabelText('You became the bank. Took over from Lucas')).toBeTruthy();
+  expect(screen.getByLabelText('Bob became the host. Took over from Lucas')).toBeTruthy();
+  expect(screen.queryByText(/\$/)).toBeNull();
+});

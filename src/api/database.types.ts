@@ -777,14 +777,14 @@ isOneToOne: false
                   ]
                 },"poker_edits": {
                   Row: {
-                    "approved_by_name": string | null,"created_at": string,"edited_by": string | null,"edited_by_name": string,"entered_at": string | null,"id": string,"kind": string,"new_cents": number | null,"old_cents": number | null,"player_id": string | null,"session_id": string,"was_approved": boolean | null
+                    "approved_by_name": string | null,"created_at": string,"edited_by": string | null,"edited_by_name": string,"entered_at": string | null,"from_name": string | null,"id": string,"kind": string,"new_cents": number | null,"old_cents": number | null,"player_id": string | null,"session_id": string,"to_name": string | null,"to_user": string | null,"was_approved": boolean | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "approved_by_name"?: string | null,"created_at"?: string,"edited_by"?: string | null,"edited_by_name": string,"entered_at"?: string | null,"id"?: string,"kind": string,"new_cents"?: number | null,"old_cents"?: number | null,"player_id"?: string | null,"session_id": string,"was_approved"?: boolean | null
+                    "approved_by_name"?: string | null,"created_at"?: string,"edited_by"?: string | null,"edited_by_name": string,"entered_at"?: string | null,"from_name"?: string | null,"id"?: string,"kind": string,"new_cents"?: number | null,"old_cents"?: number | null,"player_id"?: string | null,"session_id": string,"to_name"?: string | null,"to_user"?: string | null,"was_approved"?: boolean | null
                   }
                   Update: {
-                    "approved_by_name"?: string | null,"created_at"?: string,"edited_by"?: string | null,"edited_by_name"?: string,"entered_at"?: string | null,"id"?: string,"kind"?: string,"new_cents"?: number | null,"old_cents"?: number | null,"player_id"?: string | null,"session_id"?: string,"was_approved"?: boolean | null
+                    "approved_by_name"?: string | null,"created_at"?: string,"edited_by"?: string | null,"edited_by_name"?: string,"entered_at"?: string | null,"from_name"?: string | null,"id"?: string,"kind"?: string,"new_cents"?: number | null,"old_cents"?: number | null,"player_id"?: string | null,"session_id"?: string,"to_name"?: string | null,"to_user"?: string | null,"was_approved"?: boolean | null
                   }
                   Relationships: [
                     {

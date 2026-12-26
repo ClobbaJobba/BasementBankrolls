@@ -23,6 +23,9 @@ export function activityNotes(e: PokerActivity, money: (cents: number) => string
       return [`Changed by ${e.by}`];
     case 'ended_with_difference':
       return [`Cash-outs were ${money(Math.abs(e.amountCents))} ${e.amountCents > 0 ? 'more' : 'less'} than the buy-ins. No results were changed.`];
+    case 'bank_changed':
+    case 'host_changed':
+      return e.handover?.from ? [`Took over from ${e.handover.from}`] : [];
     default:
       return [
         ...(e.by && !e.pending && e.by !== e.player?.display_name ? [`Approved by ${e.by}`] : []),
@@ -32,7 +35,7 @@ export function activityNotes(e: PokerActivity, money: (cents: number) => string
 }
 
 /**
- * The session's buy-ins, rebuys, cash-outs and corrections, newest first, each with its time. `full`
+ * The session's buy-ins, rebuys, cash-outs, corrections and changes of bank or host, newest first, each with its time. `full`
  * is the session's Activity tab: every line, no title, and a line when there's nothing yet. Tapping
  * a line `undoOf` gives an action for runs it, and this is the only place to undo anything.
  */
@@ -57,6 +60,7 @@ export function ActivityLog({
   undoOf?(entry: PokerActivity): (() => void) | null;
 }) {
   const [showAll, setShowAll] = useState(false);
+  const myUserId = players.find((p) => p.id === myPlayerId)?.user_id;
   const events = pokerActivity(players, buyIns, edits);
   const money = (cents: number) => formatMoney(cents, currency);
   if (events.length === 0) {
@@ -76,10 +80,10 @@ export function ActivityLog({
       <Card>
         {canUndo ? <Text style={styles.note}>Tap a buy-in or cash-out to undo it.</Text> : null}
         {shown.map((e) => {
-          const name = !e.player ? (e.by ?? 'The host') : e.player.id === myPlayerId ? 'You' : e.player.display_name;
+          const name = e.handover ? (myUserId && e.handover.userId === myUserId ? 'You' : e.handover.to) : !e.player ? (e.by ?? 'The host') : e.player.id === myPlayerId ? 'You' : e.player.display_name;
           const notes = activityNotes(e, money);
           const undo = undoes.get(e.key);
-          const amount = e.kind === 'ended_with_difference' ? formatMoney(e.amountCents, currency, { sign: true }) : money(e.amountCents);
+          const amount = e.handover ? '' : e.kind === 'ended_with_difference' ? formatMoney(e.amountCents, currency, { sign: true }) : money(e.amountCents);
           return (
             <Pressable
               key={e.key}
@@ -88,7 +92,7 @@ export function ActivityLog({
               accessibilityRole={undo ? 'button' : undefined}
               accessibilityHint={undo ? 'Undoes it' : undefined}
               style={({ pressed }) => [styles.line, pressed && styles.pressed]}
-              accessibilityLabel={`${name} ${activityVerb(e.kind)} ${e.oldCents !== undefined ? `from ${money(e.oldCents)} to ` : ''}${amount}${notes.map((n) => `. ${n}`).join('')}`}
+              accessibilityLabel={`${name} ${activityVerb(e.kind)}${amount ? ' ' : ''}${e.oldCents !== undefined ? `from ${money(e.oldCents)} to ` : ''}${amount}${notes.map((n) => `. ${n}`).join('')}`}
             >
               <Text style={styles.time}>{e.at ? activityTime(e.at, startedAt) : '–'}</Text>
               <View style={styles.body}>

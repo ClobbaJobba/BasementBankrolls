@@ -1,20 +1,22 @@
 import type { BuyIn, PokerEdit, SessionPlayer } from '../../api/types';
 import { isUnconfirmed } from './bank';
 
-export type PokerActivityKind = 'buy_in' | 'rebuy' | 'cash_out' | 'buy_in_removed' | 'cash_out_changed' | 'ended_with_difference';
+export type PokerActivityKind = 'buy_in' | 'rebuy' | 'cash_out' | 'buy_in_removed' | 'cash_out_changed' | 'ended_with_difference' | 'bank_changed' | 'host_changed';
 
 /** One line of a poker session's activity log. */
 export interface PokerActivity {
   /** Stable key for lists: the buy-in's id, or the seat's id for a cash-out. */
   key: string;
   kind: PokerActivityKind;
-  /** Whose number it is, or null for the whole table (ended with a difference). */
+  /** Whose number it is, or null for the whole table (ended with a difference, a new bank or host). */
   player: SessionPlayer | null;
   /**
    * The amount. For a changed cash-out, what it became; for ended with a difference,
    * cash-outs minus buy-ins.
    */
   amountCents: number;
+  /** For the bank or host changing hands, who took over and from whom. There's no amount. */
+  handover?: { userId: string | null; to: string; from: string | null };
   /** What a changed cash-out was before. */
   oldCents?: number;
   /** When it happened (ISO time), or null for a cash-out from before times were kept. */
@@ -91,6 +93,7 @@ export function pokerActivity(players: SessionPlayer[], buyIns: BuyIn[], edits: 
       kind: e.kind as PokerActivityKind,
       player: (e.player_id && byId.get(e.player_id)) || null,
       amountCents: (e.kind === 'buy_in_removed' ? e.old_cents : e.new_cents) ?? 0,
+      ...(e.kind === 'bank_changed' || e.kind === 'host_changed' ? { handover: { userId: e.to_user, to: e.to_name ?? 'Someone', from: e.from_name } } : {}),
       ...(e.kind === 'cash_out_changed' ? { oldCents: e.old_cents ?? 0 } : {}),
       at: e.created_at,
       pending: false,
@@ -137,6 +140,10 @@ export function activityVerb(kind: PokerActivityKind): string {
       return 'had a cash-out changed';
     case 'ended_with_difference':
       return 'ended the session';
+    case 'bank_changed':
+      return 'became the bank';
+    case 'host_changed':
+      return 'became the host';
   }
 }
 
