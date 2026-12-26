@@ -128,12 +128,15 @@ test('Compare (last tab) lists the people you played with, sorts them, and opens
   await render(<PlayersScreen />);
   await fireEvent.press(screen.getByRole('tab', { name: 'Compare' }));
   await fireEvent.press(screen.getByRole('radio', { name: 'Last 90 days' }));
-  expect(await screen.findByText('4–2 · 6 sessions')).toBeTruthy();
-  expect(screen.getByText('You +$30.00')).toBeTruthy();
+  expect(await screen.findByText('6 together')).toBeTruthy();
+  expect(screen.getByText('+$30.00')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'You beat most: Bob, 4–2' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Beats you most: Amy, 1–2' })).toBeTruthy();
+  expect(screen.queryByText(/Poker money/)).toBeNull();
   expect((getRivals as jest.Mock).mock.lastCall[0].from).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Sort: Most played' }));
   await fireEvent.press(screen.getByRole('radio', { name: 'Beat you' }));
-  expect(screen.queryByText('Bob')).toBeNull();
-  expect(screen.getByText('Amy')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Rivalry with Bob' })).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: 'Rivalry with Amy' }));
   expect(router.push).toHaveBeenCalledWith({ pathname: '/rival/[id]', params: { id: 'amy', period: '90d' } });
 });
@@ -142,4 +145,11 @@ test('tabs go Friends, Following, Followers, then Compare', async () => {
   await render(<PlayersScreen />);
   const names = (await screen.findAllByRole('tab')).map((t) => t.props.accessibilityLabel ?? '');
   expect(names.map((n: string) => n.split(' ')[0])).toEqual(['Friends', 'Following', 'Followers', 'Compare']);
+});
+
+test('Compare with nobody in the time frame shows one empty card', async () => {
+  (getRivals as jest.Mock).mockResolvedValue([]);
+  await render(<PlayersScreen />);
+  await fireEvent.press(screen.getByRole('tab', { name: 'Compare' }));
+  expect(await screen.findByText('No one to compare yet')).toBeTruthy();
 });
