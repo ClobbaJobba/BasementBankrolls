@@ -2,7 +2,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(46);
+select plan(48);
 
 insert into auth.users (id, email)
   select ('00000000-0000-0000-0000-00000000000' || x)::uuid, x || '@test.local' from unnest(array['a','b','c','d']) x;
@@ -150,6 +150,14 @@ select public.change_bank(:'s2', pg_temp.uid('a'), 2000, 'cash');
 select pg_temp.act_as('a');
 select public.answer_bank_change(pg_temp.change(), 'done');
 select is((select bank_id from public.sessions where id = :'s2'), pg_temp.uid('a'), 'handed back to Alice');
+
+
+-- Everyone at the table can read who took over, from whom.
+select pg_temp.act_as('b');
+select results_eq($$ select kind, from_name, to_name, edited_by_name from public.poker_edits where session_id = (select id from public.sessions where status = 'live') order by kind, to_name $$,
+  $$ values ('bank_changed', 'Bob', 'Alice', 'Alice'), ('bank_changed', 'Alice', 'Bob', 'Alice'), ('host_changed', 'Bob', 'Alice', 'Bob'), ('host_changed', 'Alice', 'Bob', 'Alice') $$,
+  'the history has every change of bank and host');
+select is((select count(*)::int from public.poker_edits where kind = 'bank_changed' and to_name = 'Dave'), 0, 'and not one that was called off');
 
 select * from finish();
 rollback;
