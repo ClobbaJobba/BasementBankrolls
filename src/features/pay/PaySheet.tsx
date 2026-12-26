@@ -13,7 +13,19 @@ import { PickList, type PickOption } from '../../ui/PickList';
 import { Pill } from '../../ui/Pill';
 import { colors, space } from '../../ui/theme';
 
-type Way = 'venmo' | 'zelle' | 'cash';
+/** The ways that go through another app. */
+export type PayVia = 'venmo' | 'zelle';
+
+/** A way to pay that doesn't open anything, like cash. */
+export interface OtherWay {
+  key: string;
+  title: string;
+  detail: string;
+  /** The button once it's picked. */
+  button: string;
+  /** Records it. Resolves to what went wrong, null once it's done, or '' to stay on the sheet with nothing changed. */
+  onPick(): Promise<string | null>;
+}
 
 /**
  * Paying someone. Venmo opens with the person, amount and today's date filled in; for Zelle
@@ -26,6 +38,9 @@ export function PaySheet({
   cents,
   currency,
   detail,
+  title = `Pay ${payeeName}`,
+  others,
+  after = `${payeeName} confirms it once the money arrives.`,
   onPaid,
   onClose,
 }: {
@@ -36,12 +51,17 @@ export function PaySheet({
   currency: string;
   /** A line under the amount, e.g. what it's for. */
   detail: string;
-  /** Records it. Resolves to what went wrong, in words, or null once it's saved. */
-  onPaid(method: 'cash' | 'app'): Promise<string | null>;
+  title?: string;
+  /** What to offer besides Venmo and Zelle. Left out: cash, recorded with onPaid. */
+  others?: OtherWay[];
+  /** What happens after saying you paid, or null for nothing. */
+  after?: string | null;
+  /** Records it, with the app it went through if it was one of ours. Resolves to what went wrong, in words, or null once it's saved. */
+  onPaid(method: 'cash' | 'app', via?: PayVia): Promise<string | null>;
   onClose(): void;
 }) {
   const accounts = useAsync(async () => ({ of: payeeId ? await getPaymentAccounts(payeeId) : null }), [payeeId]);
-  const [picked, setPicked] = useState<Way | null>(null);
+  const [picked, setPicked] = useState<string | null>(null);
   const [step, setStep] = useState<'pick' | 'venmo' | 'zelle'>('pick');
   const [copied, setCopied] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -53,12 +73,16 @@ export function PaySheet({
   const usd = currency === 'USD';
   const venmo = usd ? (accounts.data?.of?.venmo ?? null) : null;
   const zelle = usd ? (accounts.data?.of?.zelle ?? null) : null;
-  const options: PickOption<Way>[] = [
+  const rest = others ?? [
+    { key: 'cash', title: 'Cash or another way', detail: 'Mark it paid once you’ve handed it over', button: `I paid ${amount}`, onPick: () => onPaid('cash') },
+  ];
+  const options: PickOption<string>[] = [
     ...(venmo ? [{ value: 'venmo' as const, title: 'Venmo', detail: `@${venmo}` }] : []),
     ...(zelle ? [{ value: 'zelle' as const, title: 'Zelle', detail: 'Copy the details into your bank app' }] : []),
-    { value: 'cash', title: 'Cash or another way', detail: 'Mark it paid once you’ve handed it over' },
+    ...rest.map((o) => ({ value: o.key, title: o.title, detail: o.detail })),
   ];
-  const way = picked ?? options[0].value;
+  const way = picked ?? options[0]?.value;
+  const other = rest.find((o) => o.key === way);
 
   async function openVenmo() {
     if (!venmo) return;
@@ -73,13 +97,13 @@ export function PaySheet({
     }
   }
 
-  async function paid(method: 'cash' | 'app') {
+  async function record(save: () => Promise<string | null>) {
     setBusy(true);
     setProblem(null);
-    const wrong = await onPaid(method);
+    const wrong = await save();
     setBusy(false);
-    if (wrong) setProblem(wrong);
-    else onClose();
+    if (wrong === null) onClose();
+    else if (wrong) setProblem(wrong);
   }
 
   async function copy(what: string, text: string) {
@@ -95,7 +119,7 @@ export function PaySheet({
     <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <ScrollView style={styles.sheet} contentContainerStyle={styles.content}>
         <Text style={styles.title} accessibilityRole="header">
-          {step === 'venmo' ? 'Did it go through?' : step === 'zelle' ? 'Pay with Zelle' : `Pay ${payeeName}`}
+          {step === 'venmo' ? 'Did it go through?' : step === 'zelle' ? 'Pay with Zelle' : title}
         </Text>
         <Text style={styles.amount}>{amount}</Text>
         <Text style={styles.detail}>{step === 'venmo' ? `To ${payeeName} on Venmo` : detail}</Text>
@@ -104,7 +128,7 @@ export function PaySheet({
         {step === 'pick' && !(accounts.loading && !accounts.data) ? (
           <>
             <SectionTitle>Pay with</SectionTitle>
-            <PickList<Way> label="Pay with" options={options} value={way} onChange={setPicked} />
+            <PickList label="Pay with" options={options} value={way} onChange={setPicked} />
             {accounts.error ? (
               <View style={styles.again}>
                 <Text style={[styles.hint, styles.flex]}>{`Couldn’t check for ${payeeName}’s Venmo or Zelle.`}</Text>
@@ -120,9 +144,9 @@ export function PaySheet({
               </>
             ) : way === 'zelle' ? (
               <Button title="Show the Zelle details" onPress={() => setStep('zelle')} />
-            ) : (
-              <Button title={`I paid ${amount}`} busy={busy} onPress={() => void paid('cash')} />
-            )}
+            ) : other ? (
+              <Button title={other.button} busy={busy} onPress={() => void record(other.onPick)} />
+            ) : null}
           </>
         ) : null}
 
@@ -151,13 +175,13 @@ export function PaySheet({
 
         {step !== 'pick' ? (
           <>
-            <Button title="Yes, I paid" busy={busy} onPress={() => void paid('app')} />
+            <Button title="Yes, I paid" busy={busy} onPress={() => void record(() => onPaid('app', step))} />
             {step === 'venmo' ? <Button title="Open Venmo again" variant="secondary" onPress={() => void openVenmo()} /> : null}
             <Button title="Pay another way" variant="secondary" onPress={() => setStep('pick')} />
           </>
         ) : null}
         {problem ? <Text style={styles.error}>{problem}</Text> : null}
-        {step === 'pick' ? null : <Text style={styles.hint}>{`${payeeName} confirms it once the money arrives.`}</Text>}
+        {step === 'pick' || !after ? null : <Text style={styles.hint}>{after}</Text>}
         <Button title={step === 'pick' ? 'Cancel' : 'I didn’t pay'} variant="secondary" onPress={onClose} />
       </ScrollView>
     </Modal>

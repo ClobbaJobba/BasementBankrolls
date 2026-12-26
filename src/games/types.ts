@@ -26,6 +26,8 @@ export interface SessionView {
   me: SessionPlayer | null;
   /** The signed-in user is the host. */
   isOwner: boolean;
+  /** The host's name, when it's known. */
+  hostName?: string | null;
   /**
    * The signed-in user is helping run this live session: they can do what the host does,
    * except approve their own numbers, end it or hand it over.

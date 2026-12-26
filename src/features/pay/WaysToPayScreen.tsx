@@ -84,7 +84,7 @@ function WaysToPayForm({ saved }: { saved: PaymentAccounts | null }) {
       />
       <SectionTitle>Who sees these</SectionTitle>
       <Card>
-        <Body muted>Your friends, and anyone who owes you or you owe from a game, until it’s paid. Nobody else, even if your profile is public.</Body>
+        <Body muted>Your friends, and anyone you pay or who pays you in a game: the players while you host with a bank, a host you’ve bought in with until a week after the game, and anyone with a debt between you until it’s paid. Nobody else, even if your profile is public.</Body>
       </Card>
       <Body muted>Both are optional. Clear one and save to remove it. The app never moves money or sees your Venmo or bank account.</Body>
     </Screen>

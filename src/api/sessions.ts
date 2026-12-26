@@ -4,7 +4,7 @@ import { addKnownErrors, unwrap } from './rpc';
 import type { Json } from './database.types';
 import type { Cohost, MemberView, MoneyMode, Session, SessionPlayer, SessionResult } from './types';
 
-addKnownErrors(['already_in_live_session', 'session_ended', 'unknown_game', 'players_not_cashed_out', 'buy_ins_not_approved', 'cash_outs_not_approved', 'ledger_mismatch', 'invalid_new_owner', 'text_too_long', 'session_live', 'invalid_money_mode', 'seat_in_use', 'no_players', 'invalid_user']);
+addKnownErrors(['already_in_live_session', 'session_ended', 'unknown_game', 'players_not_cashed_out', 'buy_ins_not_approved', 'cash_outs_not_approved', 'ledger_mismatch', 'invalid_new_owner', 'text_too_long', 'session_live', 'invalid_money_mode', 'seat_in_use', 'no_players', 'invalid_user', 'payments_not_confirmed']);
 
 /**
  * Starts a session. With a preset, the game type and settings come from the preset.

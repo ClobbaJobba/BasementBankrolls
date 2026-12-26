@@ -77,7 +77,7 @@ export function ActivityLog({
                   {` ${activityVerb(e.kind)}`}
                 </Text>
                 {note && !e.pending ? <Text style={styles.note}>{note}</Text> : null}
-                {e.pending ? <Text style={styles.pending}>Waiting for approval</Text> : null}
+                {e.pending ? <Text style={styles.pending}>{e.unconfirmed ? 'Unconfirmed' : 'Waiting for approval'}</Text> : null}
               </View>
               <Text style={[styles.amount, e.kind === 'cash_out' && styles.out, e.kind === 'buy_in_removed' && styles.crossed]}>
                 {e.oldCents !== undefined ? (

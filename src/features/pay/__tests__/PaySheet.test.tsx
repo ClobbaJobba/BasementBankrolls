@@ -51,7 +51,7 @@ test('Zelle details can be copied, the phone number as plain digits', async () =
   await fireEvent.press(screen.getByRole('button', { name: 'Copy amount' }));
   expect(Clipboard.setStringAsync).toHaveBeenCalledWith('40.00');
   await fireEvent.press(screen.getByRole('button', { name: 'Yes, I paid' }));
-  await waitFor(() => expect(onPaid).toHaveBeenCalledWith('app'));
+  await waitFor(() => expect(onPaid).toHaveBeenCalledWith('app', 'zelle'));
 });
 
 test('stays open and says why when it cannot be saved', async () => {
@@ -71,4 +71,17 @@ test('games in another currency, and guests, only get cash', async () => {
   await screen.rerender(sheet({ payeeId: null }));
   await waitFor(() => expect(screen.queryByRole('radio', { name: 'Venmo' })).toBeNull());
   expect(accounts).not.toHaveBeenCalled();
+});
+
+test('other ways replace cash, and one can leave the sheet open', async () => {
+  const onPick = jest.fn().mockResolvedValueOnce('').mockResolvedValueOnce(null);
+  await render(sheet({ title: 'Buy in', others: [{ key: 'owed', title: 'Credit', detail: 'Later', button: 'On credit', onPick }] }));
+  expect(await screen.findByText('Buy in')).toBeTruthy();
+  expect(screen.queryByRole('radio', { name: 'Cash or another way' })).toBeNull();
+  await fireEvent.press(screen.getByRole('radio', { name: 'Credit' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'On credit' }));
+  expect(onClose).not.toHaveBeenCalled();
+  await fireEvent.press(screen.getByRole('button', { name: 'On credit' }));
+  await waitFor(() => expect(onClose).toHaveBeenCalled());
+  expect(onPaid).not.toHaveBeenCalled();
 });

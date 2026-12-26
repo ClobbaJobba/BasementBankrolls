@@ -1,5 +1,6 @@
 import type { BuyIn, SessionPlayer } from '../../api/types';
 import { ledgerDifference } from '../../lib/results';
+import { isUnconfirmed } from './bank';
 import { pokerResult } from './results';
 
 export interface PokerPlayerLine {
@@ -49,24 +50,30 @@ export function summarizePoker(players: SessionPlayer[], buyIns: BuyIn[]): Poker
   };
 }
 
-/** One number waiting for the host to approve: a player's new buy-ins, or their cash-out. */
+/** One number waiting for the host to approve: a player's new buy-ins, one buy-in paid by app, or their cash-out. */
 export interface PendingApproval {
   line: PokerPlayerLine;
-  kind: 'buy_in' | 'cash_out';
+  kind: 'buy_in' | 'cash_out' | 'payment';
   cents: number;
+  /** The buy-ins it covers. */
+  buyIns: BuyIn[];
 }
 
 /**
  * Everything waiting on whoever runs the table, in seat order. The host's own numbers never
- * wait, and a co-host's own (`viewerUserId`) aren't theirs to approve.
+ * wait, and a co-host's own (`viewerUserId`) aren't theirs to approve. Nor are buy-ins paid by
+ * app: the money went to the host, so only they can see whether it arrived.
  */
 export function pendingApprovals(summary: PokerSummary, hostUserId: string | null, viewerUserId?: string | null): PendingApproval[] {
   return summary.lines.flatMap((line) => {
     if (line.player.user_id && (line.player.user_id === hostUserId || line.player.user_id === viewerUserId)) return [];
-    const cents = line.buyIns.filter((b) => !b.approved).reduce((sum, b) => sum + b.amount_cents, 0);
+    const buyIns = line.buyIns.filter((b) => !b.approved && !isUnconfirmed(b));
+    const cents = buyIns.reduce((sum, b) => sum + b.amount_cents, 0);
+    const payments = viewerUserId === undefined || viewerUserId === hostUserId ? line.buyIns.filter(isUnconfirmed) : [];
     return [
-      ...(cents > 0 ? [{ line, kind: 'buy_in' as const, cents }] : []),
-      ...(line.cashOut !== null && !line.approved ? [{ line, kind: 'cash_out' as const, cents: line.cashOut }] : []),
+      ...payments.map((b) => ({ line, kind: 'payment' as const, cents: b.amount_cents, buyIns: [b] })),
+      ...(cents > 0 ? [{ line, kind: 'buy_in' as const, cents, buyIns }] : []),
+      ...(line.cashOut !== null && !line.approved ? [{ line, kind: 'cash_out' as const, cents: line.cashOut, buyIns: [] }] : []),
     ];
   });
 }

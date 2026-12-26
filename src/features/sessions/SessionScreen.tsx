@@ -100,6 +100,7 @@ export function SessionScreen() {
     currency,
     me,
     isOwner,
+    hostName: ownerName,
     isCohost,
     myUserId: profile?.id ?? null,
     groupRole: myRole.data ?? null,
@@ -225,14 +226,17 @@ export function SessionScreen() {
       (index) => {
         const next = candidates[index];
         if (!next) return;
-        transferSessionOwner(session.id, next.userId).then(live.refresh, (e: unknown) =>
+        transferSessionOwner(session.id, next.userId).then(live.refresh, (e: unknown) => {
+          const { code } = toApiError(e);
           Alert.alert(
             "Couldn't hand over the session",
-            toApiError(e).code === 'invalid_new_owner'
+            code === 'invalid_new_owner'
               ? `${next.name} has cashed out or left the group. Pick someone still playing, or a co-host.`
-              : 'Check your connection and try again.',
-          ),
-        );
+              : code === 'payments_not_confirmed'
+                ? 'Some payments to you aren’t confirmed yet. Confirm them on the Host tab first.'
+                : 'Check your connection and try again.',
+          );
+        });
       },
     );
   }
