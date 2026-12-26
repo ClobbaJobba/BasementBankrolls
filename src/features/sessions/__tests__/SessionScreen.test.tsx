@@ -1,7 +1,9 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { ActionSheetIOS, Alert, Share } from 'react-native';
+import { ActionSheetIOS, Alert, Linking, Share } from 'react-native';
 
 import { SessionScreen } from '../SessionScreen';
+import { payDebt, type Debt } from '../../../api/debts';
+import { testDebt } from '../../debts/testDebt';
 import { endSession, transferSessionOwner } from '../../../api/sessions';
 
 const mockBack = jest.fn();
@@ -11,7 +13,11 @@ jest.mock('expo-router', () => ({
   // Draws the header buttons, so the share icon and the "..." menu can be pressed.
   Stack: { Screen: ({ options }: { options: { headerRight?: () => unknown } }) => options.headerRight?.() ?? null },
   useLocalSearchParams: () => ({ id: 's1' }),
+  useFocusEffect: () => undefined,
 }));
+let mockDebts: Debt[] = [];
+jest.mock('../../../api/debts', () => ({ listDebts: () => Promise.resolve(mockDebts), payDebt: jest.fn().mockResolvedValue(undefined) }));
+jest.mock('../../../api/paymentAccounts', () => ({ getPaymentAccounts: jest.fn().mockResolvedValue({ venmo: 'bob-example', zelle: null }) }));
 jest.mock('../../../api/photos', () => ({ removePhotoFiles: jest.fn().mockResolvedValue(undefined) }));
 jest.mock('../../../lib/auth', () => ({ useAuth: () => ({ profile: { id: 'u1' } }) }));
 jest.mock('../../../lib/supabase', () => ({ supabase: {} }));
@@ -152,7 +158,7 @@ describe('settle up after (no bank)', () => {
     const shareSpy = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction', activityType: undefined });
     await render(<SessionScreen />);
     expect(screen.getByText('Who pays who')).toBeTruthy();
-    expect(screen.getByText('Bob pays Alice')).toBeTruthy();
+    expect(screen.getByText('Bob pays you')).toBeTruthy();
     expect(screen.getByText('$5.00')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Share who pays who' }));
     expect(shareSpy).toHaveBeenCalledWith({ message: 'Friday night: who pays who\nBob pays Alice $5.00' });
@@ -167,6 +173,78 @@ describe('settle up after (no bank)', () => {
     expect(screen.queryByText('Who pays who')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Share recap' })).toBeNull();
     expect(screen.getByRole('button', { name: 'What you owe and are owed' })).toBeTruthy();
+  });
+
+  describe('paying from the card', () => {
+    const lost = results.map((r) => ({ ...r, result_cents: -r.result_cents }));
+    const mine = (over: Partial<Debt> = {}) =>
+      testDebt({
+        kind: 'settle',
+        debtorKey: 'u1',
+        debtorUser: 'u1',
+        debtorName: 'Alice',
+        creditorKey: 'u2',
+        creditorUser: 'u2',
+        creditorName: 'Bob',
+        amountCents: 500,
+        leftCents: 500,
+        mine: true,
+        canClose: false,
+        ...over,
+      });
+    const open = (r: unknown[]) => {
+      const d = sessionData('ended', r);
+      Object.assign(d.session, { money_mode: 'settle', name: 'Friday night', tracks_debts: true });
+      mockData = d;
+    };
+    afterEach(() => {
+      mockDebts = [];
+    });
+
+    test('your line opens Venmo filled in, and marks it paid only once you say so', async () => {
+      open(lost);
+      mockDebts = [mine()];
+      const link = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+      await render(<SessionScreen />);
+      expect(screen.getByText('You pay Bob')).toBeTruthy();
+      await fireEvent.press(await screen.findByRole('button', { name: 'Pay Bob' }));
+      await fireEvent.press(await screen.findByRole('button', { name: 'Pay $5.00 with Venmo' }));
+      expect(link).toHaveBeenCalledWith(expect.stringContaining('recipients=bob-example&amount=5.00&note='));
+      expect(payDebt).not.toHaveBeenCalled();
+      await fireEvent.press(await screen.findByRole('button', { name: 'Yes, I paid' }));
+      await waitFor(() => expect(payDebt).toHaveBeenCalledWith('d1', 500, 'app'));
+      link.mockRestore();
+    });
+
+    test('what you owe from other games is included, and said', async () => {
+      open(lost);
+      mockDebts = [mine(), mine({ id: 'd0', sessionId: 's0', endedAt: '2026-12-01T05:00:00Z', amountCents: 2000, leftCents: 2000 })];
+      await render(<SessionScreen />);
+      await fireEvent.press(await screen.findByRole('button', { name: 'Pay Bob' }));
+      expect(await screen.findByText('Includes $20.00 you owe from other games')).toBeTruthy();
+      expect(screen.getByText('$25.00')).toBeTruthy();
+    });
+
+    test('a payment waiting for a yes has no Pay button', async () => {
+      open(lost);
+      mockDebts = [mine({ payments: [{ batch: 'b1', cents: 500, method: 'app', confirmed: false, at: '2026-12-12T00:00:00Z' }] })];
+      await render(<SessionScreen />);
+      expect(await screen.findByText('Waiting for a yes')).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Pay Bob' })).toBeNull();
+    });
+
+    test('whoever is owed can go and confirm it', async () => {
+      open(results);
+      mockDebts = [
+        mine({
+          debtorKey: 'u2', debtorUser: 'u2', debtorName: 'Bob', creditorKey: 'u1', creditorUser: 'u1', creditorName: 'Alice', mine: false, canClose: true,
+          payments: [{ batch: 'b1', cents: 500, method: 'app', confirmed: false, at: '2026-12-12T00:00:00Z' }],
+        }),
+      ];
+      await render(<SessionScreen />);
+      await fireEvent.press(await screen.findByRole('button', { name: 'Confirm Bob paid Alice' }));
+      expect(mockPush).toHaveBeenCalledWith('/group/g1/debt?debtor=u2&creditor=u1');
+    });
   });
 
   test('a live settle-up session says so under the stakes', async () => {

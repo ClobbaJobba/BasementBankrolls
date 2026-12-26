@@ -1,19 +1,23 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { ActionSheetIOS, Alert, Modal, type ModalProps } from 'react-native';
+import { ActionSheetIOS, Alert, Linking, Modal, type ModalProps } from 'react-native';
 
+import { getPaymentAccounts } from '../../api/paymentAccounts';
 import type { SessionPlayer } from '../../api/types';
 import { promptMoney } from '../../ui/promptMoney';
-import { addBuyIn, approveBuyIns, approveCashOut, removeBuyIn, setBankFloat, setBuyInPaidBy, setCashOut, setCashOutPaid, setCashOuts, setSessionPayments, takeFromPayout } from '../poker_cash/api';
+import { addBuyIn, approveBuyIns, approveCashOut, confirmBuyIns, removeBuyIn, setBankFloat, setBuyInPaidBy, setCashOut, setCashOutPaid, setCashOuts, setSessionPayments, takeFromPayout } from '../poker_cash/api';
 import { PokerPanel } from '../poker_cash/PokerPanel';
 import type { HostTools, SessionView } from '../types';
 
 jest.mock('../../lib/supabase', () => ({ supabase: {} }));
+jest.mock('../../api/paymentAccounts', () => ({ getPaymentAccounts: jest.fn().mockResolvedValue({ venmo: 'pat-example', zelle: null }) }));
+jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn() }));
 const mockPush = jest.fn();
 jest.mock('expo-router', () => ({ router: { push: (path: string) => mockPush(path) } }));
 jest.mock('../../ui/promptMoney', () => ({ promptMoney: jest.fn() }));
 jest.mock('../poker_cash/api', () => ({
   approveCashOut: jest.fn().mockResolvedValue({}),
   approveBuyIns: jest.fn().mockResolvedValue(1),
+  confirmBuyIns: jest.fn().mockResolvedValue(undefined),
   addBuyIn: jest.fn(),
   removeBuyIn: jest.fn(),
   setBankFloat: jest.fn().mockResolvedValue(undefined),
@@ -120,7 +124,7 @@ test('the host approves a player\'s pending buy-ins', async () => {
   await render(<PokerPanel {...view(true, 'p1', true, [buyIn('b1', 'p1', 2000, true), buyIn('b2', 'p2', 1000, false)])} />);
   expect(screen.getByText('To approve: $10.00 buy-in')).toBeTruthy();
   await pickFromMenu('Carol', 'Approve buy-ins');
-  await waitFor(() => expect(approveBuyIns).toHaveBeenCalledWith('p2'));
+  await waitFor(() => expect(confirmBuyIns).toHaveBeenCalledWith(['b2'], true));
 });
 
 test('a player can undo their own pending buy-in but not an approved one', async () => {
@@ -403,7 +407,7 @@ describe('the Host tab', () => {
     await fireEvent.press(screen.getByRole('button', { name: "Approve Carol's cash-out" }));
     await waitFor(() => expect(approveCashOut).toHaveBeenCalledWith('p2'));
     await fireEvent.press(screen.getByRole('button', { name: "Approve Carol's buy-in" }));
-    await waitFor(() => expect(approveBuyIns).toHaveBeenCalledWith('p2'));
+    await waitFor(() => expect(confirmBuyIns).toHaveBeenCalledWith(['b2'], true));
     await fireEvent.press(screen.getByRole('button', { name: "Decline Carol's buy-in" }));
     const buttons = alert.mock.calls[0][2] as { text: string; onPress?: () => void }[];
     await act(async () => buttons.find((b) => b.text === 'Decline')?.onPress?.());
@@ -518,10 +522,9 @@ describe('with a bank', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Options for Carol' }));
     const [menu, pick] = sheet.mock.calls[0];
     pick(menu.options.indexOf('Paid out by: Not marked'));
-    await waitFor(() => expect(sheet).toHaveBeenCalledTimes(2));
-    const [ask, choose] = sheet.mock.calls[1];
-    expect(ask).toMatchObject({ title: 'Pay Carol $25.00', options: ['Cash', 'Payment app', 'Some of each', 'Cancel'] });
-    choose(2);
+    expect(await screen.findByText('Pay Carol')).toBeTruthy();
+    await fireEvent.press(await screen.findByRole('radio', { name: 'Some of each' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Enter the split' }));
     await waitFor(() => expect(setCashOutPaid).toHaveBeenCalledWith('p2', 1000));
     sheet.mockRestore();
   });
@@ -569,12 +572,106 @@ describe('with a bank', () => {
     await waitFor(() => expect(sheet).toHaveBeenCalledTimes(2));
     expect(sheet.mock.calls[1][0]).toMatchObject({ title: 'Carol owes $10.00 from past games', options: ['Take off $10.00', 'Another amount', 'Pay it all out'] });
     sheet.mock.calls[1][1](0);
-    await waitFor(() => expect(sheet).toHaveBeenCalledTimes(3));
-    expect(takeFromPayout).toHaveBeenCalledWith('p2', 1000);
-    expect(sheet.mock.calls[2][0].title).toBe('Pay Carol $20.00');
-    sheet.mock.calls[2][1](1);
+    await waitFor(() => expect(takeFromPayout).toHaveBeenCalledWith('p2', 1000));
+    await fireEvent.press(await screen.findByRole('radio', { name: 'Another payment app' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'I paid $20.00' }));
     await waitFor(() => expect(setCashOutPaid).toHaveBeenCalledWith('p2', 2000));
     sheet.mockRestore();
+  });
+
+  describe('paid through Venmo', () => {
+    const sent = (id: string, player: string, cents: number, via: string | null = 'venmo') => ({ ...buyIn(id, player, cents, false), payment: { paid_by: 'app', via } });
+    let alert: jest.SpyInstance;
+    beforeEach(() => {
+      (confirmBuyIns as jest.Mock).mockClear();
+      (setCashOutPaid as jest.Mock).mockClear();
+      alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    });
+    afterEach(() => alert.mockRestore());
+    /** Presses a button on the latest alert. */
+    const choose = (text: string) =>
+      act(async () => (alert.mock.calls[alert.mock.calls.length - 1][2] as { text: string; onPress?: () => void }[]).find((b) => b.text === text)?.onPress?.());
+
+    test('a player pays the host, and nothing is added until they say it went through', async () => {
+      (promptMoney as jest.Mock).mockReset().mockResolvedValue(5000);
+      (addBuyIn as jest.Mock).mockReset().mockResolvedValue({});
+      const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+      await render(<PokerPanel {...bankView(false, 'p2', [])} hostName="Alice" />);
+      await fireEvent.press(screen.getByRole('button', { name: 'Buy in' }));
+      expect(await screen.findByText('Goes to Alice, the bank tonight')).toBeTruthy();
+      expect(getPaymentAccounts).toHaveBeenCalledWith('u-p1');
+      await fireEvent.press(await screen.findByRole('button', { name: 'Pay $50.00 with Venmo' }));
+      expect(open).toHaveBeenCalledWith(expect.stringMatching(/recipients=pat-example&amount=50\.00/));
+      expect(addBuyIn).not.toHaveBeenCalled();
+      await fireEvent.press(await screen.findByRole('button', { name: 'Yes, I paid' }));
+      await waitFor(() => expect(addBuyIn).toHaveBeenCalledWith('p2', 5000, null, 'app', 'venmo'));
+      open.mockRestore();
+    });
+
+    test('a player pays cash from the same sheet, for the host to approve', async () => {
+      (promptMoney as jest.Mock).mockReset().mockResolvedValue(5000);
+      (addBuyIn as jest.Mock).mockReset().mockResolvedValue({});
+      await render(<PokerPanel {...bankView(false, 'p2', [])} hostName="Alice" />);
+      await fireEvent.press(screen.getByRole('button', { name: 'Buy in' }));
+      await fireEvent.press(await screen.findByRole('radio', { name: 'Cash' }));
+      await fireEvent.press(screen.getByRole('button', { name: 'Buy in $50.00 with cash' }));
+      await waitFor(() => expect(addBuyIn).toHaveBeenCalledWith('p2', 5000, null, 'cash', undefined));
+    });
+
+    test('it shows as unconfirmed to the player, not as waiting for approval', async () => {
+      await render(<PokerPanel {...bankView(false, 'p2', [sent('b2', 'p2', 5000)])} hostName="Alice" />);
+      expect(screen.getByText('UNCONFIRMED $50.00')).toBeTruthy();
+      expect(screen.getByText(/Alice confirms it once the money arrives/)).toBeTruthy();
+      expect(screen.queryByText(/Waiting for the host to approve/)).toBeNull();
+    });
+
+    test('the host confirms each one, or says it never came, before ending', async () => {
+      const v = { ...bankView(true, 'p1', [sent('b2', 'p2', 5000), sent('b3', 'p2', 2000, 'zelle')]), hostTools: hostTools() };
+      await render(<PokerPanel {...v} />);
+      await fireEvent.press(screen.getByRole('tab', { name: 'Host 2' }));
+      expect(screen.getByText(/^Zelle · /)).toBeTruthy();
+      expect(screen.getByText('Confirm 2 payments to end the session.')).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'End session' }).props.accessibilityState.disabled).toBe(true);
+      await fireEvent.press(screen.getByRole('button', { name: "Carol's $50.00 arrived" }));
+      await waitFor(() => expect(confirmBuyIns).toHaveBeenCalledWith(['b2'], true));
+      await fireEvent.press(screen.getByRole('button', { name: "Carol's $20.00 didn’t arrive" }));
+      expect(confirmBuyIns).toHaveBeenCalledTimes(1);
+      await choose("Didn't arrive");
+      expect(confirmBuyIns).toHaveBeenLastCalledWith(['b3'], false);
+      await fireEvent.press(screen.getByRole('button', { name: 'All arrived' }));
+      await choose('All arrived');
+      expect(confirmBuyIns).toHaveBeenLastCalledWith(['b2', 'b3'], true);
+    });
+
+    test('a co-host sees the tag but leaves it to the host', async () => {
+      const v = { ...bankView(false, 'p2', [sent('b1', 'p1', 5000)]), isCohost: true, myUserId: 'u-p2' };
+      v.session = { ...v.session, owner_id: 'u-p9' } as SessionView['session'];
+      await render(<PokerPanel {...v} />);
+      expect(screen.getByText('UNCONFIRMED $50.00')).toBeTruthy();
+      await fireEvent.press(screen.getByRole('tab', { name: 'Host' }));
+      expect(screen.queryByRole('button', { name: /arrived/ })).toBeNull();
+    });
+
+    test('paying someone out asks about their buy-in first, and takes it off if it never came', async () => {
+      await render(<PokerPanel {...bankView(true, 'p1', [sent('b2', 'p2', 1000)])} />);
+      await pickFromMenu('Carol', 'Paid out by');
+      await choose("Didn't arrive");
+      expect(confirmBuyIns).toHaveBeenCalledWith(['b2'], false);
+      const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+      // $30 cashed out, less the $10 that never came.
+      await fireEvent.press(await screen.findByRole('button', { name: 'Pay $20.00 with Venmo' }));
+      await fireEvent.press(await screen.findByRole('button', { name: 'Yes, I paid' }));
+      await waitFor(() => expect(setCashOutPaid).toHaveBeenCalledWith('p2', 2000));
+      open.mockRestore();
+    });
+
+    test('nothing is paid out while the host has not answered', async () => {
+      await render(<PokerPanel {...bankView(true, 'p1', [sent('b2', 'p2', 1000)])} />);
+      await pickFromMenu('Carol', 'Paid out by');
+      await choose('Not now');
+      expect(screen.queryByText('Pay Carol')).toBeNull();
+      expect(confirmBuyIns).not.toHaveBeenCalled();
+    });
   });
 
   test('the host turns credit on mid-game from the settings', async () => {
@@ -599,9 +696,9 @@ describe('a co-host', () => {
     expect(screen.getByText('Waiting for the host to approve: $10.00 buy-in and cash-out')).toBeTruthy();
     await fireEvent.press(screen.getByRole('tab', { name: 'Host 1' }));
     expect(screen.queryByRole('button', { name: "Approve Carol's buy-in" })).toBeNull();
-    (approveBuyIns as jest.Mock).mockClear();
+    (confirmBuyIns as jest.Mock).mockClear();
     await fireEvent.press(screen.getByRole('button', { name: "Approve Alice's buy-in" }));
-    await waitFor(() => expect(approveBuyIns).toHaveBeenCalledWith('p1'));
+    await waitFor(() => expect(confirmBuyIns).toHaveBeenCalledWith(['b1'], true));
   });
 });
 
@@ -669,7 +766,7 @@ describe('ending the night', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'End session' }));
     await fireEvent.changeText(screen.getByLabelText("Alice's final chips"), '10');
     expect(screen.getByRole('button', { name: 'Continue' }).props.accessibilityState.disabled).toBe(true);
-    await fireEvent.press(screen.getAllByRole('button', { name: "Approve Carol's buy-in" }).slice(-1)[0]);
+    await fireEvent.press(screen.getAllByRole('button', { name: "Approve Carol's buy-in" })[0]);
     await waitFor(() => expect(approveBuyIns).toHaveBeenCalledWith('p2'));
   });
 

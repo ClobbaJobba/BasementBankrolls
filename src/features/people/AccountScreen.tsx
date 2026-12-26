@@ -1,4 +1,4 @@
-import { router, Stack, useFocusEffect } from 'expo-router';
+import { router, Stack, useFocusEffect, type Href } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ActionSheetIOS, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -10,6 +10,7 @@ import type { Profile } from '../../api/types';
 import { useAuth } from '../../lib/auth';
 import { useAsync } from '../../lib/useAsync';
 import { Avatar } from '../../ui/Avatar';
+import { FormGroup } from '../../ui/FormGroup';
 import { HeaderTextButton } from '../../ui/HeaderTextButton';
 import { Screen } from '../../ui/Screen';
 import { TextField } from '../../ui/TextField';
@@ -21,8 +22,8 @@ const openProfile = (id: string) => router.push(`/user/${id}`);
 
 /**
  * Edit profile (route /account, opened from Edit profile on your own profile page, or your own
- * row on the Players tab): your picture (tap it to change), your display name and your bio (Save is in the header), and Follow requests
- * when any are waiting. Friends, following and followers are on the Players tab.
+ * row on the Players tab): your picture (tap it to change), your display name and your bio (Save is in the header),
+ * Ways to pay you, and Follow requests when any are waiting. Friends, following and followers are on the Players tab.
  */
 export function AccountScreen() {
   const { profile, refreshProfile } = useAuth();
@@ -82,6 +83,21 @@ export function AccountScreen() {
         </View>
       ) : null}
       {profile ? <ProfileForm key={profile.id} profile={profile} onSaved={refreshProfile} /> : null}
+
+      <FormGroup>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Ways to pay you"
+          onPress={() => router.push('/ways-to-pay' as Href)}
+          style={({ pressed }) => [styles.pay, pressed && styles.pressed]}
+        >
+          <View style={styles.meText}>
+            <Text style={styles.payTitle}>Ways to pay you</Text>
+            <Text style={styles.sub}>Your Venmo and Zelle, for friends and games</Text>
+          </View>
+          <Text style={styles.chevron}>›</Text>
+        </Pressable>
+      </FormGroup>
 
       {incoming.length > 0 ? (
         <Pressable
@@ -169,6 +185,10 @@ const styles = StyleSheet.create({
   meText: { flex: 1, gap: 2 },
   name: { color: colors.text, fontSize: 22, fontWeight: '800' },
   sub: { color: colors.muted, fontSize: 14 },
+  pay: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: space.sm + 4 },
+  payTitle: { color: colors.text, fontSize: 16, fontWeight: '600' },
+  chevron: { color: colors.muted, fontSize: 22 },
+  pressed: { opacity: 0.6 },
   requests: {
     flexDirection: 'row',
     justifyContent: 'space-between',

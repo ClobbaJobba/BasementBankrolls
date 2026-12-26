@@ -1,7 +1,7 @@
 import { addKnownErrors, unwrap } from '../../api/rpc';
 import type { BuyIn, PokerEdit, SessionPlayer } from '../../api/types';
 import { supabase } from '../../lib/supabase';
-import type { PaidBy } from './bank';
+import type { PaidBy, PaidVia } from './bank';
 import type { ChipCounts } from './chips';
 import type { PokerData } from './data';
 
@@ -15,7 +15,7 @@ export async function loadPoker(sessionId: string): Promise<PokerData> {
   const [buyIns, edits, bank, payouts, tabs] = await Promise.all([
     supabase
       .from('buy_ins')
-      .select('*, approver:profiles!buy_ins_approved_by_fkey(display_name), payment:buy_in_payments(paid_by)')
+      .select('*, approver:profiles!buy_ins_approved_by_fkey(display_name), payment:buy_in_payments(paid_by, via)')
       .eq('session_id', sessionId)
       .order('created_at')
       .then(unwrap),
@@ -33,14 +33,15 @@ export async function loadPoker(sessionId: string): Promise<PokerData> {
   };
 }
 
-/** A buy-in, with the chips handed out by colour when they were counted (they must be worth amountCents) and how it was paid if that's kept. */
-export async function addBuyIn(playerId: string, amountCents: number, chipCounts?: ChipCounts | null, paidBy?: PaidBy | null): Promise<BuyIn> {
+/** A buy-in, with the chips handed out by colour when they were counted (they must be worth amountCents) and how it was paid if that's kept: `via` when the player just paid through Venmo or Zelle. */
+export async function addBuyIn(playerId: string, amountCents: number, chipCounts?: ChipCounts | null, paidBy?: PaidBy | null, via?: PaidVia): Promise<BuyIn> {
   return unwrap(
     await supabase.rpc('add_buy_in', {
       p_player: playerId,
       p_amount_cents: amountCents,
       ...(chipCounts ? { p_chip_counts: chipCounts } : {}),
       ...(paidBy ? { p_paid_by: paidBy } : {}),
+      ...(via ? { p_via: via } : {}),
     }),
   );
 }
@@ -94,7 +95,15 @@ export async function approveCashOut(playerId: string): Promise<SessionPlayer> {
   return unwrap(await supabase.rpc('approve_cash_out', { p_player: playerId }));
 }
 
-/** The host approves every pending buy-in of one player. Returns how many were approved. */
+/** The host approves every pending buy-in of one player (a co-host, all but the ones paid by app). Returns how many were approved. */
 export async function approveBuyIns(playerId: string): Promise<number> {
   return unwrap(await supabase.rpc('approve_buy_ins', { p_player: playerId }));
+}
+
+/**
+ * Answers waiting buy-ins, all of them or none: approves them, or says the money for ones paid
+ * by app never arrived, which leaves them counting but owed. Only the host can answer those.
+ */
+export async function confirmBuyIns(buyInIds: string[], arrived: boolean): Promise<void> {
+  unwrap(await supabase.rpc('confirm_buy_ins', { p_buy_ins: buyInIds, p_arrived: arrived }));
 }

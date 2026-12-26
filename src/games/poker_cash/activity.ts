@@ -1,4 +1,5 @@
 import type { BuyIn, PokerEdit, SessionPlayer } from '../../api/types';
+import { isUnconfirmed } from './bank';
 
 export type PokerActivityKind = 'buy_in' | 'rebuy' | 'cash_out' | 'buy_in_removed' | 'cash_out_changed' | 'ended_with_difference';
 
@@ -20,6 +21,8 @@ export interface PokerActivity {
   at: string | null;
   /** Still waiting for the host's approval. */
   pending: boolean;
+  /** Waiting because it was paid by app and the money hasn't been checked. */
+  unconfirmed?: boolean;
   /** Who approved it, or who made a correction. Null when it isn't known. */
   by: string | null;
 }
@@ -47,6 +50,7 @@ export function pokerActivity(players: SessionPlayer[], buyIns: BuyIn[], edits: 
       amountCents: b.amount_cents,
       at: b.created_at,
       pending: !b.approved,
+      ...(isUnconfirmed(b) ? { unconfirmed: true } : {}),
       by: b.approver?.display_name ?? null,
     });
     seen.add(player.id);

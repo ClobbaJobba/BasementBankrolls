@@ -100,6 +100,7 @@ export function SessionScreen() {
     currency,
     me,
     isOwner,
+    hostName: ownerName,
     isCohost,
     myUserId: profile?.id ?? null,
     groupRole: myRole.data ?? null,
@@ -225,14 +226,17 @@ export function SessionScreen() {
       (index) => {
         const next = candidates[index];
         if (!next) return;
-        transferSessionOwner(session.id, next.userId).then(live.refresh, (e: unknown) =>
+        transferSessionOwner(session.id, next.userId).then(live.refresh, (e: unknown) => {
+          const { code } = toApiError(e);
           Alert.alert(
             "Couldn't hand over the session",
-            toApiError(e).code === 'invalid_new_owner'
+            code === 'invalid_new_owner'
               ? `${next.name} has cashed out or left the group. Pick someone still playing, or a co-host.`
-              : 'Check your connection and try again.',
-          ),
-        );
+              : code === 'payments_not_confirmed'
+                ? 'Some payments to you aren’t confirmed yet. Confirm them on the Host tab first.'
+                : 'Check your connection and try again.',
+          );
+        });
       },
     );
   }
@@ -373,7 +377,7 @@ export function SessionScreen() {
         session.tracks_debts ? (
           <Button title="What you owe and are owed" variant="secondary" onPress={() => router.push(`/group/${session.group_id}/debts` as Href)} />
         ) : null
-      ) : settle && !isLive ? <SettleUpCard title={title} players={players} results={results} currency={currency} onOpenDebts={session.tracks_debts ? () => router.push(`/group/${session.group_id}/debts` as Href) : undefined} /> : null}
+      ) : settle && !isLive ? <SettleUpCard title={title} sessionId={session.id} groupId={session.group_id} myUserId={profile?.id ?? null} players={players} results={results} currency={currency} onOpenDebts={session.tracks_debts ? () => router.push(`/group/${session.group_id}/debts` as Href) : undefined} /> : null}
       {!isLive && me && !logged ? (
         <Button
           title={me.log ? 'Your night: notes and photos' : 'How did your night go? Add notes and photos'}

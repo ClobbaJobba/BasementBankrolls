@@ -21,7 +21,7 @@ export function endErrorMessage(code: string, detail?: string, currency = 'USD')
     case 'players_not_cashed_out':
       return `Still waiting on cash-outs from: ${detail ?? 'some players'}. Enter them on each player's card (0 if they busted).`;
     case 'buy_ins_not_approved':
-      return `Approve the buy-ins from: ${detail ?? 'some players'}. Tap Approve buy-ins on each player's card.`;
+      return `Approve or confirm the buy-ins from: ${detail ?? 'some players'}. They're on the Host tab.`;
     case 'ledger_mismatch':
       return differenceMessage(Number(detail ?? 0), currency);
     case 'no_players':

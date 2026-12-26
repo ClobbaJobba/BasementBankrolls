@@ -51,14 +51,14 @@ isOneToOne: false
                   ]
                 },"buy_in_payments": {
                   Row: {
-                    "buy_in_id": string,"created_at": string,"paid_by": string,"player_id": string,"session_id": string
+                    "bounced": boolean,"buy_in_id": string,"created_at": string,"paid_by": string,"player_id": string,"session_id": string,"via": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "buy_in_id": string,"created_at"?: string,"paid_by": string,"player_id": string,"session_id": string
+                    "bounced"?: boolean,"buy_in_id": string,"created_at"?: string,"paid_by": string,"player_id": string,"session_id": string,"via"?: string | null
                   }
                   Update: {
-                    "buy_in_id"?: string,"created_at"?: string,"paid_by"?: string,"player_id"?: string,"session_id"?: string
+                    "bounced"?: boolean,"buy_in_id"?: string,"created_at"?: string,"paid_by"?: string,"player_id"?: string,"session_id"?: string,"via"?: string | null
                   }
                   Relationships: [
                     {
@@ -445,6 +445,26 @@ isOneToOne: false
       foreignKeyName: "hidden_groups_user_id_fkey"
       columns: ["user_id"]
 isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"payment_accounts": {
+                  Row: {
+                    "updated_at": string,"user_id": string,"venmo": string | null,"zelle": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "updated_at"?: string,"user_id": string,"venmo"?: string | null,"zelle"?: string | null
+                  }
+                  Update: {
+                    "updated_at"?: string,"user_id"?: string,"venmo"?: string | null,"zelle"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "payment_accounts_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: true
       referencedRelation: "profiles"
       referencedColumns: ["id"]
     }
@@ -1049,7 +1069,7 @@ isOneToOne: false
 "sessions_played": number
             }[] },
 "add_buy_in":
-{ Args: { "p_amount_cents": number,"p_chip_counts"?: Json,"p_paid_by"?: string,"p_player": string }; Returns: {
+{ Args: { "p_amount_cents": number,"p_chip_counts"?: Json,"p_paid_by"?: string,"p_player": string,"p_via"?: string }; Returns: {
               "amount_cents": number,
 "approved": boolean,
 "approved_by": string | null,
@@ -1102,6 +1122,9 @@ isOneToOne: false
                            },
 "approve_buy_ins":
 { Args: { "p_player": string }; Returns: number
+                           },
+"confirm_buy_ins":
+{ Args: { "p_arrived": boolean,"p_buy_ins": string[] }; Returns: undefined
                            },
 "approve_cash_out":
 { Args: { "p_player": string }; Returns: {
@@ -1667,6 +1690,9 @@ isOneToOne: false
                            },
 "set_avatar":
 { Args: { "p_path": string | null }; Returns: undefined
+                           },
+"set_payment_accounts":
+{ Args: { "p_venmo": string; "p_zelle": string }; Returns: undefined
                            },
 "set_bio":
 { Args: { "p_bio": string }; Returns: string | null
