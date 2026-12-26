@@ -777,14 +777,14 @@ isOneToOne: false
                   ]
                 },"poker_edits": {
                   Row: {
-                    "created_at": string,"edited_by": string | null,"edited_by_name": string,"id": string,"kind": string,"new_cents": number | null,"old_cents": number | null,"player_id": string | null,"session_id": string
+                    "approved_by_name": string | null,"created_at": string,"edited_by": string | null,"edited_by_name": string,"entered_at": string | null,"id": string,"kind": string,"new_cents": number | null,"old_cents": number | null,"player_id": string | null,"session_id": string,"was_approved": boolean | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"edited_by"?: string | null,"edited_by_name": string,"id"?: string,"kind": string,"new_cents"?: number | null,"old_cents"?: number | null,"player_id"?: string | null,"session_id": string
+                    "approved_by_name"?: string | null,"created_at"?: string,"edited_by"?: string | null,"edited_by_name": string,"entered_at"?: string | null,"id"?: string,"kind": string,"new_cents"?: number | null,"old_cents"?: number | null,"player_id"?: string | null,"session_id": string,"was_approved"?: boolean | null
                   }
                   Update: {
-                    "created_at"?: string,"edited_by"?: string | null,"edited_by_name"?: string,"id"?: string,"kind"?: string,"new_cents"?: number | null,"old_cents"?: number | null,"player_id"?: string | null,"session_id"?: string
+                    "approved_by_name"?: string | null,"created_at"?: string,"edited_by"?: string | null,"edited_by_name"?: string,"entered_at"?: string | null,"id"?: string,"kind"?: string,"new_cents"?: number | null,"old_cents"?: number | null,"player_id"?: string | null,"session_id"?: string,"was_approved"?: boolean | null
                   }
                   Relationships: [
                     {
@@ -1560,6 +1560,9 @@ isOneToOne: false
                            },
 "profile_view":
 { Args: { "p_user": string }; Returns: Json
+                           },
+"undo_cash_out":
+{ Args: { "p_player": string }; Returns: undefined
                            },
 "remove_buy_in":
 { Args: { "p_buy_in": string }; Returns: undefined

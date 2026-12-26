@@ -11,25 +11,30 @@ import { activityTime, activityVerb, pokerActivity, type PokerActivity } from '.
 export const ACTIVITY_PREVIEW = 5;
 
 /**
- * The line under an activity: who approved it (left out when it's their own number), or who
- * made the correction. Everyone at the table sees these, so a changed number is never a surprise.
+ * The lines under an activity: who approved it (left out when it's their own number) and who
+ * undid it, or who made the correction. Everyone at the table sees these, so a changed number is
+ * never a surprise.
  */
-export function activityNote(e: PokerActivity, money: (cents: number) => string): string | null {
+export function activityNotes(e: PokerActivity, money: (cents: number) => string): string[] {
   switch (e.kind) {
     case 'buy_in_removed':
-      return `Removed by ${e.by}`;
+      return [`Removed by ${e.by}`];
     case 'cash_out_changed':
-      return `Changed by ${e.by}`;
+      return [`Changed by ${e.by}`];
     case 'ended_with_difference':
-      return `Cash-outs were ${money(Math.abs(e.amountCents))} ${e.amountCents > 0 ? 'more' : 'less'} than the buy-ins. No results were changed.`;
+      return [`Cash-outs were ${money(Math.abs(e.amountCents))} ${e.amountCents > 0 ? 'more' : 'less'} than the buy-ins. No results were changed.`];
     default:
-      return e.by && e.by !== e.player?.display_name ? `Approved by ${e.by}` : null;
+      return [
+        ...(e.by && !e.pending && e.by !== e.player?.display_name ? [`Approved by ${e.by}`] : []),
+        ...(e.undone ? [`${e.undone.declined ? 'Declined' : 'Undone'} by ${e.undone.by}`] : []),
+      ];
   }
 }
 
 /**
  * The session's buy-ins, rebuys, cash-outs and corrections, newest first, each with its time. `full`
- * is the session's Activity tab: every line, no title, and a line when there's nothing yet.
+ * is the session's Activity tab: every line, no title, and a line when there's nothing yet. Tapping
+ * a line `undoOf` gives an action for runs it, and this is the only place to undo anything.
  */
 export function ActivityLog({
   players,
@@ -39,6 +44,7 @@ export function ActivityLog({
   startedAt,
   myPlayerId,
   full = false,
+  undoOf,
 }: {
   players: SessionPlayer[];
   buyIns: BuyIn[];
@@ -47,6 +53,8 @@ export function ActivityLog({
   startedAt: string;
   myPlayerId?: string | null;
   full?: boolean;
+  /** What tapping a line does, or null when it isn't yours to undo. */
+  undoOf?(entry: PokerActivity): (() => void) | null;
 }) {
   const [showAll, setShowAll] = useState(false);
   const events = pokerActivity(players, buyIns, edits);
@@ -58,28 +66,44 @@ export function ActivityLog({
       </Card>
     ) : null;
   }
+  const undoes = new Map(events.map((e) => [e.key, (!e.undone && undoOf?.(e)) || null]));
+  const canUndo = [...undoes.values()].some((u) => u !== null);
   const shown = showAll || full ? events : events.slice(0, ACTIVITY_PREVIEW);
 
   return (
     <View style={styles.wrap}>
       {full ? null : <SectionTitle>Activity</SectionTitle>}
       <Card>
+        {canUndo ? <Text style={styles.note}>Tap a buy-in or cash-out to undo it.</Text> : null}
         {shown.map((e) => {
           const name = !e.player ? (e.by ?? 'The host') : e.player.id === myPlayerId ? 'You' : e.player.display_name;
-          const note = activityNote(e, money);
+          const notes = activityNotes(e, money);
+          const undo = undoes.get(e.key);
           const amount = e.kind === 'ended_with_difference' ? formatMoney(e.amountCents, currency, { sign: true }) : money(e.amountCents);
           return (
-            <View key={e.key} style={styles.line} accessibilityLabel={`${name} ${activityVerb(e.kind)} ${e.oldCents !== undefined ? `from ${money(e.oldCents)} to ` : ''}${amount}${note ? `. ${note}` : ''}`}>
+            <Pressable
+              key={e.key}
+              disabled={!undo}
+              onPress={undo ?? undefined}
+              accessibilityRole={undo ? 'button' : undefined}
+              accessibilityHint={undo ? 'Undoes it' : undefined}
+              style={({ pressed }) => [styles.line, pressed && styles.pressed]}
+              accessibilityLabel={`${name} ${activityVerb(e.kind)} ${e.oldCents !== undefined ? `from ${money(e.oldCents)} to ` : ''}${amount}${notes.map((n) => `. ${n}`).join('')}`}
+            >
               <Text style={styles.time}>{e.at ? activityTime(e.at, startedAt) : '–'}</Text>
               <View style={styles.body}>
                 <Text style={styles.text}>
                   <Text style={styles.name}>{name}</Text>
                   {` ${activityVerb(e.kind)}`}
                 </Text>
-                {note && !e.pending ? <Text style={styles.note}>{note}</Text> : null}
+                {notes.map((n) => (
+                  <Text key={n} style={styles.note}>
+                    {n}
+                  </Text>
+                ))}
                 {e.pending ? <Text style={styles.pending}>{e.unconfirmed ? 'Unconfirmed' : 'Waiting for approval'}</Text> : null}
               </View>
-              <Text style={[styles.amount, e.kind === 'cash_out' && styles.out, e.kind === 'buy_in_removed' && styles.crossed]}>
+              <Text style={[styles.amount, e.kind === 'cash_out' && styles.out, (e.undone || e.kind === 'buy_in_removed') && styles.crossed]}>
                 {e.oldCents !== undefined ? (
                   <>
                     <Text style={styles.crossed}>{money(e.oldCents)}</Text>{' '}
@@ -87,7 +111,7 @@ export function ActivityLog({
                 ) : null}
                 {amount}
               </Text>
-            </View>
+            </Pressable>
           );
         })}
         {!full && events.length > ACTIVITY_PREVIEW ? (
@@ -104,6 +128,7 @@ const styles = StyleSheet.create({
   wrap: { gap: space.sm },
   line: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm, paddingVertical: 2 },
   time: { color: colors.muted, fontSize: 14, minWidth: 64, fontVariant: ['tabular-nums'] },
+  pressed: { opacity: 0.6 },
   body: { flex: 1 },
   text: { color: colors.text, fontSize: 15 },
   name: { fontWeight: '700' },

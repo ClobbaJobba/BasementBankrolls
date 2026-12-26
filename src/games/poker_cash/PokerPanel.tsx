@@ -27,6 +27,7 @@ import {
   changeBank,
   confirmBuyIns,
   removeBuyIn,
+  undoCashOut,
   setBuyInPaidBy,
   setCashOut,
   setCashOutPaid,
@@ -35,7 +36,7 @@ import {
   takeFromPayout,
 } from "./api";
 import { ActivityLog } from "./ActivityLog";
-import { activityTime } from "./activity";
+import { activityTime, type PokerActivity } from "./activity";
 import { availableNow, bankNow, cashOutWithDebt, creditLeft, isUnconfirmed, lastPaidBy, owedOn, paidByLabel, paidByOf, richestWay, viaLabel, type MoneyWay, type PaidBy } from "./bank";
 import { bankHolding, isWaiting } from "./bankChange";
 import { BankCard } from "./BankCard";
@@ -241,7 +242,6 @@ export function PokerPanel(view: SessionView) {
     const cashOutPending = line.cashOut !== null && !line.approved;
     // Once a number is approved, only someone who could approve it can change it.
     const lastBuyIn = line.buyIns[line.buyIns.length - 1];
-    const canUndoBuyIn = !!lastBuyIn && (approves || !lastBuyIn.approved);
     const canCashOut = approves || !line.approved;
     const owed = owedOn(line.buyIns);
     const cashOutTitle = line.cashOut === null ? "Cash out" : "Change cash-out";
@@ -489,12 +489,6 @@ export function PokerPanel(view: SessionView) {
         },
       ]);
     };
-    const undoAction = () =>
-      Alert.alert("Remove last buy-in?", isUnconfirmed(lastBuyIn) && isMe ? `${money(lastBuyIn.amount_cents)}. If you already sent the money, ask for it back.` : money(lastBuyIn.amount_cents), [
-        { text: "Cancel", style: "cancel" },
-        { text: "Remove", style: "destructive", onPress: () => void act(() => removeBuyIn(lastBuyIn.id)) },
-      ]);
-
     // They've paid up: every buy-in they owed for is marked with how they paid.
     const paidUp = async () => {
       const how = await askPaidBy(`How did ${line.player.display_name} pay?`, payable);
@@ -542,11 +536,9 @@ export function PokerPanel(view: SessionView) {
       menu.push({ label: "Add buy-in", run: () => void buyInAction() });
       menu.push({ label: line.cashOut === null ? "Cash out" : "Edit cash-out", run: () => void cashOutAction() });
       menu.push(...bankItems);
-      if (canUndoBuyIn) menu.push({ label: "Undo last buy-in", run: undoAction, destructive: true });
       if (canRemoveSeat) menu.push({ label: "Take off the table", run: removeSeat, destructive: true });
     } else if (isOwner && canEdit) {
       menu.push(...bankItems);
-      if (canUndoBuyIn) menu.push({ label: "Undo last buy-in", run: undoAction, destructive: true });
     }
     const showMenu = () => {
       const options = [...menu.map((m) => m.label), "Cancel"];
@@ -568,7 +560,7 @@ export function PokerPanel(view: SessionView) {
       cashOutPending ? "cash-out" : null,
     ].filter((w): w is string => w !== null);
 
-    return { line, isMe, canEdit, name, waiting, unconfirmedCents, menu, showMenu, buyInAction, cashOutAction, undoAction, approveOut, canCashOut, canUndoBuyIn, cashOutTitle, canRemoveSeat, removeSeat };
+    return { line, isMe, canEdit, approves, name, waiting, unconfirmedCents, menu, showMenu, buyInAction, cashOutAction, approveOut, canCashOut, cashOutTitle, canRemoveSeat, removeSeat };
   }
 
   const seats = summary.lines.map(seat);
@@ -717,11 +709,6 @@ export function PokerPanel(view: SessionView) {
               <Text style={styles.pending}>{`Unconfirmed: ${money(mine.unconfirmedCents)}. It counts already, and ${bankName} confirms it once the money arrives.`}</Text>
             ) : null}
             {debtLine(mine.line, money, tabs[mine.line.player.id], !live) ? <Text style={styles.pending}>{debtLine(mine.line, money, tabs[mine.line.player.id], !live)}</Text> : null}
-            {mine.canUndoBuyIn && !isOwner ? (
-              <Pressable accessibilityRole="button" accessibilityLabel="Undo buy-in" onPress={mine.undoAction} hitSlop={8}>
-                <Text style={styles.link}>Undo buy-in</Text>
-              </Pressable>
-            ) : null}
             {mine.canRemoveSeat ? (
               <Pressable accessibilityRole="button" accessibilityLabel={isOwner ? "Give up your seat" : "Leave session"} onPress={mine.removeSeat} hitSlop={8}>
                 <Text style={styles.link}>{isOwner ? "Not playing? Give up your seat" : "Joined by mistake? Leave session"}</Text>
@@ -830,10 +817,29 @@ export function PokerPanel(view: SessionView) {
           ) : null}
         </>
       ) : (
-        <ActivityLog players={players} buyIns={buyIns} edits={edits} currency={currency} startedAt={session.started_at} myPlayerId={me?.id} full />
+        <ActivityLog players={players} buyIns={buyIns} edits={edits} currency={currency} startedAt={session.started_at} myPlayerId={me?.id} undoOf={undoOf} full />
       )}
     </View>
   );
+
+  /** Undoing a line of the activity: your own until it's approved, then whoever could approve it. */
+  function undoOf(e: PokerActivity): (() => void) | null {
+    const st = seats.find((x) => x.line.player.id === e.player?.id);
+    if (!st || !st.canEdit) return null;
+    const whose = st.isMe ? "your" : `${st.line.player.display_name}'s`;
+    const ask = (what: string, message: string, undo: () => Promise<unknown>) => () =>
+      Alert.alert(`Undo ${whose} ${money(e.amountCents)} ${what}?`, message, [
+        { text: "Cancel", style: "cancel" },
+        { text: "Undo", style: "destructive", onPress: () => void act(undo) },
+      ]);
+    if (e.kind === "cash_out") {
+      if (!live || !(st.approves || !st.line.approved)) return null;
+      return ask("cash-out", `${st.isMe ? "You're" : `${st.line.player.display_name} is`} back in the game. If it was already paid out, the money has to come back.`, () => undoCashOut(st.line.player.id));
+    }
+    const buyIn = st.line.buyIns.find((b) => b.id === e.key);
+    if (!buyIn || !(st.approves || !buyIn.approved)) return null;
+    return ask(e.kind === "rebuy" ? "rebuy" : "buy-in", "It no longer counts. If it was already paid, the money has to go back.", () => removeBuyIn(buyIn.id));
+  }
 
   /** Asks once, then confirms every payment waiting. */
   function allArrived() {
@@ -1023,6 +1029,8 @@ function messageFor(code: string): string {
       return "That's under this game's minimum buy-in. The host can add it for you.";
     case "no_cash_out":
       return "There is no cash-out to approve yet.";
+    case "playing_elsewhere":
+      return "They're playing in another game now, so this cash-out can't be undone.";
     case "already_approved":
       return "The host has approved this, so only the host can change it now.";
     default:

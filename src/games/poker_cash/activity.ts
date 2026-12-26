@@ -23,15 +23,17 @@ export interface PokerActivity {
   pending: boolean;
   /** Waiting because it was paid by app and the money hasn't been checked. */
   unconfirmed?: boolean;
+  /** Set when it was undone, or declined before it was approved. It no longer counts. */
+  undone?: { by: string; declined: boolean };
   /** Who approved it, or who made a correction. Null when it isn't known. */
   by: string | null;
 }
 
 /**
  * Every buy-in, rebuy and cash-out in a session, newest first. A player's first buy-in is
- * their buy-in and every later one a rebuy. Corrections get their own lines: a removed
- * buy-in, a changed cash-out (whose own line shows what stands now, at its original time),
- * and ending with a difference. Cash-outs without a time (entered before times were kept)
+ * their buy-in and every later one a rebuy. One that was undone keeps its place, with who undid
+ * it. Corrections get their own lines: a changed cash-out (whose own line shows what stands now, at its original time),
+ * and ending with a difference (and a buy-in removed before undone ones kept their line). Cash-outs without a time (entered before times were kept)
  * go last.
  */
 export function pokerActivity(players: SessionPlayer[], buyIns: BuyIn[], edits: PokerEdit[] = []): PokerActivity[] {
@@ -39,8 +41,16 @@ export function pokerActivity(players: SessionPlayer[], buyIns: BuyIn[], edits: 
   const events: PokerActivity[] = [];
 
   const seen = new Set<string>();
-  const inOrder = [...buyIns].sort((a, b) => time(a.created_at) - time(b.created_at));
-  for (const b of inOrder) {
+  const undoneBuyIns = edits.filter((e) => e.kind === 'buy_in_removed' && e.entered_at);
+  const inOrder = [...buyIns.map((b) => ({ at: b.created_at, b })), ...undoneBuyIns.map((u) => ({ at: u.entered_at!, u }))].sort((x, y) => time(x.at) - time(y.at));
+  for (const entry of inOrder) {
+    if ('u' in entry) {
+      const player = byId.get(entry.u.player_id ?? '');
+      // It doesn't count, so the next one can still be their first.
+      if (player) events.push(undoneLine(entry.u, player, seen.has(player.id) ? 'rebuy' : 'buy_in'));
+      continue;
+    }
+    const { b } = entry;
     const player = byId.get(b.player_id);
     if (!player) continue;
     events.push({
@@ -70,6 +80,12 @@ export function pokerActivity(players: SessionPlayer[], buyIns: BuyIn[], edits: 
   }
 
   for (const e of edits) {
+    if (undoneBuyIns.includes(e)) continue;
+    if (e.kind === 'cash_out_undone') {
+      const player = byId.get(e.player_id ?? '');
+      if (player) events.push(undoneLine(e, player, 'cash_out'));
+      continue;
+    }
     events.push({
       key: `edit-${e.id}`,
       kind: e.kind as PokerActivityKind,
@@ -91,6 +107,19 @@ export function pokerActivity(players: SessionPlayer[], buyIns: BuyIn[], edits: 
       return time(b.e.at) - time(a.e.at) || rank(b.e) - rank(a.e) || b.i - a.i;
     })
     .map(({ e }) => e);
+}
+
+function undoneLine(e: PokerEdit, player: SessionPlayer, kind: PokerActivityKind): PokerActivity {
+  return {
+    key: `edit-${e.id}`,
+    kind,
+    player,
+    amountCents: e.old_cents ?? 0,
+    at: e.entered_at,
+    pending: false,
+    by: e.approved_by_name,
+    undone: { by: e.edited_by_name, declined: !e.was_approved && e.edited_by !== player.user_id },
+  };
 }
 
 /** What happened, to go after a name: "bought in", "rebought", "cashed out". */

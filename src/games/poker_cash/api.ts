@@ -6,7 +6,7 @@ import type { ChipCounts } from './chips';
 import type { SentVia } from './bankChange';
 import type { BankChange, PokerData } from './data';
 
-addKnownErrors(['invalid_amount', 'session_ended', 'not_in_session', 'not_found', 'wrong_game', 'no_cash_out', 'already_approved', 'invalid_chips', 'buy_in_above_max', 'buy_in_below_min', 'own_numbers', 'invalid_paid_by', 'payment_not_accepted', 'session_not_live', 'invalid_settings', 'over_credit_limit', 'bank_changing', 'payments_not_confirmed', 'invalid_user']);
+addKnownErrors(['invalid_amount', 'session_ended', 'not_in_session', 'not_found', 'wrong_game', 'no_cash_out', 'already_approved', 'invalid_chips', 'buy_in_above_max', 'buy_in_below_min', 'own_numbers', 'invalid_paid_by', 'payment_not_accepted', 'session_not_live', 'invalid_settings', 'over_credit_limit', 'bank_changing', 'payments_not_confirmed', 'invalid_user', 'playing_elsewhere']);
 
 /**
  * A session's buy-ins (with who approved each and, where you may see it, how it was paid),
@@ -90,6 +90,7 @@ export async function setCashOuts(sessionId: string, cashOuts: { playerId: strin
   unwrap(await supabase.rpc('set_cash_outs', { p_session: sessionId, p_cash_outs: cashOuts.map((c) => ({ player: c.playerId, cents: c.cents })) }));
 }
 
+/** Undoes a buy-in, or declines one that's waiting. It keeps its line in the activity, saying who did. */
 export async function removeBuyIn(buyInId: string): Promise<void> {
   unwrap(await supabase.rpc('remove_buy_in', { p_buy_in: buyInId }));
 }
@@ -102,6 +103,11 @@ export async function setCashOut(playerId: string, amountCents: number, chipCoun
   return unwrap(
     await supabase.rpc('set_cash_out', { p_player: playerId, p_amount_cents: amountCents, ...(chipCounts ? { p_chip_counts: chipCounts } : {}) }),
   );
+}
+
+/** Takes a cash-out back while the session is live, so the player is in the game again. */
+export async function undoCashOut(playerId: string): Promise<void> {
+  unwrap(await supabase.rpc('undo_cash_out', { p_player: playerId }));
 }
 
 /** The host approves a cash-out a player submitted. */
