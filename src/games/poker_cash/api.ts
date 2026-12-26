@@ -3,16 +3,17 @@ import type { BuyIn, PokerEdit, SessionPlayer } from '../../api/types';
 import { supabase } from '../../lib/supabase';
 import type { PaidBy, PaidVia } from './bank';
 import type { ChipCounts } from './chips';
-import type { PokerData } from './data';
+import type { SentVia } from './bankChange';
+import type { BankChange, PokerData } from './data';
 
-addKnownErrors(['invalid_amount', 'session_ended', 'not_in_session', 'not_found', 'wrong_game', 'no_cash_out', 'already_approved', 'invalid_chips', 'buy_in_above_max', 'buy_in_below_min', 'own_numbers', 'invalid_paid_by', 'payment_not_accepted', 'session_not_live', 'invalid_settings', 'over_credit_limit']);
+addKnownErrors(['invalid_amount', 'session_ended', 'not_in_session', 'not_found', 'wrong_game', 'no_cash_out', 'already_approved', 'invalid_chips', 'buy_in_above_max', 'buy_in_below_min', 'own_numbers', 'invalid_paid_by', 'payment_not_accepted', 'session_not_live', 'invalid_settings', 'over_credit_limit', 'bank_changing', 'payments_not_confirmed', 'invalid_user']);
 
 /**
  * A session's buy-ins (with who approved each and, where you may see it, how it was paid),
- * its corrections, how cash-outs were paid (where you may see it), and the bank's starting cash (null when it isn't set, or isn't yours to see).
+ * its corrections, how cash-outs were paid (where you may see it), and the bank changing hands.
  */
 export async function loadPoker(sessionId: string): Promise<PokerData> {
-  const [buyIns, edits, bank, payouts, tabs] = await Promise.all([
+  const [buyIns, edits, payouts, tabs, changes] = await Promise.all([
     supabase
       .from('buy_ins')
       .select('*, approver:profiles!buy_ins_approved_by_fkey(display_name), payment:buy_in_payments(paid_by, via)')
@@ -20,16 +21,34 @@ export async function loadPoker(sessionId: string): Promise<PokerData> {
       .order('created_at')
       .then(unwrap),
     supabase.from('poker_edits').select('*').eq('session_id', sessionId).order('created_at').then(unwrap),
-    supabase.from('session_banks').select('float_cents').eq('session_id', sessionId).then(unwrap),
     supabase.from('cash_out_payments').select('player_id, app_cents').eq('session_id', sessionId).then(unwrap),
     supabase.rpc('session_tabs', { p_session: sessionId }).then(unwrap),
+    supabase
+      .from('bank_changes')
+      .select('*, from:profiles!bank_changes_from_user_fkey(display_name), to:profiles!bank_changes_to_user_fkey(display_name)')
+      .eq('session_id', sessionId)
+      .neq('status', 'done')
+      .then(unwrap),
   ]);
+  const open = changes[0];
   return {
     buyIns: buyIns as BuyIn[],
     edits: edits as PokerEdit[],
-    floatCents: bank[0]?.float_cents ?? null,
     appPayouts: Object.fromEntries(payouts.map((p) => [p.player_id, p.app_cents])),
     tabs: Object.fromEntries(tabs.map((t) => [t.player_id, { limit: t.limit_cents, past: t.past_cents, taken: t.taken_cents }])),
+    bankChange: open
+      ? {
+          id: open.id,
+          fromUser: open.from_user,
+          fromName: open.from?.display_name ?? 'The bank',
+          toUser: open.to_user,
+          toName: open.to?.display_name ?? 'The new bank',
+          cents: open.amount_cents,
+          via: open.via,
+          makeHost: open.make_host,
+          status: open.status as BankChange['status'],
+        }
+      : null,
   };
 }
 
@@ -66,11 +85,6 @@ export async function setSessionPayments(sessionId: string, payments: readonly P
   unwrap(await supabase.rpc('set_session_payments', { p_session: sessionId, p_payments: [...payments] }));
 }
 
-/** The cash the bank started with (null forgets it). Host and co-hosts only. */
-export async function setBankFloat(sessionId: string, cents: number | null): Promise<void> {
-  unwrap(await supabase.rpc('set_bank_float', { p_session: sessionId, p_float_cents: cents }));
-}
-
 /** Everyone's final chips at once, for closing the table: all of them are saved or none are. */
 export async function setCashOuts(sessionId: string, cashOuts: { playerId: string; cents: number }[]): Promise<void> {
   unwrap(await supabase.rpc('set_cash_outs', { p_session: sessionId, p_cash_outs: cashOuts.map((c) => ({ player: c.playerId, cents: c.cents })) }));
@@ -95,15 +109,41 @@ export async function approveCashOut(playerId: string): Promise<SessionPlayer> {
   return unwrap(await supabase.rpc('approve_cash_out', { p_player: playerId }));
 }
 
-/** The host approves every pending buy-in of one player (a co-host, all but the ones paid by app). Returns how many were approved. */
+/** The host approves every pending buy-in of one player (anyone but the bank, all but the ones paid by app). Returns how many were approved. */
 export async function approveBuyIns(playerId: string): Promise<number> {
   return unwrap(await supabase.rpc('approve_buy_ins', { p_player: playerId }));
 }
 
 /**
  * Answers waiting buy-ins, all of them or none: approves them, or says the money for ones paid
- * by app never arrived, which leaves them counting but owed. Only the host can answer those.
+ * by app never arrived, which leaves them counting but owed. Only the bank can answer those.
  */
 export async function confirmBuyIns(buyInIds: string[], arrived: boolean): Promise<void> {
   unwrap(await supabase.rpc('confirm_buy_ins', { p_buy_ins: buyInIds, p_arrived: arrived }));
+}
+
+/**
+ * Hands the bank to someone else. Once anyone has bought in, they only become the bank when they
+ * say the money arrived. The bank or the host can ask, and only the host can give them the host too.
+ */
+export async function changeBank(sessionId: string, change: { to: string; cents: number; via: SentVia | null; makeHost: boolean }): Promise<void> {
+  unwrap(
+    await supabase.rpc('change_bank', {
+      p_session: sessionId,
+      p_to: change.to,
+      p_amount_cents: change.cents,
+      ...(change.via ? { p_via: change.via } : {}),
+      ...(change.makeHost ? { p_make_host: true } : {}),
+    }),
+  );
+}
+
+/** The new bank's answer: the money is here (done), it isn't yet, or they'd rather not. */
+export async function answerBankChange(changeId: string, answer: 'done' | 'not_arrived' | 'declined'): Promise<void> {
+  unwrap(await supabase.rpc('answer_bank_change', { p_change: changeId, p_answer: answer }));
+}
+
+/** Calls off a change of bank, or clears one that was declined. */
+export async function cancelBankChange(changeId: string): Promise<void> {
+  unwrap(await supabase.rpc('cancel_bank_change', { p_change: changeId }));
 }

@@ -75,7 +75,7 @@ select is(pg_temp.stands('d', 1000), 'cash approved', 'cash does not');
 -- The host answers.
 select pg_temp.act_as('a');
 select ok(pg_temp.sees('c'), 'the host sees how to pay out someone who bought in');
-select throws_ok($$ select public.transfer_session_owner(pg_temp.sid(), pg_temp.uid('b')) $$, 'P0001', 'payments_not_confirmed', 'the host answers them before handing over');
+select throws_ok($$ select public.change_bank(pg_temp.sid(), pg_temp.uid('b')) $$, 'P0001', 'payments_not_confirmed', 'the bank answers them before handing it over');
 select lives_ok($$ select public.confirm_buy_ins(array[pg_temp.bi('c', 5000), pg_temp.bi('d', 4000)], true) $$, 'both arrived');
 select is(pg_temp.stands('c', 5000), 'app venmo approved', 'confirmed');
 select public.set_cash_outs(pg_temp.sid(), jsonb_build_array(

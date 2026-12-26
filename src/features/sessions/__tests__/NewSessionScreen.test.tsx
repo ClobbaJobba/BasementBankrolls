@@ -27,7 +27,7 @@ jest.mock('../../../lib/auth', () => ({ useAuth: () => ({ profile: { id: 'me' } 
 let mockEditors = 'members';
 jest.mock('../../../api/groups', () => ({
   getGroup: () => Promise.resolve({ id: 'g1', currency: 'USD', preset_editors: mockEditors }),
-  listGroupMembers: () => Promise.resolve([{ userId: 'me', role: 'member' }]),
+  listGroupMembers: () => Promise.resolve([{ userId: 'me', role: 'member', displayName: 'Lucas' }, { userId: 'u2', role: 'member', displayName: 'Maya' }]),
 }));
 // The group's lists (shown first) hold the same presets and stacks as yours unless
 // mockGroupEmpty; mockNothingSaved empties both.
@@ -265,4 +265,18 @@ describe('with a plan', () => {
     expect(screen.queryByText('Are you playing?')).toBeNull();
     expect(mockUpdate).toHaveBeenCalledWith('n1', expect.objectContaining({ seats: 6, presetId: null }));
   });
+});
+
+test("the bank is you unless you pick someone else in the group", async () => {
+  await render(<NewSessionScreen />);
+  await fireEvent.press(await screen.findByRole('button', { name: 'Someone else' }));
+  await fireEvent.press(screen.getByRole('radio', { name: 'Maya' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Start session' }));
+  await waitFor(() => expect(start).toHaveBeenCalledWith('g1', expect.objectContaining({ bankUserId: 'u2' })));
+  // Settling up after has no bank.
+  await fireEvent.press(screen.getByRole('tab', { name: 'Settle up' }));
+  expect(screen.queryByRole('radio', { name: 'Maya' })).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: 'Start session' }));
+  await waitFor(() => expect(start).toHaveBeenCalledTimes(2));
+  expect(start.mock.calls[1][1]).not.toHaveProperty('bankUserId');
 });

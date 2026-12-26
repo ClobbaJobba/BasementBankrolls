@@ -11,10 +11,17 @@ export interface PaymentAccounts {
 
 /**
  * How to pay someone, or your own. Null when they haven't added anything, or you aren't
- * allowed to see it (only friends and people with money owed between them are).
+ * allowed to see it (friends can, and people with money to pay each other from a game).
  */
 export async function getPaymentAccounts(userId: string): Promise<PaymentAccounts | null> {
   return unwrap(await supabase.from('payment_accounts').select('venmo, zelle').eq('user_id', userId).maybeSingle());
+}
+
+/** The same for several people at once, by user id. Anyone with nothing you can see is left out. */
+export async function listPaymentAccounts(userIds: string[]): Promise<Record<string, PaymentAccounts>> {
+  if (userIds.length === 0) return {};
+  const rows = unwrap(await supabase.from('payment_accounts').select('user_id, venmo, zelle').in('user_id', userIds));
+  return Object.fromEntries(rows.map(({ user_id, ...accounts }) => [user_id, accounts]));
 }
 
 /** Saves your Venmo username and your Zelle phone or email. Blank clears one. */

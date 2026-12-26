@@ -2,7 +2,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(26);
+select plan(27);
 
 insert into auth.users (id, email)
   select ('00000000-0000-0000-0000-00000000000' || x)::uuid, x || '@test.local' from unnest(array['a','b','c','d']) x;
@@ -50,6 +50,8 @@ select public.approve_buy_ins(pg_temp.seat('c'));
 select throws_ok($$ select public.set_cash_out_paid(pg_temp.seat('c'), 0) $$, 'P0001', 'no_cash_out', 'nothing to pay out yet');
 select public.set_cash_out(pg_temp.seat('c'), 5000);
 select throws_ok($$ select public.set_cash_out_paid(pg_temp.seat('c'), 5001) $$, 'P0001', 'invalid_amount', 'not more than the cash-out');
+select throws_ok($$ select public.set_cash_out_paid(pg_temp.seat('c'), 5000) $$, 'P0001', 'payment_not_accepted', 'and not by app where that is not taken');
+select public.set_session_payments(pg_temp.sid(), '{cash,app,owed}');
 select lives_ok($$ select public.set_cash_out_paid(pg_temp.seat('c'), 5000) $$, 'the host marks it paid by app');
 select pg_temp.act_as('c');
 select is((select app_cents from public.cash_out_payments), 5000::bigint, 'the player sees how they were paid');

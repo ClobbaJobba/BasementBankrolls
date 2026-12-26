@@ -127,7 +127,17 @@ export function HomeScreen() {
   const waiting = toApprove.data;
   const upcoming = nights.data ?? [];
   const needs: NeedsYouItem[] = [
-    ...(waiting
+    ...(waiting?.asked
+      ? [
+          {
+            key: "asked",
+            title: waiting.asked,
+            detail: `At the table in ${waiting.groupName}`,
+            onPress: () => router.push(`/session/${waiting.sessionId}`),
+          },
+        ]
+      : []),
+    ...(waiting && waiting.count > 0
       ? [
           {
             key: "approve",
@@ -290,14 +300,17 @@ function SuggestedGroups() {
   );
 }
 
-/** What the live session you host or co-host is waiting on you for, or null when it's nothing (or not yours to run). */
-export async function countToApprove(myId: string | undefined): Promise<{ sessionId: string; groupName: string; count: number } | null> {
+/** What the live session you're in is waiting on you for: numbers to approve if you help run it, or something only you can answer, or null when it's nothing (or not yours to run). */
+export async function countToApprove(myId: string | undefined): Promise<{ sessionId: string; groupName: string; count: number; asked: string | null } | null> {
   const live = await getMyLiveSession();
   if (!live || !myId) return null;
   const data = await loadSession(live.sessionId);
-  if (data.session.owner_id !== myId && !data.cohosts.some((c) => c.userId === myId)) return null;
-  const count = gamesForSession(data.session).reduce((n, g) => n + (g.waitingOnHost?.({ ...data, myUserId: myId }) ?? 0), 0);
-  return count > 0 ? { sessionId: live.sessionId, groupName: live.groupName, count } : null;
+  const games = gamesForSession(data.session);
+  const view = { ...data, myUserId: myId };
+  const asked = games.map((g) => g.askedOfYou?.(view) ?? null).find((a) => a !== null) ?? null;
+  const runs = data.session.owner_id === myId || data.session.bank_id === myId || data.cohosts.some((c) => c.userId === myId);
+  const count = runs ? games.reduce((n, g) => n + (g.waitingOnHost?.(view) ?? 0), 0) : 0;
+  return count > 0 || asked ? { sessionId: live.sessionId, groupName: live.groupName, count, asked } : null;
 }
 
 /** The live session you're in (playing, or running it without a seat), Stats-hero style: the group, a LIVE badge, and a running clock. */

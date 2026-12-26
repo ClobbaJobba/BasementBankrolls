@@ -61,17 +61,20 @@ export interface PendingApproval {
 
 /**
  * Everything waiting on whoever runs the table, in seat order. The host's own numbers never
- * wait, and a co-host's own (`viewerUserId`) aren't theirs to approve. Nor are buy-ins paid by
- * app: the money went to the host, so only they can see whether it arrived.
+ * wait, and a co-host's own (`viewerUserId`) aren't theirs to approve. Buy-ins paid
+ * by app are only for the bank (`bankUserId`, the host unless they picked someone): the money went
+ * to them, so nobody else can see whether it arrived.
  */
-export function pendingApprovals(summary: PokerSummary, hostUserId: string | null, viewerUserId?: string | null): PendingApproval[] {
+export function pendingApprovals(summary: PokerSummary, hostUserId: string | null, viewerUserId?: string | null, bankUserId: string | null = hostUserId): PendingApproval[] {
   return summary.lines.flatMap((line) => {
-    if (line.player.user_id && (line.player.user_id === hostUserId || line.player.user_id === viewerUserId)) return [];
-    const buyIns = line.buyIns.filter((b) => !b.approved && !isUnconfirmed(b));
+    const isBank = !!line.player.user_id && line.player.user_id === bankUserId;
+    const sent = isBank ? [] : line.buyIns.filter(isUnconfirmed);
+    const payments = (viewerUserId === undefined || viewerUserId === bankUserId ? sent : []).map((b) => ({ line, kind: 'payment' as const, cents: b.amount_cents, buyIns: [b] }));
+    if (line.player.user_id && (line.player.user_id === hostUserId || line.player.user_id === viewerUserId)) return payments;
+    const buyIns = line.buyIns.filter((b) => !b.approved && !sent.includes(b));
     const cents = buyIns.reduce((sum, b) => sum + b.amount_cents, 0);
-    const payments = viewerUserId === undefined || viewerUserId === hostUserId ? line.buyIns.filter(isUnconfirmed) : [];
     return [
-      ...payments.map((b) => ({ line, kind: 'payment' as const, cents: b.amount_cents, buyIns: [b] })),
+      ...payments,
       ...(cents > 0 ? [{ line, kind: 'buy_in' as const, cents, buyIns }] : []),
       ...(line.cashOut !== null && !line.approved ? [{ line, kind: 'cash_out' as const, cents: line.cashOut, buyIns: [] }] : []),
     ];

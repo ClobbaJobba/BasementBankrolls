@@ -71,7 +71,8 @@ export function SessionScreen() {
   const isLive = session.status === 'live';
   const cohosts = live.data.cohosts;
   // A co-host helps run a live session: the same tools, minus their own approvals and ending it.
-  const isCohost = isLive && !isOwner && cohosts.some((c) => c.userId === profile?.id);
+  // So does whoever holds the bank.
+  const isCohost = isLive && !isOwner && !!profile && (cohosts.some((c) => c.userId === profile.id) || session.bank_id === profile.id);
   const runsIt = isOwner || isCohost;
   const canHandOver = isLive && (isOwner || myRole.data === 'owner' || myRole.data === 'admin');
   // The person who made the session (even after handing it over) or the group owner,
@@ -101,6 +102,8 @@ export function SessionScreen() {
     me,
     isOwner,
     hostName: ownerName,
+    bankName: live.data.bankName,
+    cohosts,
     isCohost,
     myUserId: profile?.id ?? null,
     groupRole: myRole.data ?? null,
@@ -220,9 +223,11 @@ export function SessionScreen() {
       Alert.alert('Nobody to hand over to', 'Only co-hosts, and players who are still playing (not cashed out), can take over the session.');
       return;
     }
+    // The money doesn't move with the host.
+    const bankStays = session.money_mode === 'bank' && (session.bank_id === null || session.bank_id === session.owner_id);
     const options = [...candidates.map((c) => c.name), 'Cancel'];
     ActionSheetIOS.showActionSheetWithOptions(
-      { title: 'Who runs the session now?', message: 'They can edit anyone\'s numbers and end the session.', options, cancelButtonIndex: candidates.length },
+      { title: 'Who runs the session now?', message: `They can edit anyone's numbers and end the session.${bankStays ? ` ${isOwner ? 'You stay' : `${live.data?.bankName ?? 'The host'} stays`} the bank until it's changed on the Host tab.` : ''}`, options, cancelButtonIndex: candidates.length },
       (index) => {
         const next = candidates[index];
         if (!next) return;
@@ -232,9 +237,7 @@ export function SessionScreen() {
             "Couldn't hand over the session",
             code === 'invalid_new_owner'
               ? `${next.name} has cashed out or left the group. Pick someone still playing, or a co-host.`
-              : code === 'payments_not_confirmed'
-                ? 'Some payments to you aren’t confirmed yet. Confirm them on the Host tab first.'
-                : 'Check your connection and try again.',
+              : 'Check your connection and try again.',
           );
         });
       },

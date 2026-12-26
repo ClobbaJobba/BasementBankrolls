@@ -1,6 +1,7 @@
+import { bankHolding } from '../poker_cash/bankChange';
 import { pokerCashGame } from '../poker_cash';
 import type { BuyIn, SessionPlayer } from '../../api/types';
-import { bankNow, cashOutWithDebt, lastPaidBy } from '../poker_cash/bank';
+import { availableNow, bankNow, cashOutWithDebt, lastPaidBy } from '../poker_cash/bank';
 import { closeChanges, closePayouts, closeTally, tallyLine } from '../poker_cash/closeTable';
 import { acceptedPayments, validatePokerSettings, withoutCredit } from '../poker_cash/settings';
 import { pendingApprovals, summarizePoker } from '../poker_cash/summary';
@@ -17,40 +18,46 @@ test('owes $20 and cashes out $80: pay $60; a small cash-out leaves some owed', 
   expect(cashOutWithDebt(500, 2000)).toEqual({ pay: 0, stillOwes: 1500 });
 });
 
-test('the box holds the starting cash and cash buy-ins, less what was paid out', () => {
+test('the bank adds up what came in and went out each way', () => {
   const summary = summarizePoker(
     [player('a', 8000), player('b', 500), player('c', null)],
     [buyIn('1', 'a', 2000, 'owed'), buyIn('2', 'b', 2000, 'owed'), buyIn('3', 'c', 5000, 'cash'), buyIn('4', 'c', 3000, 'app'), buyIn('5', 'c', 1000, null)],
   );
-  const bank = bankNow(summary, 10000);
-  expect(bank).toMatchObject({ unmarkedIn: 1000, unmarkedOut: 6000, inBox: 10000 });
+  const bank = bankNow(summary);
+  expect(bank).toMatchObject({ unmarkedIn: 1000, unmarkedOut: 6000 });
   expect(bank.flows).toEqual({
     cash: { by: 'cash', inCents: 6000, outCents: 6000 },
     app: { by: 'app', inCents: 3000, outCents: 0 },
     owed: { by: 'owed', inCents: 4000, outCents: 2500 },
   });
   expect(bank.owes.map((o) => [o.line.player.id, o.cents])).toEqual([['b', 1500]]);
-  expect(bankNow(summary, null).inBox).toBeNull();
 });
 
-test('paying up in cash after busting short puts the money in the box', () => {
-  // b owed $20 and cashed out $5: once marked paid in cash, the box is up the $15 they handed over.
-  const paid = bankNow(summarizePoker([player('b', 500)], [buyIn('2', 'b', 2000, 'cash')]), 0);
-  expect(paid.inBox).toBe(1500);
+test('a payout nobody marked counts where the most money is, and never as a way the session does not take', () => {
+  const summary = summarizePoker([player('a', 3000), player('b', null)], [buyIn('1', 'a', 2000, 'cash'), buyIn('2', 'b', 5000, 'app')]);
+  expect(bankNow(summary).flows).toMatchObject({ cash: { outCents: 0 }, app: { outCents: 3000 } });
+  const apps = summarizePoker([player('a', 3000)], [buyIn('1', 'a', 5000, null)]);
+  expect(bankNow(apps, {}, {}, ['app']).flows).toMatchObject({ cash: { inCents: 0, outCents: 0 }, app: { inCents: 5000, outCents: 3000 } });
 });
 
-test('a payout by app, or part of one, stays out of the box', () => {
+test("what's left each way leaves out the player being paid", () => {
+  const summary = summarizePoker([player('a', 3000), player('b', 1000)], [buyIn('1', 'a', 2000, 'cash'), buyIn('2', 'b', 5000, 'app')]);
+  expect(availableNow(summary, [], { a: 3000, b: 0 }, {}, ['cash', 'app'])).toEqual({ cash: 1000, app: 2000 });
+  expect(availableNow(summary, ['a'], { a: 3000, b: 0 }, {}, ['cash', 'app'])).toEqual({ cash: 1000, app: 5000 });
+});
+
+test('a payout can go by app, or part of one', () => {
   const summary = summarizePoker([player('a', 8000), player('b', 5000)], [buyIn('1', 'a', 2000, 'owed'), buyIn('2', 'b', 11000, 'cash')]);
-  const bank = bankNow(summary, 0, { a: 2500, b: 5000 });
+  const bank = bankNow(summary, { a: 2500, b: 5000 });
   expect(bank.flows.app.outCents).toBe(7500);
   expect(bank.flows.cash.outCents).toBe(3500); // a is due 60 after the 20 owed, 25 of it by app
-  expect(bank).toMatchObject({ unmarkedOut: 0, inBox: 7500 });
+  expect(bank.unmarkedOut).toBe(0);
 });
 
-test('what came off a payout for past games stays in the box', () => {
+test('what came off a payout for past games is not paid out', () => {
   const summary = summarizePoker([player('a', 5000)], [buyIn('1', 'a', 5000, 'cash')]);
-  const bank = bankNow(summary, 0, {}, { a: { limit: 0, past: 0, taken: 2000 } });
-  expect(bank).toMatchObject({ olderDebts: 2000, inBox: 2000 });
+  const bank = bankNow(summary, {}, { a: { limit: 0, past: 0, taken: 2000 } });
+  expect(bank.olderDebts).toBe(2000);
   expect(bank.flows.cash.outCents).toBe(3000);
 });
 
@@ -70,9 +77,13 @@ test('closing the table marks the payouts that need it', () => {
     [buyIn('1', 'a', 2000, 'owed')],
   );
   const counted = { a: 5000, b: 5000, c: 6000, d: 0, me: 1000 };
-  const opts = { payable: ['cash', 'app'] as const, marked: { b: 2000, c: 5000 }, skipId: 'me' };
+  const opts = { payable: ['cash', 'app'] as const, marked: { b: 2000, c: 5000 }, skipId: 'me', available: () => ({ cash: 100000, app: 0 }) };
   // a gets 30 by app after the 20 owed; b is marked already; c's amount changed; d gets nothing.
   expect(closePayouts(lines, counted, { a: 'app' }, opts)).toEqual({ a: 3000, c: 0 });
+  // Left alone, each goes where the most money is once the ones before it are paid.
+  const both = { payable: ['cash', 'app'] as const, marked: {}, available: () => ({ cash: 4000, app: 5500 }) };
+  expect(closePayouts(lines, { a: 5000, b: 5000, c: 1000 }, {}, both)).toEqual({ a: 3000, b: 0, c: 1000 });
+  expect(closePayouts(lines, { a: 5000 }, {}, { ...both, payable: ['cash'] })).toEqual({ a: 0 });
 });
 
 test('the last marked choice is remembered', () => {
@@ -99,4 +110,18 @@ test("nobody's own numbers are on their list to approve", () => {
   const s = summarizePoker([player('host', null), player('co', 500, false), player('p', null)], [buyIn('1', 'co', 2000, null, false), buyIn('2', 'p', 2000, null, false)]);
   expect(pendingApprovals(s, 'u-host', 'u-host')).toHaveLength(3);
   expect(pendingApprovals(s, 'u-host', 'u-co').map((a) => a.line.player.id)).toEqual(['p']);
+});
+
+test('payments by app are for the bank, and everything else for whoever runs the table', () => {
+  const s = summarizePoker([player('host', null), player('bank', null), player('p', null)], [buyIn('1', 'host', 2000, 'app', false), buyIn('2', 'bank', 2000, 'app', false), buyIn('3', 'p', 2000, 'app', false), buyIn('4', 'p', 500, 'cash', false)]);
+  const kinds = (viewer: string) => pendingApprovals(s, 'u-host', viewer, 'u-bank').map((a) => `${a.line.player.id} ${a.kind}`);
+  // The bank's own buy-in is money they already hold, so the host approves it like any other.
+  expect(kinds('u-host')).toEqual(['bank buy_in', 'p buy_in']);
+  expect(kinds('u-bank')).toEqual(['host payment', 'p payment', 'p buy_in']);
+});
+
+test('the next bank needs what was paid in, less every payout', () => {
+  const s = summarizePoker([player('a', 7000), player('b', 3000), player('c', null)], [buyIn('1', 'a', 5000, 'app'), buyIn('2', 'b', 5000, 'owed'), buyIn('3', 'c', 9000, 'cash'), buyIn('4', 'c', 1000, 'owed')]);
+  // B's cash-out all went to what they owed, and nothing on credit was ever in the bank.
+  expect(bankHolding(s)).toMatchObject({ inCents: 14000, cents: 7000, paid: [{ playerId: 'a', cents: 7000 }] });
 });

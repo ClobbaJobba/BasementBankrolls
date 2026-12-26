@@ -1,5 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
 
+import { formatMoney } from '../../lib/money';
 import { Card } from '../../ui/Card';
 import { colors, space } from '../../ui/theme';
 import { chipColor, colourMismatches, type ChipLedger } from './chips';
@@ -10,8 +11,10 @@ import { chipColor, colourMismatches, type ChipLedger } from './chips';
  * doesn't come back to zero is called out, so a miscount shows as "2 red too many" instead
  * of a money difference.
  */
-export function ChipLedgerCard({ ledger, allCashedOut }: { ledger: ChipLedger; allCashedOut: boolean }) {
+export function ChipLedgerCard({ ledger, allCashedOut, currency }: { ledger: ChipLedger; allCashedOut: boolean; currency: string }) {
   const mismatches = allCashedOut && ledger.typedBuyIns === 0 && ledger.typedCashOuts === 0 ? colourMismatches(ledger) : [];
+  // What the chips left are worth, from the counts above it.
+  const worth = formatMoney(ledger.colours.reduce((sum, c) => sum + c.left * c.chip.valueCents, 0), currency);
   const typed = ledger.typedBuyIns + ledger.typedCashOuts;
   return (
     <Card>
@@ -44,6 +47,10 @@ export function ChipLedgerCard({ ledger, allCashedOut }: { ledger: ChipLedger; a
           </View>
         );
       })}
+      <View style={[styles.row, styles.divider]} accessible accessibilityLabel={`Total value left: ${worth}`}>
+        <Text style={[styles.text, styles.total]}>Total value left</Text>
+        <Text style={[styles.text, styles.left]}>{worth}</Text>
+      </View>
       {mismatches.length > 0 ? (
         <Text style={styles.warning} accessibilityRole="alert">
           {`Chips don't match by colour: ${mismatches.join(', ')}. Recount those colours.`}
@@ -70,6 +77,7 @@ const styles = StyleSheet.create({
   text: { color: colors.text, fontSize: 15 },
   num: { flex: 1, color: colors.text, fontSize: 15, textAlign: 'right', fontVariant: ['tabular-nums'] },
   left: { fontWeight: '700', color: colors.accent },
+  total: { flex: 1, fontWeight: '700' },
   bad: { color: colors.loss },
   warning: { color: colors.loss, fontSize: 14, fontWeight: '600', marginTop: space.sm },
   note: { color: colors.muted, fontSize: 13, marginTop: space.sm },

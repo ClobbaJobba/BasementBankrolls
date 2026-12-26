@@ -5,10 +5,11 @@ import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { getGroup, listGroupMembers } from '../../api/groups';
 import { listChipStacks, listGroupChipStacks, saveChipStack, type ChipStack } from '../../api/chipStacks';
 import type { Json } from '../../api/database.types';
+import { listPaymentAccounts, type PaymentAccounts } from '../../api/paymentAccounts';
 import { listGroupPresets, listMyPresets } from '../../api/presets';
 import { toApiError } from '../../api/rpc';
 import { getLastSetup, startSession } from '../../api/sessions';
-import { MONEY_MODES, type GamePreset, type MoneyMode } from '../../api/types';
+import { MONEY_MODES, type GamePreset, type GroupMember, type MoneyMode } from '../../api/types';
 import { paidByLabel, type PaidBy } from '../../games/poker_cash/bank';
 import { chipsOf, standardStackCents, withChips, type PokerChip } from '../../games/poker_cash/chips';
 import { ChipStackView } from '../../games/poker_cash/ChipStackView';
@@ -109,6 +110,11 @@ function standardLine(chips: PokerChip[], currency: string): string | null {
   return cents ? `Standard ${formatMoney(cents, currency)}` : null;
 }
 
+/** What a member can be paid with, for the bank list: "Venmo and Zelle". Nothing when you can't see any. */
+export function accountsLine(a: PaymentAccounts | undefined): string | null {
+  return [a?.venmo ? 'Venmo' : null, a?.zelle ? 'Zelle' : null].filter(Boolean).join(' and ') || null;
+}
+
 /** Starting-session error codes, in words. */
 export function startErrorText(code: string): string {
   switch (code) {
@@ -116,6 +122,8 @@ export function startErrorText(code: string): string {
       return "You're already playing in a live session. Cash out there first, or pick Just hosting.";
     case 'not_allowed':
       return 'In this group, only the owner and admins can start sessions.';
+    case 'invalid_user':
+      return 'The bank has left the group. Pick someone else.';
     default:
       return 'Check your connection and try again.';
   }
@@ -139,7 +147,9 @@ export function NewSessionScreen() {
       // Only fills in a choice, so the screen works without it.
       getLastSetup(id).catch(() => null),
     ]);
-    return { last, group, members, myPresets, myStacks, groupPresets, groupStacks };
+    // Only a line under each name, so the screen works without it.
+    const accounts = await listPaymentAccounts(members.map((m) => m.userId)).catch((): Record<string, PaymentAccounts> => ({}));
+    return { accounts, last, group, members, myPresets, myStacks, groupPresets, groupStacks };
   }, [id]);
   const { profile } = useAuth();
   // The lists open on the group's presets and chips; the Group / Mine switch on each heading swaps one.
@@ -158,6 +168,9 @@ export function NewSessionScreen() {
   const [chipProblem, setChipProblem] = useState<{ index: number | null; text: string } | null>(null);
   // What the bank accepts (poker with a bank), once you've changed it.
   const [picked, setPicked] = useState<readonly PaidBy[] | null>(null);
+  // Who holds the bank: you unless you pick someone else.
+  const [bankId, setBankId] = useState<string | null>(null);
+  const [pickingBank, setPickingBank] = useState(false);
   const [seat, setSeat] = useState<HostSeat>('playing');
   const [busy, setBusy] = useState(false);
   // Coming back from Game Presets or Chip Denominations picks up what you made there.
@@ -173,7 +186,8 @@ export function NewSessionScreen() {
   if (state.loading && !state.data) return <Loading />;
   if (!state.data) return <ErrorView onRetry={state.reload} />;
 
-  const { group, members, last } = state.data;
+  const { group, members, last, accounts } = state.data;
+  const bank = members.find((m) => m.userId === bankId && m.userId !== profile?.id) ?? null;
   // Starts from what the group accepted last time, but never with credit on.
   const lastPoker = last?.gameKind === 'poker_cash' && last.moneyMode === 'bank' ? (last.settings as PokerSettings) : {};
   const payments = picked ?? acceptedPayments(withoutCredit(lastPoker));
@@ -245,6 +259,7 @@ export function NewSessionScreen() {
         moneyMode,
         ...(settings ? { settings: settings as Json } : {}),
         ...(seat === 'hosting' ? { playing: false } : {}),
+        ...(poker && moneyMode === 'bank' && bank ? { bankUserId: bank.userId } : {}),
       });
       router.replace(`/session/${session.id}`);
     } catch (e) {
@@ -409,6 +424,25 @@ export function NewSessionScreen() {
       ) : null}
       <SectionTitle>Money</SectionTitle>
       <SegmentedTabs<MoneyMode> label="Money" tabs={MONEY_MODES as readonly MoneyMode[]} value={moneyMode} onChange={setMoneyMode} format={(m) => (m === 'bank' ? 'Bank' : 'Settle up')} />
+      {/* A game planned for later starts with its host as the bank, who can change it then. */}
+      {poker && moneyMode === 'bank' && !plan && members.length > 1 ? (
+        <>
+          <SectionTitle>{"Who's the bank?"}</SectionTitle>
+          <PickList
+            label="Who's the bank?"
+            options={[
+              { value: 'me', title: 'You', detail: ['Host', accountsLine(profile ? accounts[profile.id] : undefined)].filter(Boolean).join(' · ') },
+              ...members
+                .filter((m: GroupMember) => m.userId !== profile?.id && (pickingBank || m.userId === bank?.userId))
+                .map((m) => ({ value: m.userId, title: m.displayName, detail: accountsLine(accounts[m.userId]) })),
+            ]}
+            value={bank?.userId ?? 'me'}
+            onChange={(v) => setBankId(v === 'me' ? null : v)}
+          />
+          {pickingBank ? null : <PickListAdd title="Someone else" onPress={() => setPickingBank(true)} />}
+          <Text style={styles.detail}>Buy-ins go to the bank, and the bank pays people out. You still run the game.</Text>
+        </>
+      ) : null}
       {poker && moneyMode === 'bank' ? (
         <>
           <SectionTitle>What you accept</SectionTitle>
