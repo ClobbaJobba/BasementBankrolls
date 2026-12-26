@@ -256,6 +256,7 @@ function MemberGroupScreen({ page, onPageChange }: { page: GroupPage; onPageChan
       ) : (
         <GroupNights
           groupId={group.id}
+          seasons={seasons}
           upcoming={
             nights.length > 0 ? (
               <>

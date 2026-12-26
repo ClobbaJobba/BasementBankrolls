@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { getGroupBoard, type Season, type TimeSpan } from '../../api/groupPage';
+import { getGroupBoard, type Season } from '../../api/groupPage';
 import { pickResult, resultViews, type ResultView } from '../../lib/results';
 import { useAsync } from '../../lib/useAsync';
 import { Button } from '../../ui/Button';
@@ -12,18 +12,10 @@ import { ErrorView } from '../../ui/StateViews';
 import { colors } from '../../ui/theme';
 import { BoardLine, HiddenPlayers } from '../groups/BoardLine';
 import { CardHead } from '../groups/CardHead';
-import { ALL_TIME, currentSeason, daysText, nightsText, seasonSpan } from '../groups/seasons';
-import { ResultsFromSheet } from './ResultsFromSheet';
+import { currentSeason, nightsText } from '../groups/seasons';
+import { PeriodChips, periodSpan, type BoardPeriod } from './PeriodChips';
 import { tierLeaderboard, type Tier } from './tiers';
 import { viewLabel } from './viewLabel';
-
-/** What the leaderboard covers: a season, a quick stretch up to now, or your own dates. */
-export type BoardPeriod = { kind: 'season'; season: Season } | { kind: '30d' | '90d' | 'ytd' | 'all' } | { kind: 'custom'; from: Date; to: Date };
-
-const QUICK = ['30d', '90d', 'ytd', 'all'] as const;
-type Chip = 'pick' | (typeof QUICK)[number];
-const chipName: Record<(typeof QUICK)[number], string> = { '30d': '30D', '90d': '90D', ytd: 'YTD', all: 'All' };
-const chipSays: Record<(typeof QUICK)[number], string> = { '30d': 'Last 30 days', '90d': 'Last 90 days', ytd: 'This year', all: 'All time' };
 
 /** How many places show at first, and how many more each "View more" adds. */
 export const FIRST_PLACES = 10;
@@ -31,28 +23,8 @@ const MORE_PLACES = 20;
 /** Nights a player needs in the period to get a tier. */
 const MIN_NIGHTS = 2;
 
-/** The stretch of time a period covers. A custom range includes all of its last day. */
-export function periodSpan(p: BoardPeriod, now: Date): TimeSpan {
-  switch (p.kind) {
-    case 'season':
-      return seasonSpan(p.season);
-    case 'all':
-      return ALL_TIME;
-    case 'custom':
-      return {
-        from: new Date(p.from.getFullYear(), p.from.getMonth(), p.from.getDate()).toISOString(),
-        to: new Date(p.to.getFullYear(), p.to.getMonth(), p.to.getDate() + 1).toISOString(),
-      };
-    case 'ytd':
-      return { from: new Date(now.getFullYear(), 0, 1).toISOString(), to: null };
-    default:
-      return { from: new Date(now.getFullYear(), now.getMonth(), now.getDate() - (p.kind === '30d' ? 30 : 90)).toISOString(), to: null };
-  }
-}
-
 /**
- * A group's leaderboard. The first chip is a season (the one on now, to start with) and opens
- * a sheet with every season, all time and your own dates; beside it, 30D, 90D, YTD and All.
+ * A group's leaderboard. It starts on the season that's on now, or all time (`PeriodChips`).
  * With more than one game type there's a switch between them. Members with enough nights get
  * their tier's emoji beside them. People outside a public group see players with private stats listed
  * apart, and only the top places when a single private player could be worked out from the rest.
@@ -79,7 +51,6 @@ export function LeaderboardSection({
     const on = currentSeason(seasons, now);
     return on ? { kind: 'season', season: on } : { kind: 'all' };
   });
-  const [picking, setPicking] = useState(false);
   const [view, setView] = useState<ResultView>('combined');
   const [shownCount, setShownCount] = useState(FIRST_PLACES);
   const span = periodSpan(period, now);
@@ -88,7 +59,6 @@ export function LeaderboardSection({
   function choose(p: BoardPeriod) {
     setPeriod(p);
     setShownCount(FIRST_PLACES);
-    setPicking(false);
   }
 
   const board = state.data;
@@ -105,25 +75,11 @@ export function LeaderboardSection({
   const entries = rows.map((r) => ({ userId: r.row.who, displayName: r.row.name, sessionsPlayed: r.row.nights, byGame: r.row.results }));
   const tierOf = new Map(tiers && full ? tierLeaderboard(entries, shown, MIN_NIGHTS).ranked.map((t) => [t.entry.userId, tiers[t.tier]]) : []);
 
-  const first = currentSeason(seasons, now) ?? seasons[0];
-  const pickName = period.kind === 'season' ? period.season.name : period.kind === 'custom' ? daysText(period.from, period.to, now) : (first?.name ?? 'Dates');
-  const chip: Chip = period.kind === 'season' || period.kind === 'custom' ? 'pick' : period.kind;
-
   return (
     <>
       <Card>
         <CardHead title="Leaderboard" right={board && board.nights > 0 ? nightsText(board.nights) : null} />
-        <Chips<Chip>
-          label="Time period"
-          hideLabel
-          options={['pick', ...QUICK]}
-          value={chip}
-          onChange={(c) => (c === 'pick' ? setPicking(true) : choose({ kind: c }))}
-          format={(c) => (c === 'pick' ? `${pickName} ▾` : chipName[c])}
-          describe={(c) => (c === 'pick' ? `${pickName}, choose a season or dates` : chipSays[c])}
-          fill
-          byText
-        />
+        <PeriodChips groupId={groupId} seasons={seasons} period={period} now={now} onChange={choose} />
         {views.length > 2 ? <Chips label="Show" hideLabel options={views} value={shown} onChange={setView} format={viewLabel} /> : null}
         {state.error ? <ErrorView onRetry={state.reload} /> : null}
         {!board && !state.error ? <SkeletonBlock width="100%" height={150} /> : null}
@@ -161,7 +117,6 @@ export function LeaderboardSection({
           </View>
         </Card>
       ) : null}
-      {picking ? <ResultsFromSheet groupId={groupId} seasons={seasons} period={period} now={now} onPick={choose} onClose={() => setPicking(false)} /> : null}
     </>
   );
 }
