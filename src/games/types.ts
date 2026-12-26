@@ -1,6 +1,6 @@
 import type { ComponentType, ReactNode } from 'react';
 
-import type { GroupRole, MemberView, Session, SessionPlayer } from '../api/types';
+import type { Cohost, GroupRole, MemberView, Session, SessionPlayer } from '../api/types';
 import type { SettingRow } from '../ui/SettingRows';
 
 /**
@@ -28,11 +28,15 @@ export interface SessionView {
   isOwner: boolean;
   /** The host's name, when it's known. */
   hostName?: string | null;
+  /** Who holds the bank, when it's a bank session and they're known. */
+  bankName?: string | null;
   /**
-   * The signed-in user is helping run this live session: they can do what the host does,
+   * The signed-in user is helping run this live session, as a co-host or by holding the bank: they can do what the host does,
    * except approve their own numbers, end it or hand it over.
    */
   isCohost?: boolean;
+  /** Everyone co-hosting this session. */
+  cohosts?: Cohost[];
   /**
    * What the signed-in user sees of the others' numbers (left out: everything). Below 'full',
    * other players' numbers are missing from `players` and `gameData`, so nothing may be added
@@ -104,6 +108,8 @@ export interface GameModule {
   preview?(view: Pick<SessionView, 'players' | 'gameData'>): Record<string, number | null>;
   /** How many numbers in a live session wait for you (its host or a co-host) to approve, for Needs you on the Games tab. */
   waitingOnHost?(view: Pick<SessionView, 'session' | 'players' | 'gameData' | 'myUserId'>): number;
+  /** Something in a live session only you can answer, as a line for Needs you, or null. */
+  askedOfYou?(view: Pick<SessionView, 'session' | 'gameData' | 'myUserId'>): string | null;
   /**
    * False for a game that's only ever logged after the fact, never played as a live
    * session (flips). It isn't offered under Start a session and its page has no timer.

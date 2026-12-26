@@ -6,8 +6,8 @@ import { Button } from '../../ui/Button';
 import { SectionTitle } from '../../ui/Card';
 import { Pill } from '../../ui/Pill';
 import { colors, radius, space } from '../../ui/theme';
-import { cashOutWithDebt, owedOn, paidByLabel, type PaidBy } from './bank';
-import { closePayouts, closeTally, isSettled, tallyLine } from './closeTable';
+import { cashOutWithDebt, owedOn, paidByLabel, type MoneyWay } from './bank';
+import { closePayouts, closeTally, isSettled, payoutWays, tallyLine, type PayoutOptions } from './closeTable';
 import type { PokerPlayerLine } from './summary';
 
 /**
@@ -34,8 +34,8 @@ export function CloseTableSheet({
   lockedId?: string | null;
   /** What each player owes the host from past games. */
   past?: Record<string, number>;
-  /** For a bank: the ways it pays out, what's marked so far (the part by app), and whose payout you can't mark. */
-  payouts?: { payable: readonly PaidBy[]; marked: Record<string, number>; skipId?: string | null } | null;
+  /** For a bank: how it pays people out. */
+  payouts?: PayoutOptions | null;
   /** Saves everyone counted, and how much of each payout goes by app; false if it failed (after saying why). */
   onSave(counted: Record<string, number>, byApp: Record<string, number>): Promise<boolean>;
   /** Approves a player's waiting buy-ins, which would stop the session ending. */
@@ -56,10 +56,11 @@ export function CloseTableSheet({
   // Closed, and waiting for it to slide away before the next screen opens over it.
   const [leaving, setLeaving] = useState(false);
   // How each payout is going, where you've picked.
-  const [how, setHow] = useState<Record<string, PaidBy>>({});
+  const [how, setHow] = useState<Record<string, MoneyWay>>({});
   const [busy, setBusy] = useState<'save' | 'continue' | null>(null);
   const money = (cents: number) => formatMoney(cents, currency);
   const tally = closeTally(lines, typed);
+  const ways = payouts ? payoutWays(open, tally.counted, how, payouts) : {};
   const done = tally.missing === 0 && tally.invalid.length === 0;
 
   async function save(then: 'save' | 'continue') {
@@ -133,7 +134,7 @@ export function CloseTableSheet({
                 const debt = owed > 0 && cents !== undefined ? cashOutWithDebt(cents, owed) : null;
                 const pay = cents === undefined ? 0 : cashOutWithDebt(cents, owed).pay;
                 const marked = cents === l.cashOut ? payouts?.marked[player.id] : undefined;
-                const picked = how[player.id] ?? (marked === undefined ? payouts?.payable[0] : marked === 0 ? 'cash' : marked >= pay ? 'app' : null);
+                const picked = how[player.id] ?? (marked === undefined ? ways[player.id] : marked === 0 ? 'cash' : marked >= pay ? 'app' : null);
                 const choices = payouts && payouts.payable.length > 1 && pay > 0 && player.id !== payouts.skipId ? payouts.payable : [];
                 return (
                   <View key={player.id} style={[styles.row, i > 0 && styles.divider]}>

@@ -4,16 +4,17 @@ import { addKnownErrors, unwrap } from './rpc';
 import type { Json } from './database.types';
 import type { Cohost, MemberView, MoneyMode, Session, SessionPlayer, SessionResult } from './types';
 
-addKnownErrors(['already_in_live_session', 'session_ended', 'unknown_game', 'players_not_cashed_out', 'buy_ins_not_approved', 'cash_outs_not_approved', 'ledger_mismatch', 'invalid_new_owner', 'text_too_long', 'session_live', 'invalid_money_mode', 'seat_in_use', 'no_players', 'invalid_user', 'payments_not_confirmed']);
+addKnownErrors(['already_in_live_session', 'session_ended', 'unknown_game', 'players_not_cashed_out', 'buy_ins_not_approved', 'cash_outs_not_approved', 'ledger_mismatch', 'invalid_new_owner', 'text_too_long', 'session_live', 'invalid_money_mode', 'seat_in_use', 'no_players', 'invalid_user', 'bank_changing']);
 
 /**
  * Starts a session. With a preset, the game type and settings come from the preset.
  * moneyMode left out means the preset's, else a bank game. `playing: false` starts it with
- * no seat for you: you host without playing, and can still take a seat later.
+ * no seat for you: you host without playing, and can still take a seat later. `bankUserId` is
+ * who in the group holds the bank; left out, it's you.
  */
 export async function startSession(
   groupId: string,
-  opts: { presetId?: string; gameKind?: string; settings?: Json; moneyMode?: MoneyMode; playing?: boolean } = {},
+  opts: { presetId?: string; gameKind?: string; settings?: Json; moneyMode?: MoneyMode; playing?: boolean; bankUserId?: string } = {},
 ): Promise<Session> {
   return unwrap(
     await supabase.rpc('start_session', {
@@ -23,6 +24,7 @@ export async function startSession(
       ...(opts.presetId ? { p_preset: opts.presetId } : {}),
       ...(opts.moneyMode ? { p_money_mode: opts.moneyMode } : {}),
       ...(opts.playing === false ? { p_playing: false } : {}),
+      ...(opts.bankUserId ? { p_bank: opts.bankUserId } : {}),
     }),
   );
 }
@@ -167,6 +169,8 @@ export interface SessionData {
   groupName: string | null;
   /** Who runs it, whether or not they're playing. Null if their account is gone. */
   hostName: string | null;
+  /** Who holds the bank: the host unless they picked someone else. Null when settling up after. */
+  bankName: string | null;
   cohosts: Cohost[];
   /** What the group does when the bank is off (from its house rules), or null if it hasn't said. */
   bankDifferenceNote: string | null;
@@ -186,7 +190,7 @@ export async function loadSession(sessionId: string): Promise<SessionData> {
   const [session, seats, cohosts] = await Promise.all([
     supabase
       .from('sessions')
-      .select('*, groups(currency, name, is_personal, bank_difference_note, visibility), game_presets(name), host:profiles!sessions_owner_id_fkey(display_name)')
+      .select('*, groups(currency, name, is_personal, bank_difference_note, visibility), game_presets(name), host:profiles!sessions_owner_id_fkey(display_name), bank:profiles!sessions_bank_id_fkey(display_name)')
       .eq('id', sessionId)
       .single()
       .then(unwrap),
@@ -203,7 +207,7 @@ export async function loadSession(sessionId: string): Promise<SessionData> {
       .order('created_at')
       .then(unwrap),
   ]);
-  const { groups, game_presets: preset, host, ...plain } = session;
+  const { groups, game_presets: preset, host, bank, ...plain } = session;
   // Only a discreet group can keep the other players' numbers from you. Their seats aren't
   // readable then, so who's at the table comes from session_seats.
   const table =
@@ -230,6 +234,7 @@ export async function loadSession(sessionId: string): Promise<SessionData> {
     isPersonal: groups?.is_personal ?? false,
     groupName: groups?.name ?? null,
     hostName: host?.display_name ?? null,
+    bankName: plain.money_mode === 'bank' ? ((bank ?? host)?.display_name ?? null) : null,
     cohosts: cohosts.map((c) => ({ userId: c.user_id, name: c.profile?.display_name ?? 'Unknown' })),
     bankDifferenceNote: groups?.bank_difference_note ?? null,
     numbers,

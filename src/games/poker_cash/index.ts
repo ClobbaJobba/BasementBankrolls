@@ -1,6 +1,7 @@
 import { formatMoney, moneyTone } from '../../lib/money';
 import type { GameModule } from '../types';
 import { loadPoker } from './api';
+import { isWaiting } from './bankChange';
 import { pokerData } from './data';
 import { PokerPanel } from './PokerPanel';
 import { describePokerSettings, withoutCredit, type PokerSettings } from './settings';
@@ -14,14 +15,18 @@ export const pokerCashGame: GameModule = {
   describeSettings: (settings, currency) => describePokerSettings((settings ?? {}) as PokerSettings, currency),
   settingsForNext: (settings) => withoutCredit((settings ?? {}) as PokerSettings),
   load: loadPoker,
-  realtimeTables: ['buy_ins', 'buy_in_payments', 'cash_out_payments', 'session_banks', 'poker_edits'],
+  realtimeTables: ['buy_ins', 'buy_in_payments', 'cash_out_payments', 'bank_changes', 'poker_edits'],
   Panel: PokerPanel,
   preview: ({ players, gameData }) => {
     const summary = summarizePoker(players, pokerData(gameData).buyIns);
     return Object.fromEntries(summary.lines.map((l) => [l.player.id, l.result]));
   },
   waitingOnHost: ({ session, players, gameData, myUserId }) =>
-    pendingApprovals(summarizePoker(players, pokerData(gameData).buyIns), session.owner_id, myUserId).length,
+    pendingApprovals(summarizePoker(players, pokerData(gameData).buyIns), session.owner_id, myUserId, session.bank_id ?? session.owner_id).length,
+  askedOfYou: ({ gameData, myUserId }) => {
+    const { bankChange } = pokerData(gameData);
+    return isWaiting(bankChange) && bankChange.toUser === myUserId ? `${bankChange.fromName} wants you to be the bank` : null;
+  },
   detailLine: (detail, currency) => {
     const out = detail.cashOutCents === null || detail.cashOutCents === undefined ? '–' : formatMoney(detail.cashOutCents, currency);
     return `In ${formatMoney(detail.buyInCents ?? 0, currency)} · out ${out}`;

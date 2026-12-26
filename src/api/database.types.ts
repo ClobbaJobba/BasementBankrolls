@@ -49,6 +49,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"bank_changes": {
+                  Row: {
+                    "amount_cents": number,"asked_by": string | null,"created_at": string,"from_user": string,"id": string,"make_host": boolean,"session_id": string,"status": string,"to_user": string,"via": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "amount_cents": number,"asked_by"?: string | null,"created_at"?: string,"from_user": string,"id"?: string,"make_host"?: boolean,"session_id": string,"status"?: string,"to_user": string,"via"?: string | null
+                  }
+                  Update: {
+                    "amount_cents"?: number,"asked_by"?: string | null,"created_at"?: string,"from_user"?: string,"id"?: string,"make_host"?: boolean,"session_id"?: string,"status"?: string,"to_user"?: string,"via"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "bank_changes_from_user_fkey"
+      columns: ["from_user"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "bank_changes_to_user_fkey"
+      columns: ["to_user"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"buy_in_payments": {
                   Row: {
                     "bounced": boolean,"buy_in_id": string,"created_at": string,"paid_by": string,"player_id": string,"session_id": string,"via": string | null
@@ -751,14 +777,14 @@ isOneToOne: false
                   ]
                 },"poker_edits": {
                   Row: {
-                    "created_at": string,"edited_by": string | null,"edited_by_name": string,"id": string,"kind": string,"new_cents": number | null,"old_cents": number | null,"player_id": string | null,"session_id": string
+                    "approved_by_name": string | null,"created_at": string,"edited_by": string | null,"edited_by_name": string,"entered_at": string | null,"id": string,"kind": string,"new_cents": number | null,"old_cents": number | null,"player_id": string | null,"session_id": string,"was_approved": boolean | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"edited_by"?: string | null,"edited_by_name": string,"id"?: string,"kind": string,"new_cents"?: number | null,"old_cents"?: number | null,"player_id"?: string | null,"session_id": string
+                    "approved_by_name"?: string | null,"created_at"?: string,"edited_by"?: string | null,"edited_by_name": string,"entered_at"?: string | null,"id"?: string,"kind": string,"new_cents"?: number | null,"old_cents"?: number | null,"player_id"?: string | null,"session_id": string,"was_approved"?: boolean | null
                   }
                   Update: {
-                    "created_at"?: string,"edited_by"?: string | null,"edited_by_name"?: string,"id"?: string,"kind"?: string,"new_cents"?: number | null,"old_cents"?: number | null,"player_id"?: string | null,"session_id"?: string
+                    "approved_by_name"?: string | null,"created_at"?: string,"edited_by"?: string | null,"edited_by_name"?: string,"entered_at"?: string | null,"id"?: string,"kind"?: string,"new_cents"?: number | null,"old_cents"?: number | null,"player_id"?: string | null,"session_id"?: string,"was_approved"?: boolean | null
                   }
                   Relationships: [
                     {
@@ -951,17 +977,23 @@ isOneToOne: false
                   ]
                 },"sessions": {
                   Row: {
-                    "created_at": string,"created_by": string | null,"ended_at": string | null,"game_kind": string,"group_id": string,"id": string,"money_mode": string,"name": string | null,"owner_id": string | null,"preset_id": string | null,"settings": NonNullable<Json>,"started_at": string,"status": string,"tracks_debts": boolean
+                    "bank_id": string | null,"created_at": string,"created_by": string | null,"ended_at": string | null,"game_kind": string,"group_id": string,"id": string,"money_mode": string,"name": string | null,"owner_id": string | null,"preset_id": string | null,"settings": NonNullable<Json>,"started_at": string,"status": string,"tracks_debts": boolean
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"created_by"?: string | null,"ended_at"?: string | null,"game_kind"?: string,"group_id": string,"id"?: string,"money_mode"?: string,"name"?: string | null,"owner_id"?: string | null,"preset_id"?: string | null,"settings"?: NonNullable<Json>,"started_at"?: string,"status"?: string,"tracks_debts"?: boolean
+                    "bank_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"ended_at"?: string | null,"game_kind"?: string,"group_id": string,"id"?: string,"money_mode"?: string,"name"?: string | null,"owner_id"?: string | null,"preset_id"?: string | null,"settings"?: NonNullable<Json>,"started_at"?: string,"status"?: string,"tracks_debts"?: boolean
                   }
                   Update: {
-                    "created_at"?: string,"created_by"?: string | null,"ended_at"?: string | null,"game_kind"?: string,"group_id"?: string,"id"?: string,"money_mode"?: string,"name"?: string | null,"owner_id"?: string | null,"preset_id"?: string | null,"settings"?: NonNullable<Json>,"started_at"?: string,"status"?: string,"tracks_debts"?: boolean
+                    "bank_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"ended_at"?: string | null,"game_kind"?: string,"group_id"?: string,"id"?: string,"money_mode"?: string,"name"?: string | null,"owner_id"?: string | null,"preset_id"?: string | null,"settings"?: NonNullable<Json>,"started_at"?: string,"status"?: string,"tracks_debts"?: boolean
                   }
                   Relationships: [
                     {
+      foreignKeyName: "sessions_bank_id_fkey"
+      columns: ["bank_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "sessions_created_by_fkey"
       columns: ["created_by"]
 isOneToOne: false
@@ -1122,6 +1154,15 @@ isOneToOne: false
                            },
 "approve_buy_ins":
 { Args: { "p_player": string }; Returns: number
+                           },
+"answer_bank_change":
+{ Args: { "p_answer": string,"p_change": string }; Returns: undefined
+                           },
+"cancel_bank_change":
+{ Args: { "p_change": string }; Returns: undefined
+                           },
+"change_bank":
+{ Args: { "p_amount_cents"?: number,"p_make_host"?: boolean,"p_session": string,"p_to": string,"p_via"?: string }; Returns: undefined
                            },
 "confirm_buy_ins":
 { Args: { "p_arrived": boolean,"p_buy_ins": string[] }; Returns: undefined
@@ -1402,7 +1443,7 @@ isOneToOne: false
                            },
 "end_session":
 { Args: { "p_confirm_mismatch"?: boolean,"p_session": string }; Returns: {
-              "created_at": string,
+              "bank_id": string | null,"created_at": string,
 "created_by": string | null,
 "ended_at": string | null,
 "game_kind": string,
@@ -1520,6 +1561,9 @@ isOneToOne: false
 "profile_view":
 { Args: { "p_user": string }; Returns: Json
                            },
+"undo_cash_out":
+{ Args: { "p_player": string }; Returns: undefined
+                           },
 "remove_buy_in":
 { Args: { "p_buy_in": string }; Returns: undefined
                            },
@@ -1534,7 +1578,7 @@ isOneToOne: false
                            },
 "rename_session":
 { Args: { "p_name": string,"p_session": string }; Returns: {
-              "created_at": string,
+              "bank_id": string | null,"created_at": string,
 "created_by": string | null,
 "ended_at": string | null,
 "game_kind": string,
@@ -1780,7 +1824,7 @@ isOneToOne: false
                            },
 "start_game_night":
 { Args: { "p_night": string }; Returns: {
-              "created_at": string,
+              "bank_id": string | null,"created_at": string,
 "created_by": string | null,
 "ended_at": string | null,
 "game_kind": string,
@@ -1801,8 +1845,8 @@ isOneToOne: false
         isSetofReturn: false
       } },
 "start_session":
-{ Args: { "p_game_kind"?: string,"p_group": string,"p_money_mode"?: string,"p_playing"?: boolean,"p_preset"?: string,"p_settings"?: Json }; Returns: {
-              "created_at": string,
+{ Args: { "p_bank"?: string,"p_game_kind"?: string,"p_group": string,"p_money_mode"?: string,"p_playing"?: boolean,"p_preset"?: string,"p_settings"?: Json }; Returns: {
+              "bank_id": string | null,"created_at": string,
 "created_by": string | null,
 "ended_at": string | null,
 "game_kind": string,
@@ -1824,7 +1868,7 @@ isOneToOne: false
       } },
 "transfer_session_owner":
 { Args: { "p_new_owner": string,"p_session": string }; Returns: {
-              "created_at": string,
+              "bank_id": string | null,"created_at": string,
 "created_by": string | null,
 "ended_at": string | null,
 "game_kind": string,

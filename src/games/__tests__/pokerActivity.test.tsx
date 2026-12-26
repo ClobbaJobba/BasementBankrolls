@@ -81,3 +81,24 @@ test('corrections are in the history: what changed, from what, and who did it', 
   expect(screen.getByLabelText('Sam ended the session -$5.00. Cash-outs were $5.00 less than the buy-ins. No results were changed.')).toBeTruthy();
   expect(screen.getByText('Approved by Nina')).toBeTruthy();
 });
+
+test('an undone entry keeps its line: who approved it, then who undid it', async () => {
+  const undone = (id: string, kind: string, over: Partial<PokerEdit>) =>
+    ({ id, session_id: 's1', player_id: 'p1', kind, old_cents: 5000, new_cents: null, edited_by: 'u9', edited_by_name: 'Sam', created_at: '2026-12-13T23:00:00Z', was_approved: true, approved_by_name: 'Nina', ...over }) as PokerEdit;
+  const edits = [
+    undone('e1', 'buy_in_removed', { entered_at: '2026-12-13T20:05:00Z' }),
+    undone('e2', 'cash_out_undone', { entered_at: '2026-12-13T22:00:00Z' }),
+    undone('e3', 'buy_in_removed', { entered_at: '2026-12-13T21:00:00Z', was_approved: false, approved_by_name: null }),
+  ];
+  const undo = jest.fn();
+  await render(
+    <ActivityLog players={[seat('p1', 'Alice')]} buyIns={[buyIn('b1', 'p1', 2000, '2026-12-13T20:10:00Z')]} edits={edits} currency="USD" startedAt="2026-12-13T20:00:00Z" undoOf={() => undo} full />,
+  );
+  expect(screen.getByLabelText('Alice bought in $50.00. Approved by Nina. Undone by Sam')).toBeTruthy();
+  expect(screen.getByLabelText('Alice cashed out $50.00. Approved by Nina. Undone by Sam')).toBeTruthy();
+  expect(screen.getByLabelText('Alice rebought $50.00. Declined by Sam')).toBeTruthy();
+  // The one that still counts is their first buy-in, and the only one to undo.
+  await fireEvent.press(screen.getByRole('button', { name: 'Alice bought in $20.00' }));
+  expect(undo).toHaveBeenCalledTimes(1);
+  expect(screen.getAllByRole('button')).toHaveLength(1);
+});

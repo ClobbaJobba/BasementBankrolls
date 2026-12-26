@@ -40,8 +40,11 @@ export function PaySheet({
   detail,
   title = `Pay ${payeeName}`,
   others,
+  links = true,
+  start,
   after = `${payeeName} confirms it once the money arrives.`,
   onPaid,
+  onDone,
   onClose,
 }: {
   /** Null for a guest or a deleted account: only cash then. */
@@ -54,10 +57,16 @@ export function PaySheet({
   title?: string;
   /** What to offer besides Venmo and Zelle. Left out: cash, recorded with onPaid. */
   others?: OtherWay[];
+  /** False hides Venmo and Zelle, where payment apps aren't used. */
+  links?: boolean;
+  /** The `others` key to start on, instead of the first way listed. */
+  start?: string;
   /** What happens after saying you paid, or null for nothing. */
   after?: string | null;
   /** Records it, with the app it went through if it was one of ours. Resolves to what went wrong, in words, or null once it's saved. */
   onPaid(method: 'cash' | 'app', via?: PayVia): Promise<string | null>;
+  /** Called instead of onClose once it's recorded, when that needs more than closing the sheet. */
+  onDone?(): void;
   onClose(): void;
 }) {
   const accounts = useAsync(async () => ({ of: payeeId ? await getPaymentAccounts(payeeId) : null }), [payeeId]);
@@ -70,7 +79,7 @@ export function PaySheet({
   const amount = formatMoney(cents, currency);
   const note = payNote(new Date());
   // Venmo and Zelle only send US dollars.
-  const usd = currency === 'USD';
+  const usd = currency === 'USD' && links;
   const venmo = usd ? (accounts.data?.of?.venmo ?? null) : null;
   const zelle = usd ? (accounts.data?.of?.zelle ?? null) : null;
   const rest = others ?? [
@@ -81,7 +90,7 @@ export function PaySheet({
     ...(zelle ? [{ value: 'zelle' as const, title: 'Zelle', detail: 'Copy the details into your bank app' }] : []),
     ...rest.map((o) => ({ value: o.key, title: o.title, detail: o.detail })),
   ];
-  const way = picked ?? options[0]?.value;
+  const way = picked ?? options.find((o) => o.value === start)?.value ?? options[0]?.value;
   const other = rest.find((o) => o.key === way);
 
   async function openVenmo() {
@@ -102,7 +111,7 @@ export function PaySheet({
     setProblem(null);
     const wrong = await save();
     setBusy(false);
-    if (wrong === null) onClose();
+    if (wrong === null) (onDone ?? onClose)();
     else if (wrong) setProblem(wrong);
   }
 
