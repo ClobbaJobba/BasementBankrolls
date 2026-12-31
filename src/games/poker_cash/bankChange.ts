@@ -3,7 +3,7 @@ import { cashOutWithDebt, owedOn, paidByOf } from './bank';
 import type { PokerSummary } from './summary';
 
 /** How the money for a new bank was sent. */
-export type SentVia = 'venmo' | 'zelle' | 'app' | 'cash';
+export type SentVia = 'app' | 'cash';
 
 /** Where the money the bank holds came from and went, for handing it to somebody else. */
 export interface Holding {
@@ -34,7 +34,7 @@ export function isWaiting(c: BankChange | null): c is BankChange {
   return c?.status === 'sent' || c?.status === 'not_arrived';
 }
 
-/** How it was sent, to go after an amount: "on Venmo", "in cash", or nothing when we don't know. */
+/** How it was sent, to go after an amount: "by payment app", "in cash", or nothing when we don't know. */
 export function sentText(via: string | null): string {
-  return via === 'venmo' ? ' on Venmo' : via === 'zelle' ? ' with Zelle' : via === 'cash' ? ' in cash' : via === 'app' ? ' by payment app' : '';
+  return via === 'cash' ? ' in cash' : via ? ' by payment app' : '';
 }

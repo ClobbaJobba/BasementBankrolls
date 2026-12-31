@@ -5,7 +5,6 @@ import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { getGroup, listGroupMembers } from '../../api/groups';
 import { listChipStacks, listGroupChipStacks, saveChipStack, type ChipStack } from '../../api/chipStacks';
 import type { Json } from '../../api/database.types';
-import { listPaymentAccounts, type PaymentAccounts } from '../../api/paymentAccounts';
 import { listGroupPresets, listMyPresets } from '../../api/presets';
 import { toApiError } from '../../api/rpc';
 import { getLastSetup, startSession } from '../../api/sessions';
@@ -110,11 +109,6 @@ function standardLine(chips: PokerChip[], currency: string): string | null {
   return cents ? `Standard ${formatMoney(cents, currency)}` : null;
 }
 
-/** What a member can be paid with, for the bank list: "Venmo and Zelle". Nothing when you can't see any. */
-export function accountsLine(a: PaymentAccounts | undefined): string | null {
-  return [a?.venmo ? 'Venmo' : null, a?.zelle ? 'Zelle' : null].filter(Boolean).join(' and ') || null;
-}
-
 /** Starting-session error codes, in words. */
 export function startErrorText(code: string): string {
   switch (code) {
@@ -147,9 +141,7 @@ export function NewSessionScreen() {
       // Only fills in a choice, so the screen works without it.
       getLastSetup(id).catch(() => null),
     ]);
-    // Only a line under each name, so the screen works without it.
-    const accounts = await listPaymentAccounts(members.map((m) => m.userId)).catch((): Record<string, PaymentAccounts> => ({}));
-    return { accounts, last, group, members, myPresets, myStacks, groupPresets, groupStacks };
+    return { last, group, members, myPresets, myStacks, groupPresets, groupStacks };
   }, [id]);
   const { profile } = useAuth();
   // The lists open on the group's presets and chips; the Group / Mine switch on each heading swaps one.
@@ -186,7 +178,7 @@ export function NewSessionScreen() {
   if (state.loading && !state.data) return <Loading />;
   if (!state.data) return <ErrorView onRetry={state.reload} />;
 
-  const { group, members, last, accounts } = state.data;
+  const { group, members, last } = state.data;
   const bank = members.find((m) => m.userId === bankId && m.userId !== profile?.id) ?? null;
   // Starts from what the group accepted last time, but never with credit on.
   const lastPoker = last?.gameKind === 'poker_cash' && last.moneyMode === 'bank' ? (last.settings as PokerSettings) : {};
@@ -431,10 +423,10 @@ export function NewSessionScreen() {
           <PickList
             label="Who's the bank?"
             options={[
-              { value: 'me', title: 'You', detail: ['Host', accountsLine(profile ? accounts[profile.id] : undefined)].filter(Boolean).join(' · ') },
+              { value: 'me', title: 'You', detail: 'Host' },
               ...members
                 .filter((m: GroupMember) => m.userId !== profile?.id && (pickingBank || m.userId === bank?.userId))
-                .map((m) => ({ value: m.userId, title: m.displayName, detail: accountsLine(accounts[m.userId]) })),
+                .map((m) => ({ value: m.userId, title: m.displayName })),
             ]}
             value={bank?.userId ?? 'me'}
             onChange={(v) => setBankId(v === 'me' ? null : v)}

@@ -17,13 +17,6 @@ export async function getPaymentAccounts(userId: string): Promise<PaymentAccount
   return unwrap(await supabase.from('payment_accounts').select('venmo, zelle').eq('user_id', userId).maybeSingle());
 }
 
-/** The same for several people at once, by user id. Anyone with nothing you can see is left out. */
-export async function listPaymentAccounts(userIds: string[]): Promise<Record<string, PaymentAccounts>> {
-  if (userIds.length === 0) return {};
-  const rows = unwrap(await supabase.from('payment_accounts').select('user_id, venmo, zelle').in('user_id', userIds));
-  return Object.fromEntries(rows.map(({ user_id, ...accounts }) => [user_id, accounts]));
-}
-
 /** Saves your Venmo username and your Zelle phone or email. Blank clears one. */
 export async function setPaymentAccounts(venmo: string, zelle: string): Promise<void> {
   unwrap(await supabase.rpc('set_payment_accounts', { p_venmo: venmo, p_zelle: zelle }));

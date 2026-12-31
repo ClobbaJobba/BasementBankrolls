@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
 
 import { blockUser, reportUser } from '../../api/account';
+import { getPaymentAccounts } from '../../api/paymentAccounts';
 import {
   followUser,
   getProfileResults,
@@ -13,6 +14,7 @@ import {
   type ProfileView,
 } from '../../api/people';
 import { toApiError } from '../../api/rpc';
+import { showZelle } from '../../lib/zelle';
 import { useAsync } from '../../lib/useAsync';
 import { Avatar } from '../../ui/Avatar';
 import { Button } from '../../ui/Button';
@@ -57,10 +59,11 @@ const tabName: Record<ProfileTab, string> = { stats: 'All-time stats', sessions:
 export function ProfileScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const state = useAsync(async () => {
-    const view = await getProfileView(id);
+    // Only two lines on the card, so the page works without them.
+    const [view, accounts] = await Promise.all([getProfileView(id), getPaymentAccounts(id).catch(() => null)]);
     const [totals, results] =
       view.access === 'none' ? [[], []] : await Promise.all([getProfileTotals(id), getProfileResults(id)]);
-    return { view, totals: profileTotalsByCurrency(totals), stats: summarize(results) };
+    return { view, accounts, totals: profileTotalsByCurrency(totals), stats: summarize(results) };
   }, [id]);
   // Coming back from Edit profile (or anywhere else) shows what changed.
   useFocusEffect(
@@ -81,7 +84,7 @@ export function ProfileScreen() {
       />
     );
   }
-  const { view, totals, stats } = state.data;
+  const { view, accounts, totals, stats } = state.data;
 
   async function act(action: () => Promise<unknown>) {
     setBusy(true);
@@ -150,6 +153,9 @@ export function ProfileScreen() {
           </View>
         </View>
         {view.bio ? <Text style={styles.bio}>{view.bio}</Text> : null}
+        {/* Only for people allowed to see them. Text to read, never a link (see PaySheet). */}
+        {accounts?.venmo ? <PayAccount label="Venmo" value={`@${accounts.venmo}`} /> : null}
+        {accounts?.zelle ? <PayAccount label="Zelle" value={showZelle(accounts.zelle)} /> : null}
         <View style={styles.counts}>
           <Count n={view.friendsCount} label="Friends" />
           <Count n={view.followersCount} label="Followers" divider />
@@ -196,6 +202,17 @@ export function ProfileScreen() {
   );
 }
 
+function PayAccount({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.account}>
+      <Text style={styles.accountLabel}>{label}</Text>
+      <Text style={styles.accountValue} selectable>
+        {value}
+      </Text>
+    </View>
+  );
+}
+
 function Count({ n, label, divider }: { n: number; label: string; divider?: boolean }) {
   return (
     <View style={[styles.count, divider && styles.countDivider]}>
@@ -239,5 +256,8 @@ const styles = StyleSheet.create({
   countLabel: { color: colors.muted, fontSize: 13 },
   buttons: { flexDirection: 'row', gap: space.sm },
   flex: { flex: 1 },
+  account: { flexDirection: 'row', gap: space.sm },
+  accountLabel: { color: colors.muted, fontSize: 15, minWidth: 48 },
+  accountValue: { color: colors.text, fontSize: 15, fontWeight: '600', flex: 1 },
   bio: { color: colors.text, fontSize: 15, lineHeight: 21 },
 });

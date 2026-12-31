@@ -21,7 +21,7 @@ export interface BankCandidate {
 
 /**
  * Handing the bank to someone else: who, how much they need for the chips still out, then
- * paying them. They become the bank once they say the money arrived. Mount it only while it's open.
+ * saying it was sent. They become the bank once they say the money arrived. Mount it only while it's open.
  */
 export function ChangeBankSheet({
   candidates,
@@ -110,7 +110,7 @@ export function ChangeBankSheet({
               </View>
             ) : null}
             {send ? (
-              <Button title={`Send ${to.name} ${money(holding.cents)}`} onPress={() => setSending(true)} />
+              <Button title={`I’ve sent ${to.name} ${money(holding.cents)}`} onPress={() => setSending(true)} />
             ) : (
               <Button title={started ? `Ask ${to.name} to take over` : `Make ${to.name} the bank`} busy={busy} onPress={() => void ask()} />
             )}
@@ -122,18 +122,15 @@ export function ChangeBankSheet({
       </ScrollView>
       {sending ? (
         <PaySheet
-          payeeId={to.userId}
-          payeeName={to.name}
-          title={`Send ${to.name} the bank`}
+          title="How did you send it?"
           cents={holding.cents}
           currency={currency}
-          detail="For the chips still on the table"
-          others={[
-            { key: 'cash', title: 'Cash', detail: 'Hand it over', button: `I gave ${to.name} ${money(holding.cents)}`, onPick: () => save('cash') },
-            { key: 'app', title: 'Another payment app', detail: 'Or if you’ve already paid', button: `I sent ${money(holding.cents)}`, onPick: () => save('app') },
+          detail={`To ${to.name}, for the chips still on the table`}
+          ways={[
+            { key: 'app', title: 'Payment app', detail: 'Once you’ve sent it yourself', button: `I sent ${money(holding.cents)}`, onPick: () => save('app') },
+            { key: 'cash', title: 'Cash', detail: 'Once you’ve handed it over', button: `I gave ${to.name} ${money(holding.cents)}`, onPick: () => save('cash') },
           ]}
           after={`${to.name} becomes the bank once they say it arrived.`}
-          onPaid={(_method, via) => save(via ?? 'app')}
           onClose={() => setSending(false)}
           onDone={onClose}
         />

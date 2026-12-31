@@ -4,7 +4,7 @@ import { ActionSheetIOS, Alert, Pressable, StyleSheet, Text, View } from "react-
 
 import { toApiError } from "../../api/rpc";
 import type { BuyIn, MemberView, SessionPlayer } from "../../api/types";
-import { PaySheet, type OtherWay } from "../../features/pay/PaySheet";
+import { PaySheet, type PayWay } from "../../features/pay/PaySheet";
 import { formatMoney } from "../../lib/money";
 import { ordinal } from "../../lib/ordinal";
 import { Avatar } from "../../ui/Avatar";
@@ -37,7 +37,7 @@ import {
 } from "./api";
 import { ActivityLog } from "./ActivityLog";
 import { activityTime, type PokerActivity } from "./activity";
-import { availableNow, bankNow, cashOutWithDebt, creditLeft, isUnconfirmed, lastPaidBy, owedOn, paidByLabel, paidByOf, richestWay, viaLabel, type MoneyWay, type PaidBy } from "./bank";
+import { availableNow, bankNow, cashOutWithDebt, creditLeft, isUnconfirmed, lastPaidBy, owedOn, paidByLabel, paidByOf, richestWay, type MoneyWay, type PaidBy } from "./bank";
 import { bankHolding, isWaiting } from "./bankChange";
 import { BankCard } from "./BankCard";
 import { BankChangeCard } from "./BankChangeCard";
@@ -274,7 +274,7 @@ export function PokerPanel(view: SessionView) {
       if (r === null) return;
       const save = async () => {
         if (!hasBank) return act(() => addBuyIn(line.player.id, r.cents, r.counts));
-        // Your own buy-in goes to the bank: pay them from here.
+        // Your own buy-in goes to the bank: pay them, then say how.
         if (isMe && !isBank && accepted.includes("app")) {
           payBank(r.cents, r.counts);
           return true;
@@ -305,15 +305,15 @@ export function PokerPanel(view: SessionView) {
         { text: "Add anyway", onPress: () => void save() },
       ]);
     };
-    /** Opens the pay sheet for your own buy-in, paid to the bank. Nothing is added until you say it's paid. */
+    /** Your own buy-in, paid to the bank outside the app. Nothing is added until you say it's paid. */
     const payBank = (cents: number, counts: ChipCounts | null) => {
-      const add = (paidBy: PaidBy, via?: "venmo" | "zelle") => attempt(() => addBuyIn(line.player.id, cents, counts, paidBy, via));
-      const others: OtherWay[] = [
-        { key: "app", title: "Another payment app", detail: "Or if you’ve already paid", button: `I paid ${money(cents)}`, onPick: () => add("app") },
+      const add = (paidBy: PaidBy) => attempt(() => addBuyIn(line.player.id, cents, counts, paidBy));
+      const ways: PayWay[] = [
+        { key: "app", title: "Payment app", detail: `Once you’ve sent it to ${bankName} yourself`, button: `I paid ${money(cents)}`, onPick: () => add("app") },
       ];
-      if (accepted.includes("cash")) others.push({ key: "cash", title: "Cash", detail: approves ? `Hand it to ${bankName}` : session.bank_id ? `Hand it to ${bankName}, then it gets approved` : `${theBank} approves it`, button: `Buy in ${money(cents)} with cash`, onPick: () => add("cash") });
+      if (accepted.includes("cash")) ways.push({ key: "cash", title: "Cash", detail: approves ? `Hand it to ${bankName}` : session.bank_id ? `Hand it to ${bankName}, then it gets approved` : `${theBank} approves it`, button: `Buy in ${money(cents)} with cash`, onPick: () => add("cash") });
       if (accepted.includes("owed"))
-        others.push({
+        ways.push({
           key: "owed",
           title: paidByLabel("owed"),
           detail: creditText ?? "Pay it back later",
@@ -321,15 +321,12 @@ export function PokerPanel(view: SessionView) {
           onPick: async () => ((await creditCovers(cents)) ? add("owed") : ""),
         });
       setPaying({
-        payeeId: bankId,
-        payeeName: bankName,
         title: "Buy in",
         cents,
         currency,
         detail: `Goes to ${bankName}, the bank tonight`,
-        others,
-        after: `Yes counts the buy-in straight away. ${theBank} checks the money arrived before the night ends.`,
-        onPaid: add,
+        ways,
+        after: `By payment app, the buy-in counts straight away. ${theBank} checks the money arrived before the night ends.`,
       });
     };
     /** Offers to put some of a payout toward past games, if the player agrees. Gives how much was taken. */
@@ -403,20 +400,18 @@ export function PokerPanel(view: SessionView) {
         return null;
       };
       const paidOut = (byApp: number) => attempt(() => setCashOutPaid(line.player.id, byApp));
-      // The money comes from the bank, so only they get the buttons that send it.
+      // The money comes from the bank, so only they get the sheet that says how much to send.
       if (isBank && !isMe) {
         setPaying({
-          payeeId: line.player.user_id,
-          payeeName: line.player.display_name,
+          title: `Pay ${line.player.display_name}`,
           cents: pay,
           currency,
           detail: why ?? `${line.player.display_name}'s cash-out`,
           // Only the ways this session takes, starting with whichever has the most money left.
-          links: payable.includes("app"),
-          start: best === "cash" ? "cash" : undefined,
-          others: [
+          start: best,
+          ways: [
             { key: "cash", title: "Cash", detail: `Hand it over · ${money(Math.max(available.cash, 0))} left`, button: `I paid ${money(pay)} in cash`, onPick: () => paidOut(0) },
-            { key: "app", title: "Another payment app", detail: "Or if you’ve already paid", button: `I paid ${money(pay)}`, onPick: () => paidOut(pay) },
+            { key: "app", title: "Payment app", detail: `Send it yourself · ${money(Math.max(available.app, 0))} left`, button: `I paid ${money(pay)} by app`, onPick: () => paidOut(pay) },
             {
               key: "both",
               title: "Some of each",
@@ -428,8 +423,6 @@ export function PokerPanel(view: SessionView) {
               },
             },
           ].filter((o) => (o.key === "both" ? payable.length > 1 : payable.includes(o.key as MoneyWay))),
-          after: null,
-          onPaid: () => paidOut(pay),
         });
         return;
       }
@@ -783,7 +776,7 @@ export function PokerPanel(view: SessionView) {
                 {payments.length > 1 ? <Pill title="All arrived" busy={approving === "all"} onPress={allArrived} /> : null}
               </View>
               <View style={styles.card}>{payments.map((p, i) => renderPayment(p, i === 0))}</View>
-              <Text style={styles.note}>Check each one in Venmo or your bank. If it didn’t arrive, the buy-in still counts and they owe you the money.</Text>
+              <Text style={styles.note}>Check each one in your payment app or bank. If it didn’t arrive, the buy-in still counts and they owe you the money.</Text>
             </>
           ) : null}
           <SectionTitle>{approvals.length > 0 ? `To approve · ${approvals.length}` : "To approve"}</SectionTitle>
@@ -868,7 +861,7 @@ export function PokerPanel(view: SessionView) {
           <Avatar name={player.display_name} size={38} />
           <View style={styles.flex}>
             <Text style={styles.name}>{`${player.display_name} · ${money(p.cents)}`}</Text>
-            <Text style={styles.detail}>{`${viaLabel(buyIn)} · ${activityTime(buyIn.created_at, session.started_at)}`}</Text>
+            <Text style={styles.detail}>{`${paidByLabel("app")} · ${activityTime(buyIn.created_at, session.started_at)}`}</Text>
           </View>
         </View>
         <View style={styles.paymentPills}>

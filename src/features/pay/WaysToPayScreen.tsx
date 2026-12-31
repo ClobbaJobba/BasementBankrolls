@@ -5,7 +5,7 @@ import { Alert } from 'react-native';
 import { getPaymentAccounts, setPaymentAccounts, type PaymentAccounts } from '../../api/paymentAccounts';
 import { toApiError } from '../../api/rpc';
 import { useAuth } from '../../lib/auth';
-import { showZelle } from '../../lib/payLinks';
+import { showZelle } from '../../lib/zelle';
 import { useAsync } from '../../lib/useAsync';
 import { Card, SectionTitle } from '../../ui/Card';
 import { HeaderTextButton } from '../../ui/HeaderTextButton';
@@ -84,9 +84,9 @@ function WaysToPayForm({ saved }: { saved: PaymentAccounts | null }) {
       />
       <SectionTitle>Who sees these</SectionTitle>
       <Card>
-        <Body muted>Your friends, and anyone you pay or who pays you in a game: the players while you’re the bank, the bank you’ve bought in with until a week after the game, whoever is taking the bank over from you or giving it to you, and anyone with a debt between you until it’s paid. Nobody else, even if your profile is public.</Body>
+        <Body muted>They show on your profile to your friends, and to anyone you pay or who pays you in a game: the players while you’re the bank, the bank you’ve bought in with until a week after the game, whoever is taking the bank over from you or giving it to you, and anyone with a debt between you until it’s paid. Nobody else, even if your profile is public.</Body>
       </Card>
-      <Body muted>Both are optional. Clear one and save to remove it. The app never moves money or sees your Venmo or bank account.</Body>
+      <Body muted>Both are optional. Clear one and save to remove it. People pay you outside the app, which never moves money or opens your Venmo or bank account.</Body>
     </Screen>
   );
 }
