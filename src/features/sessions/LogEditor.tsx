@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text } from 'react-native';
 
 import { toApiError } from '../../api/rpc';
+import { OFFENSIVE_TEXT } from '../../lib/offensive';
 import { TextField } from '../../ui/TextField';
 import { colors } from '../../ui/theme';
 
@@ -104,7 +105,9 @@ export function LogEditor({
         : state === 'error'
           ? errorCode === 'text_too_long'
             ? `Couldn't save: keep it under ${maxLength.toLocaleString('en-US')} characters.`
-            : "Couldn't save. Check your connection; it tries again when you type or tap away."
+            : errorCode === 'offensive_words'
+              ? OFFENSIVE_TEXT
+              : "Couldn't save. Check your connection; it tries again when you type or tap away."
           : null;
 
   return (

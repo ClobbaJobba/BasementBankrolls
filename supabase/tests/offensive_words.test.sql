@@ -2,7 +2,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(17);
+select plan(18);
 
 select ok(private.has_offensive_words('you faggot!'), 'a slur');
 select ok(private.has_offensive_words('F4GG0T'), 'with numbers for letters');
@@ -23,6 +23,7 @@ select lives_ok($$ select public.claim_username('alice', 'Alice') $$, 'a normal 
 select throws_ok($$ select public.set_bio('kys') $$, 'P0001', 'offensive_words', 'not in a bio');
 select throws_ok($$ select public.create_group('Hitler club') $$, 'P0001', 'offensive_words', 'or a group name');
 select lives_ok($$ select public.create_group('Friday') $$, 'a normal group is fine');
+select throws_ok($$ select public.save_personal_log(null, 'Casino', now() - interval '3 hours', now(), 1000, 2000, 'kys dealer') $$, 'P0001', 'offensive_words', 'or the note on a new log');
 select throws_ok($$ select * from private.blocked_words $$, '42501', null, 'nobody can read the list');
 
 -- Something written before a word was added doesn't get in the way of other changes.

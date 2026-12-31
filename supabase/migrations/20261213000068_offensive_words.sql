@@ -69,7 +69,7 @@ create trigger refuse_offensive_words before insert or update of username, displ
   for each row execute function private.refuse_offensive_words('username', 'display_name', 'bio');
 create trigger refuse_offensive_words before insert or update of body on public.post_comments
   for each row execute function private.refuse_offensive_words('body');
-create trigger refuse_offensive_words before update of log, post_title on public.session_players
+create trigger refuse_offensive_words before insert or update of log, post_title on public.session_players
   for each row execute function private.refuse_offensive_words('log', 'post_title');
 create trigger refuse_offensive_words before insert or update of name on public.sessions
   for each row execute function private.refuse_offensive_words('name');

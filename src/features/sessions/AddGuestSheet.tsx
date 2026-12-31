@@ -3,6 +3,7 @@ import { Modal, ScrollView, StyleSheet, Text, TextInput, View } from 'react-nati
 
 import { addGuest, GUEST_NAME_MAX, listBusyGuestIds, listMyGuests, type Guest } from '../../api/guests';
 import { toApiError } from '../../api/rpc';
+import { OFFENSIVE_TEXT } from '../../lib/offensive';
 import { formatMoney } from '../../lib/money';
 import { useAsync } from '../../lib/useAsync';
 import { Avatar } from '../../ui/Avatar';
@@ -76,8 +77,9 @@ export function AddGuestSheet({
     try {
       guestId = await addGuest(groupId, trimmed);
     } catch (e) {
+      const { code } = toApiError(e);
       setProblem(
-        toApiError(e).code === 'invalid_name' ? `Give them a name up to ${GUEST_NAME_MAX} characters.` : "Couldn't add the guest. Check your connection and try again.",
+        code === 'invalid_name' ? `Give them a name up to ${GUEST_NAME_MAX} characters.` : code === 'offensive_words' ? OFFENSIVE_TEXT : "Couldn't add the guest. Check your connection and try again.",
       );
       setWorking(null);
       return;

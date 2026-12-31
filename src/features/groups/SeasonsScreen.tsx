@@ -5,6 +5,7 @@ import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { deleteSeason, listSeasons, saveSeason, type Season } from '../../api/groupPage';
 import { toApiError, type ApiError } from '../../api/rpc';
+import { OFFENSIVE_TEXT } from '../../lib/offensive';
 import { useAsync } from '../../lib/useAsync';
 import { SectionTitle } from '../../ui/Card';
 import { FormGroup } from '../../ui/FormGroup';
@@ -28,6 +29,8 @@ export function seasonErrorText(e: Pick<ApiError, 'code' | 'detail'>): string {
       return 'Keep the name to 40 characters.';
     case 'not_allowed':
       return 'Only the group owner or an admin can do that.';
+    case 'offensive_words':
+      return OFFENSIVE_TEXT;
     default:
       return 'Check your connection and try again.';
   }

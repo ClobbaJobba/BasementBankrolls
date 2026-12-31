@@ -1,3 +1,4 @@
+import { OFFENSIVE_TEXT } from '../../lib/offensive';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -124,6 +125,8 @@ export function startErrorText(code: string): string {
       return 'In this group, only the owner and admins can start sessions.';
     case 'invalid_user':
       return 'The bank has left the group. Pick someone else.';
+    case 'offensive_words':
+      return OFFENSIVE_TEXT;
     default:
       return 'Check your connection and try again.';
   }

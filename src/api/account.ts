@@ -27,6 +27,14 @@ export async function reportUser(userId: string, reason: string): Promise<void> 
   unwrap(await supabase.rpc('report_user', { p_user: userId, p_reason: reason }));
 }
 
+/** People you've blocked, newest first. They're shown by username only. */
+export async function listBlockedPeople(): Promise<{ id: string; username: string }[]> {
+  const rows = unwrap(
+    await supabase.from('blocks').select('blocked_id, person:profiles!blocks_blocked_id_fkey(username)').order('created_at', { ascending: false }),
+  );
+  return rows.map((r) => ({ id: r.blocked_id, username: r.person?.username ?? 'unknown' }));
+}
+
 /** Ids of people you've blocked. */
 export async function listBlockedIds(): Promise<string[]> {
   const rows = unwrap(await supabase.from('blocks').select('blocked_id'));

@@ -1,15 +1,18 @@
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Linking, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { setProfileVisibility, setSuggestMe } from '../../api/people';
 import { useAuth } from '../../lib/auth';
-import { GAMBLING_HELP_URL } from '../../lib/links';
+import { GAMBLING_HELP_URL, SUPPORT_EMAIL } from '../../lib/links';
 import { Button } from '../../ui/Button';
 import { SectionTitle } from '../../ui/Card';
 import { Chips } from '../../ui/Chips';
 import { Screen } from '../../ui/Screen';
+import { SettingRows } from '../../ui/SettingRows';
 import { colors, space } from '../../ui/theme';
 import { Body } from '../../ui/Title';
+import { NotificationSettings } from './NotificationSettings';
 import { runDeleteAccountFlow, usesApple } from './deleteAccountFlow';
 
 type Visibility = 'private' | 'public';
@@ -87,7 +90,10 @@ export function SettingsScreen() {
           accessibilityLabel="Suggest me to people I may know"
         />
       </View>
+      <SettingRows rows={[{ label: 'Blocked people', onPress: () => router.push('/blocked') }]} />
+      <NotificationSettings />
       <SectionTitle>Support</SectionTitle>
+      {SUPPORT_EMAIL ? <Button title="Email us" variant="secondary" onPress={() => void Linking.openURL(`mailto:${SUPPORT_EMAIL}`)} /> : null}
       <Body muted>If poker stops being fun for you or someone you know, free and confidential help is available in the US by phone, text or chat.</Body>
       <Button title="Problem gambling help" variant="secondary" onPress={() => void Linking.openURL(GAMBLING_HELP_URL)} />
       <SectionTitle>Danger zone</SectionTitle>
