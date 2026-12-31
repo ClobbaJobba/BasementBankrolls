@@ -1,7 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { ActionSheetIOS, Alert, Linking, Modal, type ModalProps } from 'react-native';
 
-import { getPaymentAccounts } from '../../api/paymentAccounts';
 import type { SessionPlayer } from '../../api/types';
 import { promptMoney } from '../../ui/promptMoney';
 import { addBuyIn, approveBuyIns, answerBankChange, approveCashOut, cancelBankChange, changeBank, confirmBuyIns, removeBuyIn, undoCashOut, setBuyInPaidBy, setCashOut, setCashOutPaid, setCashOuts, setSessionPayments, takeFromPayout } from '../poker_cash/api';
@@ -9,8 +8,6 @@ import { PokerPanel } from '../poker_cash/PokerPanel';
 import type { HostTools, SessionView } from '../types';
 
 jest.mock('../../lib/supabase', () => ({ supabase: {} }));
-jest.mock('../../api/paymentAccounts', () => ({ getPaymentAccounts: jest.fn().mockResolvedValue({ venmo: 'pat-example', zelle: null }) }));
-jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn() }));
 const mockPush = jest.fn();
 jest.mock('expo-router', () => ({ router: { push: (path: string) => mockPush(path) } }));
 jest.mock('../../ui/promptMoney', () => ({ promptMoney: jest.fn() }));
@@ -492,9 +489,9 @@ describe('with a bank', () => {
   });
 
   test.each([
-    [['app'], ['Venmo', 'Another payment app'], 'Venmo'],
+    [['app'], ['Payment app'], 'Payment app'],
     [['cash', 'owed'], ['Cash'], 'Cash'],
-    [['cash', 'app'], ['Venmo', 'Cash', 'Another payment app', 'Some of each'], 'Cash'],
+    [['cash', 'app'], ['Cash', 'Payment app', 'Some of each'], 'Cash'],
   ])('a payout only offers what %p takes, starting where the most money is', async (payments, options, first) => {
     await render(<PokerPanel {...bankView(true, 'p1', [paid('b1', 'p1', 4000, payments[0])], payments)} />);
     await pickFromMenu('Carol', 'Paid out by');
@@ -601,14 +598,14 @@ describe('with a bank', () => {
     expect(sheet.mock.calls[1][0]).toMatchObject({ title: 'Carol owes $10.00 from past games', options: ['Take off $10.00', 'Another amount', 'Pay it all out'] });
     sheet.mock.calls[1][1](0);
     await waitFor(() => expect(takeFromPayout).toHaveBeenCalledWith('p2', 1000));
-    await fireEvent.press(await screen.findByRole('radio', { name: 'Another payment app' }));
-    await fireEvent.press(screen.getByRole('button', { name: 'I paid $20.00' }));
+    await fireEvent.press(await screen.findByRole('radio', { name: 'Payment app' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'I paid $20.00 by app' }));
     await waitFor(() => expect(setCashOutPaid).toHaveBeenCalledWith('p2', 2000));
     sheet.mockRestore();
   });
 
-  describe('paid through Venmo', () => {
-    const sent = (id: string, player: string, cents: number, via: string | null = 'venmo') => ({ ...buyIn(id, player, cents, false), payment: { paid_by: 'app', via } });
+  describe('paid by payment app', () => {
+    const sent = (id: string, player: string, cents: number) => ({ ...buyIn(id, player, cents, false), payment: { paid_by: 'app' } });
     let alert: jest.SpyInstance;
     beforeEach(() => {
       (confirmBuyIns as jest.Mock).mockClear();
@@ -620,19 +617,17 @@ describe('with a bank', () => {
     const choose = (text: string) =>
       act(async () => (alert.mock.calls[alert.mock.calls.length - 1][2] as { text: string; onPress?: () => void }[]).find((b) => b.text === text)?.onPress?.());
 
-    test('a player pays the host, and nothing is added until they say it went through', async () => {
+    test('a player pays the host, and nothing is added until they say they paid', async () => {
       (promptMoney as jest.Mock).mockReset().mockResolvedValue(5000);
       (addBuyIn as jest.Mock).mockReset().mockResolvedValue({});
-      const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+      const open = jest.spyOn(Linking, 'openURL');
       await render(<PokerPanel {...bankView(false, 'p2', [])} hostName="Alice" />);
       await fireEvent.press(screen.getByRole('button', { name: 'Buy in' }));
       expect(await screen.findByText('Goes to Alice, the bank tonight')).toBeTruthy();
-      expect(getPaymentAccounts).toHaveBeenCalledWith('u-p1');
-      await fireEvent.press(await screen.findByRole('button', { name: 'Pay $50.00 with Venmo' }));
-      expect(open).toHaveBeenCalledWith(expect.stringMatching(/recipients=pat-example&amount=50\.00/));
       expect(addBuyIn).not.toHaveBeenCalled();
-      await fireEvent.press(await screen.findByRole('button', { name: 'Yes, I paid' }));
-      await waitFor(() => expect(addBuyIn).toHaveBeenCalledWith('p2', 5000, null, 'app', 'venmo'));
+      await fireEvent.press(screen.getByRole('button', { name: 'I paid $50.00' }));
+      await waitFor(() => expect(addBuyIn).toHaveBeenCalledWith('p2', 5000, null, 'app'));
+      expect(open).not.toHaveBeenCalled();
       open.mockRestore();
     });
 
@@ -643,7 +638,7 @@ describe('with a bank', () => {
       await fireEvent.press(screen.getByRole('button', { name: 'Buy in' }));
       await fireEvent.press(await screen.findByRole('radio', { name: 'Cash' }));
       await fireEvent.press(screen.getByRole('button', { name: 'Buy in $50.00 with cash' }));
-      await waitFor(() => expect(addBuyIn).toHaveBeenCalledWith('p2', 5000, null, 'cash', undefined));
+      await waitFor(() => expect(addBuyIn).toHaveBeenCalledWith('p2', 5000, null, 'cash'));
     });
 
     test('it shows as unconfirmed to the player, not as waiting for approval', async () => {
@@ -654,10 +649,10 @@ describe('with a bank', () => {
     });
 
     test('the host confirms each one, or says it never came, before ending', async () => {
-      const v = { ...bankView(true, 'p1', [sent('b2', 'p2', 5000), sent('b3', 'p2', 2000, 'zelle')]), hostTools: hostTools() };
+      const v = { ...bankView(true, 'p1', [sent('b2', 'p2', 5000), sent('b3', 'p2', 2000)]), hostTools: hostTools() };
       await render(<PokerPanel {...v} />);
       await fireEvent.press(screen.getByRole('tab', { name: 'Host (2)' }));
-      expect(screen.getByText(/^Zelle · /)).toBeTruthy();
+      expect(screen.getAllByText(/^Payment app · /)).toHaveLength(2);
       expect(screen.getByText('Confirm 2 payments to end the session.')).toBeTruthy();
       expect(screen.getByRole('button', { name: 'End session' }).props.accessibilityState.disabled).toBe(true);
       await fireEvent.press(screen.getByRole('button', { name: "Carol's $50.00 arrived" }));
@@ -685,12 +680,10 @@ describe('with a bank', () => {
       await pickFromMenu('Carol', 'Paid out by');
       await choose("Didn't arrive");
       expect(confirmBuyIns).toHaveBeenCalledWith(['b2'], false);
-      const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
       // $30 cashed out, less the $10 that never came.
-      await fireEvent.press(await screen.findByRole('button', { name: 'Pay $20.00 with Venmo' }));
-      await fireEvent.press(await screen.findByRole('button', { name: 'Yes, I paid' }));
+      await fireEvent.press(await screen.findByRole('radio', { name: 'Payment app' }));
+      await fireEvent.press(screen.getByRole('button', { name: 'I paid $20.00 by app' }));
       await waitFor(() => expect(setCashOutPaid).toHaveBeenCalledWith('p2', 2000));
-      open.mockRestore();
     });
 
     test('nothing is paid out while the host has not answered', async () => {
@@ -730,22 +723,19 @@ describe('who holds the bank', () => {
       ...(meId === 'p1' ? { hostTools: hostTools() } : {}),
     };
   };
-  const change = { id: 'ch1', fromUser: 'u-p1', fromName: 'Alice', toUser: 'u-p3', toName: 'Dave', cents: 6000, via: 'venmo', makeHost: false, status: 'sent' };
+  const change = { id: 'ch1', fromUser: 'u-p1', fromName: 'Alice', toUser: 'u-p3', toName: 'Dave', cents: 6000, via: 'app', makeHost: false, status: 'sent' };
 
   test('the host sends the new bank what is still out, and stays the bank until they answer', async () => {
-    const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
     await render(<PokerPanel {...v('p1', null)} />);
     await fireEvent.press(screen.getByRole('tab', { name: /^Host/ }));
     await fireEvent.press(screen.getByRole('button', { name: 'Bank, You' }));
     // Carol has cashed out, so only Dave can take it. $90 came in and $30 went out.
     expect(screen.queryByRole('radio', { name: 'Carol' })).toBeNull();
-    await fireEvent.press(screen.getByRole('button', { name: 'Send Dave $60.00' }));
-    await fireEvent.press(await screen.findByRole('button', { name: 'Pay $60.00 with Venmo' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'I’ve sent Dave $60.00' }));
     expect(changeBank).not.toHaveBeenCalled();
-    await fireEvent.press(await screen.findByRole('button', { name: 'Yes, I paid' }));
-    await waitFor(() => expect(changeBank).toHaveBeenCalledWith('s1', { to: 'u-p3', cents: 6000, via: 'venmo', makeHost: false }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'I sent $60.00' }));
+    await waitFor(() => expect(changeBank).toHaveBeenCalledWith('s1', { to: 'u-p3', cents: 6000, via: 'app', makeHost: false }));
     expect(screen.queryByText('Change the bank')).toBeNull();
-    open.mockRestore();
   });
 
   test('payments to the old bank are answered first', async () => {
@@ -798,7 +788,6 @@ describe('who holds the bank', () => {
     await render(<PokerPanel {...v('p1', 'u-p3')} />);
     await fireEvent.press(screen.getByRole('button', { name: 'Buy in' }));
     expect(await screen.findByText('Goes to Dave, the bank tonight')).toBeTruthy();
-    expect(getPaymentAccounts).toHaveBeenLastCalledWith('u-p3');
   });
 
   test('a bank who cashes out is offered to hand it on', async () => {
@@ -809,7 +798,7 @@ describe('who holds the bank', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Change the bank' }));
     // Leaving, so the host goes too unless they say otherwise.
     expect(screen.getByRole('switch', { name: 'Make Dave the host too' }).props.value).toBe(true);
-    expect(screen.getByRole('button', { name: 'Send Dave $40.00' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'I’ve sent Dave $40.00' })).toBeTruthy();
   });
 });
 

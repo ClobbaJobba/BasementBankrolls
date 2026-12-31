@@ -1,7 +1,7 @@
 import { addKnownErrors, unwrap } from '../../api/rpc';
 import type { BuyIn, PokerEdit, SessionPlayer } from '../../api/types';
 import { supabase } from '../../lib/supabase';
-import type { PaidBy, PaidVia } from './bank';
+import type { PaidBy } from './bank';
 import type { ChipCounts } from './chips';
 import type { SentVia } from './bankChange';
 import type { BankChange, PokerData } from './data';
@@ -16,7 +16,7 @@ export async function loadPoker(sessionId: string): Promise<PokerData> {
   const [buyIns, edits, payouts, tabs, changes] = await Promise.all([
     supabase
       .from('buy_ins')
-      .select('*, approver:profiles!buy_ins_approved_by_fkey(display_name), payment:buy_in_payments(paid_by, via)')
+      .select('*, approver:profiles!buy_ins_approved_by_fkey(display_name), payment:buy_in_payments(paid_by)')
       .eq('session_id', sessionId)
       .order('created_at')
       .then(unwrap),
@@ -52,15 +52,14 @@ export async function loadPoker(sessionId: string): Promise<PokerData> {
   };
 }
 
-/** A buy-in, with the chips handed out by colour when they were counted (they must be worth amountCents) and how it was paid if that's kept: `via` when the player just paid through Venmo or Zelle. */
-export async function addBuyIn(playerId: string, amountCents: number, chipCounts?: ChipCounts | null, paidBy?: PaidBy | null, via?: PaidVia): Promise<BuyIn> {
+/** A buy-in, with the chips handed out by colour when they were counted (they must be worth amountCents) and how it was paid if that's kept. */
+export async function addBuyIn(playerId: string, amountCents: number, chipCounts?: ChipCounts | null, paidBy?: PaidBy | null): Promise<BuyIn> {
   return unwrap(
     await supabase.rpc('add_buy_in', {
       p_player: playerId,
       p_amount_cents: amountCents,
       ...(chipCounts ? { p_chip_counts: chipCounts } : {}),
       ...(paidBy ? { p_paid_by: paidBy } : {}),
-      ...(via ? { p_via: via } : {}),
     }),
   );
 }

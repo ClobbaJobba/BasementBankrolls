@@ -15,20 +15,12 @@ export function paidByOf(b: BuyIn): PaidBy | null {
   return PAID_BY.find((p) => p === b.payment?.paid_by) ?? null;
 }
 
-/** The apps a buy-in can be paid through from ours. */
-export type PaidVia = 'venmo' | 'zelle';
-
 /**
  * Said to be paid by app, but the bank hasn't seen the money arrive. It counts like any other
  * buy-in; only the bank can confirm it, and the session can't end until they do.
  */
 export function isUnconfirmed(b: BuyIn): boolean {
   return !b.approved && paidByOf(b) === 'app';
-}
-
-/** Which app a buy-in went through: "Venmo", "Zelle", or "Payment app" when we don't know. */
-export function viaLabel(b: BuyIn): string {
-  return b.payment?.via === 'venmo' ? 'Venmo' : b.payment?.via === 'zelle' ? 'Zelle' : paidByLabel('app');
 }
 
 /** How this player's latest marked buy-in was paid: offered first for their next one. */

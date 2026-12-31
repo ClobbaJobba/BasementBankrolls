@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import { followButton, ProfileScreen } from '../ProfileScreen';
+import { getPaymentAccounts } from '../../../api/paymentAccounts';
 import { followUser, getProfileResults, getProfileTotals, getProfileView, unfollowUser } from '../../../api/people';
 
 jest.mock('expo-router', () => ({
@@ -14,6 +15,7 @@ jest.mock('../../feed/FeedList', () => {
   const { Text } = jest.requireActual('react-native');
   return { FeedList: ({ view, userId }: { view: string; userId: string }) => <Text>{`posts:${view}:${userId}`}</Text> };
 });
+jest.mock('../../../api/paymentAccounts', () => ({ getPaymentAccounts: jest.fn() }));
 jest.mock('../../../api/account', () => ({ blockUser: jest.fn(), reportUser: jest.fn() }));
 jest.mock('../../../api/people', () => ({
   getProfileView: jest.fn(),
@@ -32,6 +34,7 @@ const base = {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  (getPaymentAccounts as jest.Mock).mockResolvedValue(null);
   (getProfileTotals as jest.Mock).mockResolvedValue([]);
   (getProfileResults as jest.Mock).mockResolvedValue([]);
 });
@@ -111,4 +114,18 @@ test('Compare with me opens the rivalry screen', async () => {
   await render(<ProfileScreen />);
   await fireEvent.press(await screen.findByRole('button', { name: 'Compare with me' }));
   expect(router.push).toHaveBeenCalledWith({ pathname: '/rival/[id]', params: { id: 'u2' } });
+});
+
+test('their Venmo and Zelle show as text when you may see them, and the page works without', async () => {
+  (getProfileView as jest.Mock).mockResolvedValue({ ...base, isFriend: true });
+  (getPaymentAccounts as jest.Mock).mockResolvedValue({ venmo: 'bob-example', zelle: '5550100142' });
+  const { unmount } = await render(<ProfileScreen />);
+  expect(await screen.findByText('@bob-example')).toBeTruthy();
+  expect(screen.getByText('(555) 010-0142')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /Venmo|Zelle/ })).toBeNull();
+  await unmount();
+  (getPaymentAccounts as jest.Mock).mockRejectedValue(new Error('offline'));
+  await render(<ProfileScreen />);
+  expect(await screen.findByText('Bob')).toBeTruthy();
+  expect(screen.queryByText('Venmo')).toBeNull();
 });

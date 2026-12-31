@@ -26,7 +26,7 @@ export type SessionPlayer = Tables['session_players']['Row'] & { approver?: Appr
 export type BuyIn = Tables['buy_ins']['Row'] & {
   approver?: Approver | null;
   /** How it was paid, if marked. Only the player and whoever runs the session get to see it. */
-  payment?: { paid_by: string; via?: string | null } | null;
+  payment?: { paid_by: string } | null;
 };
 export type PokerEdit = Tables['poker_edits']['Row'];
 /** Someone helping the host run a live session. */

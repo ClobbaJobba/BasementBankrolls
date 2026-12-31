@@ -14,7 +14,7 @@ import { Pill } from '../../ui/Pill';
 import { colors, space } from '../../ui/theme';
 import { tabHref } from '../debts/DebtsScreen';
 import { debtErrorText, debtStatus, groupTabs } from '../debts/tabs';
-import { PaySheet } from '../pay/PaySheet';
+import { PaySheet, paidWays } from '../pay/PaySheet';
 
 /** What the payments can't cover when the session ended with a difference, or null when it adds up. */
 export function settleGap(results: readonly SessionResult[], currency: string): string | null {
@@ -48,7 +48,7 @@ export function debtFor(payment: Payment, sessionId: string, players: readonly S
 /**
  * On an ended "Settle up after" session (no bank): the fewest payments that square
  * everyone up, worked out from the saved results, with a Share button for the group chat.
- * Your own lines have Pay, and every line you can see the debt of says where it stands.
+ * Your own lines have I paid, and every line you can see the debt of says where it stands.
  */
 export function SettleUpCard({
   title,
@@ -109,7 +109,7 @@ export function SettleUpCard({
         <Text style={styles.waiting}>Waiting for a yes</Text>
       );
     }
-    return debt.mine ? <Pill title="Pay" primary label={`Pay ${p.toName}`} onPress={() => setPaying(debt.id)} /> : null;
+    return debt.mine ? <Pill title="I paid" primary label={`I paid ${p.toName}`} onPress={() => setPaying(debt.id)} /> : null;
   }
 
   const paid = paying ? tabOf(paying) : null;
@@ -140,12 +140,12 @@ export function SettleUpCard({
       </Card>
       {paid && paying && toPay > 0 ? (
         <PaySheet
-          payeeId={paid.creditorUser}
-          payeeName={paid.creditorName}
+          title={`How did you pay ${paid.creditorName}?`}
           cents={toPay}
           currency={paid.currency}
           detail={elsewhere > 0 ? `Includes ${formatMoney(elsewhere, paid.currency)} you owe from other games` : `For ${title}`}
-          onPaid={async (method) => {
+          after={`${paid.creditorName} confirms it once they have the money.`}
+          ways={paidWays(toPay, paid.currency, async (method) => {
             try {
               await payDebt(paying, toPay, method);
             } catch (e) {
@@ -153,7 +153,7 @@ export function SettleUpCard({
             }
             void debts.reload();
             return null;
-          }}
+          })}
           onClose={() => setPaying(null)}
         />
       ) : null}

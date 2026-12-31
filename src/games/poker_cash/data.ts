@@ -9,7 +9,7 @@ export interface BankChange {
   toName: string;
   /** What was sent for the chips still out. */
   cents: number;
-  /** venmo, zelle, app or cash; null when the host asked for them, or nothing had to move. */
+  /** app or cash (venmo or zelle on older ones); null when the host asked for them, or nothing had to move. */
   via: string | null;
   /** The new bank becomes the host too. */
   makeHost: boolean;

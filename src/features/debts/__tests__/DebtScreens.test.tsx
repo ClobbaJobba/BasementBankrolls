@@ -77,16 +77,7 @@ test('whoever owes marks part of it paid, and cannot forgive it', async () => {
   jest.spyOn(ActionSheetIOS, 'showActionSheetWithOptions').mockImplementation((_o, choose) => choose(1));
   await render(<DebtScreen />);
   await fireEvent.press(await screen.findByRole('button', { name: 'I paid' }));
+  expect(screen.queryByRole('button', { name: 'Pay Sam' })).toBeNull();
   await waitFor(() => expect(payDebt).toHaveBeenCalledWith('d1', 2000, 'app'));
   expect(screen.queryByRole('button', { name: 'Forgive' })).toBeNull();
-});
-
-test('paying someone without Venmo or Zelle still works with cash', async () => {
-  mockMe = 'carol';
-  mockDebts = [testDebt({ mine: true, canClose: false })];
-  await render(<DebtScreen />);
-  await fireEvent.press(await screen.findByRole('button', { name: 'Pay Sam' }));
-  expect(await screen.findByText(/Sam hasn’t added Venmo or Zelle yet/)).toBeTruthy();
-  await fireEvent.press(screen.getByRole('button', { name: 'I paid $40.00' }));
-  await waitFor(() => expect(payDebt).toHaveBeenCalledWith('d1', 4000, 'cash'));
 });
