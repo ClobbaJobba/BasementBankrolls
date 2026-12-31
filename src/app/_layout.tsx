@@ -3,9 +3,13 @@ import { router, Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef } from 'react';
+import { StyleSheet, View } from 'react-native';
 
 import { AuthProvider, useAuth } from '../lib/auth';
 import { joinCodeFrom } from '../lib/links';
+import { usePush } from '../lib/usePush';
+import { Button } from '../ui/Button';
+import { ErrorView } from '../ui/StateViews';
 import { colors } from '../ui/theme';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -13,12 +17,13 @@ SplashScreen.preventAutoHideAsync().catch(() => {});
 /**
  * The root of the app. Decides which screens exist right now:
  *  - signed out: only Sign in
+ *  - signed in, but your profile couldn't be loaded (no signal, say): Try again
  *  - signed in but no username yet: only Choose username
  *  - fully set up: the main tabs
  * A join link opened before you're set up is kept, and picked up once you are.
  */
 function RootNavigator() {
-  const { loading, session, profile } = useAuth();
+  const { loading, session, profile, profileState, refreshProfile, signOut } = useAuth();
 
   useEffect(() => {
     if (!loading) SplashScreen.hideAsync().catch(() => {});
@@ -37,7 +42,17 @@ function RootNavigator() {
     waitingCode.current = null;
   }, [ready]);
 
+  usePush(ready);
+
   if (loading) return null;
+  if (session && !profile && profileState === 'failed') {
+    return (
+      <View style={styles.failed}>
+        <ErrorView message="Couldn't reach Basement Poker. Check your connection." onRetry={() => void refreshProfile()} />
+        <Button title="Sign out" variant="secondary" onPress={() => void signOut()} />
+      </View>
+    );
+  }
 
   return (
     <Stack
@@ -48,10 +63,11 @@ function RootNavigator() {
         headerTintColor: colors.text,
       }}
     >
-      <Stack.Protected guard={!session}>
+      {/* Stays up for the moment it takes to load the profile after signing in. */}
+      <Stack.Protected guard={!session || (!profile && profileState !== 'loaded')}>
         <Stack.Screen name="sign-in" />
       </Stack.Protected>
-      <Stack.Protected guard={!!session && !profile}>
+      <Stack.Protected guard={!!session && !profile && profileState === 'loaded'}>
         <Stack.Screen name="choose-username" />
       </Stack.Protected>
       <Stack.Protected guard={!!session && !!profile}>
@@ -83,6 +99,7 @@ function RootNavigator() {
         <Stack.Screen name="user/[id]" options={{ headerShown: true, title: '' }} />
         <Stack.Screen name="rival/[id]" options={{ headerShown: true, title: 'Rivalry' }} />
         <Stack.Screen name="settings" options={{ headerShown: true, title: 'Settings' }} />
+        <Stack.Screen name="blocked" options={{ headerShown: true, title: 'Blocked people' }} />
         <Stack.Screen name="log/[id]" options={{ headerShown: true, title: 'Log' }} />
         <Stack.Screen name="find" options={{ headerShown: true, title: 'Find', presentation: 'modal' }} />
         <Stack.Screen name="requests" options={{ headerShown: true, title: 'Requests' }} />
@@ -110,3 +127,7 @@ export default function RootLayout() {
     </AuthProvider>
   );
 }
+
+const styles = StyleSheet.create({
+  failed: { flex: 1, padding: 24, paddingBottom: 48, backgroundColor: colors.background },
+});

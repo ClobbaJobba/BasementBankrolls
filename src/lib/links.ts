@@ -17,5 +17,11 @@ export function joinCodeFrom(url: string | null): string | null {
   return url?.match(/[/]join[/]([A-Za-z0-9]{6})(?=$|[/?#])/)?.[1].toUpperCase() ?? null;
 }
 
+/**
+ * Where people can write to us (App Store rules ask for one inside the app). Settings shows
+ * "Email us" only once this is filled in. Anyone can read this file, so use an address made for the app.
+ */
+export const SUPPORT_EMAIL: string | null = null;
+
 /** The National Council on Problem Gambling's help page: the US helpline by phone, text or chat. */
 export const GAMBLING_HELP_URL = 'https://www.ncpgambling.org/help-treatment/';

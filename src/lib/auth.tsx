@@ -3,7 +3,10 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 
 import { getMyProfile } from '../api/profile';
 import type { Profile } from '../api/types';
+import { forgetPush } from './push';
 import { supabase } from './supabase';
+
+type ProfileState = 'loading' | 'loaded' | 'failed';
 
 interface AuthState {
   /** True until we know whether someone is signed in. */
@@ -11,6 +14,8 @@ interface AuthState {
   session: Session | null;
   /** Null when signed out, or signed in but no username chosen yet. */
   profile: Profile | null;
+  /** Whether `profile` can be trusted: until it's 'loaded', a null one doesn't mean there's no username. */
+  profileState: ProfileState;
   /** Name Apple shared at first sign-in, used to pre-fill the display name. */
   suggestedName: string | null;
   setSuggestedName(name: string | null): void;
@@ -25,15 +30,18 @@ const AuthContext = createContext<AuthState | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
+  const [profileState, setProfileState] = useState<ProfileState>('loading');
   const [loading, setLoading] = useState(true);
   const [suggestedName, setSuggestedName] = useState<string | null>(null);
 
   const refreshProfile = useCallback(async () => {
     try {
       setProfile(await getMyProfile());
+      setProfileState('loaded');
       return true;
     } catch {
-      setProfile(null);
+      // Losing signal doesn't sign you out or lose your username: keep what we had.
+      setProfileState((s) => (s === 'loaded' ? s : 'failed'));
       return false;
     }
   }, []);
@@ -53,6 +61,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setTimeout(() => void refreshProfile(), 0);
       } else {
         setProfile(null);
+        setProfileState('loading');
       }
     });
     return () => {
@@ -62,12 +71,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [refreshProfile]);
 
   const signOut = useCallback(async () => {
+    // While we're still allowed to: this phone stops getting this account's notifications.
+    await forgetPush();
     await supabase.auth.signOut();
   }, []);
 
   const value = useMemo(
-    () => ({ loading, session, profile, suggestedName, setSuggestedName, refreshProfile, signOut }),
-    [loading, session, profile, suggestedName, refreshProfile, signOut],
+    () => ({ loading, session, profile, profileState, suggestedName, setSuggestedName, refreshProfile, signOut }),
+    [loading, session, profile, profileState, suggestedName, refreshProfile, signOut],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

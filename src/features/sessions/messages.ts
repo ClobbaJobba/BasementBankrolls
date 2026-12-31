@@ -1,3 +1,4 @@
+import { OFFENSIVE_TEXT } from '../../lib/offensive';
 import { formatMoney } from '../../lib/money';
 
 /**
@@ -34,6 +35,8 @@ export function endErrorMessage(code: string, detail?: string, currency = 'USD')
       return 'Only the person who started the session can end it.';
     case 'session_ended':
       return 'This session has already ended.';
+    case 'offensive_words':
+      return OFFENSIVE_TEXT;
     default:
       return 'Check your connection and try again.';
   }

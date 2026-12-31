@@ -1,3 +1,4 @@
+import { OFFENSIVE_TEXT } from '../../lib/offensive';
 import type { GameNight, NightPerson } from '../../api/nights';
 import { getGame } from '../../games/registry';
 
@@ -102,6 +103,8 @@ export function nightErrorText(code: string): string {
     case 'not_found':
     case 'invalid_settings':
       return 'That setup is no longer available. Pick another one.';
+    case 'offensive_words':
+      return OFFENSIVE_TEXT;
     default:
       return 'Check your connection and try again.';
   }

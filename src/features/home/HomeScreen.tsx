@@ -20,6 +20,7 @@ import { groupReason, listSuggestedGroups } from "../../api/groupSearch";
 import { FollowGroupPill, GroupLine, useFollowGroup } from "../search/GroupRows";
 import { SkeletonBlock } from "../../ui/Skeleton";
 import { Screen } from "../../ui/Screen";
+import { TurnOnNotifications } from "./TurnOnNotifications";
 import { NeedsYou, type NeedsYouItem } from "./NeedsYou";
 import { colors, radius, space } from "../../ui/theme";
 import { tabHref } from "../debts/DebtsScreen";
@@ -197,6 +198,7 @@ export function HomeScreen() {
   return (
     <Screen scroll>
       <NeedsYou items={needs} />
+      {groups.data && groups.data.length > 0 ? <TurnOnNotifications /> : null}
       {live ? <LiveCard sessionId={live.sessionId} groupName={live.groupName} startedAt={live.startedAt} avatarPath={groups.data?.find((g) => g.id === live.groupId)?.avatar_url} /> : null}
       {upcoming.length > 0 ? <Text style={styles.sectionTitle}>Coming up</Text> : null}
       {upcoming.map((n) => (

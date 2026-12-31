@@ -1,3 +1,5 @@
+import { OFFENSIVE_TEXT } from '../../lib/offensive';
+
 export function groupErrorText(code: string): string {
   switch (code) {
     case 'invalid_group_name':
@@ -21,6 +23,8 @@ export function groupErrorText(code: string): string {
       return "That picture didn't upload. Try again.";
     case 'not_allowed':
       return 'Only the group owner or an admin can do that.';
+    case 'offensive_words':
+      return OFFENSIVE_TEXT;
     default:
       return 'Something went wrong. Check your connection and try again.';
   }

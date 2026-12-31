@@ -6,6 +6,7 @@ import { Alert, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { savePersonalLog } from '../../api/logs';
 import { MAX_PHOTOS_PER_PLAYER, pickPhoto, removePhotoFiles, uploadPhoto, type PickedPhoto } from '../../api/photos';
 import { toApiError } from '../../api/rpc';
+import { OFFENSIVE_TEXT } from '../../lib/offensive';
 import { deleteSession, loadSession, type SessionData } from '../../api/sessions';
 import { useAuth } from '../../lib/auth';
 import { formatMoney, moneyTone, parseMoney } from '../../lib/money';
@@ -98,7 +99,7 @@ function LogForm({ id, existing }: { id: string | null; existing: SessionData | 
       const code = toApiError(e).code;
       Alert.alert(
         "Couldn't save the log",
-        code === 'text_too_long' ? 'Keep the name under 60 characters and the note under 2,000.' : 'Check your connection and try again.',
+        code === 'text_too_long' ? 'Keep the name under 60 characters and the note under 2,000.' : code === 'offensive_words' ? OFFENSIVE_TEXT : 'Check your connection and try again.',
       );
     } finally {
       setBusy(false);

@@ -20,6 +20,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { addPostComment, deletePostComment, getPostComments, toggleCommentLike, type PostComment } from '../../api/feed';
 import { toApiError } from '../../api/rpc';
+import { OFFENSIVE_TEXT } from '../../lib/offensive';
 import { useAuth } from '../../lib/auth';
 import { useAsync } from '../../lib/useAsync';
 import { Avatar } from '../../ui/Avatar';
@@ -27,6 +28,7 @@ import { Badge } from '../../ui/Badge';
 import { ProfileLink } from '../../ui/ProfileLink';
 import { ErrorView, Loading } from '../../ui/StateViews';
 import { colors, radius, space } from '../../ui/theme';
+import { commentOptions } from './commentActions';
 import { postDate } from './PostParts';
 
 export const COMMENT_MAX = 500;
@@ -49,7 +51,8 @@ export function commentSections(comments: PostComment[]): { title: string | null
 /**
  * A post's comments in a sheet over the feed (like Instagram's): the comments scroll above,
  * and the box to write yours stays at the bottom with a gold send button, so you can read
- * everyone else's while you type. Long-press a comment you can remove to delete it.
+ * everyone else's while you type. Long-press a comment to report
+ * it, block whoever wrote it, or delete it if you may.
  *
  * The screen is a see-through modal that fills the window, and draws the sheet itself: a
  * dimmed backdrop (tap it to close) above a panel 65% of the window tall. Because the
@@ -123,6 +126,7 @@ export function CommentsScreen() {
     } catch (e) {
       const code = toApiError(e).code;
       if (code === 'follow_to_comment') Alert.alert('Follow to comment', 'Follow this group from its page, then you can comment on its nights.');
+      else if (code === 'offensive_words') Alert.alert("Couldn't post your comment", OFFENSIVE_TEXT);
       else Alert.alert("Couldn't post your comment", code === 'text_too_long' ? `Keep it under ${COMMENT_MAX} characters.` : 'Please try again.');
     } finally {
       setSending(false);
@@ -199,12 +203,16 @@ export function CommentsScreen() {
                 ) : null}
                 {section.comments.map((c) => {
                   const { liked, likes: count } = likes[c.id] ?? { liked: !!c.liked, likes: c.likes ?? 0 };
+                  const options = commentOptions(c, profile?.id, {
+                    onDelete: () => remove(c),
+                    onBlocked: () => setRemoved((r) => new Set([...r, ...shown.filter((x) => x.userId === c.userId).map((x) => x.id)])),
+                  });
                   return (
                     <Pressable
                       key={c.id}
                       style={styles.comment}
-                      onLongPress={c.canDelete ? () => remove(c) : undefined}
-                      accessibilityHint={c.canDelete ? 'Long press to delete' : undefined}
+                      onLongPress={options}
+                      accessibilityHint={options ? 'Long press for options' : undefined}
                     >
                       <Avatar name={c.name} path={c.avatar} size={36} />
                       <View style={styles.text}>

@@ -2,6 +2,7 @@ import { ActionSheetIOS, Alert } from 'react-native';
 
 import { addGuest } from '../../api/guests';
 import { toApiError } from '../../api/rpc';
+import { OFFENSIVE_TEXT } from '../../lib/offensive';
 
 /** Asks for a guest's name (starting from `initial`) and adds them to the group. Resolves to the guest's id, or null if cancelled. */
 export function promptGuestName(groupId: string, groupName: string, initial = ''): Promise<string | null> {
@@ -20,9 +21,10 @@ export function promptGuestName(groupId: string, groupName: string, initial = ''
               return;
             }
             addGuest(groupId, name).then(resolve, (e: unknown) => {
+              const { code } = toApiError(e);
               Alert.alert(
                 "Couldn't add the guest",
-                toApiError(e).code === 'invalid_name' ? 'Give them a name up to 40 characters.' : 'Check your connection and try again.',
+                code === 'invalid_name' ? 'Give them a name up to 40 characters.' : code === 'offensive_words' ? OFFENSIVE_TEXT : 'Check your connection and try again.',
               );
               resolve(null);
             });

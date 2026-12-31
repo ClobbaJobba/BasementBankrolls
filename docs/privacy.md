@@ -1,6 +1,6 @@
 # Basement Poker Privacy Policy
 
-_Last updated: December 26, 2026_
+_Last updated: December 31, 2026_
 
 Basement Poker is an iPhone app for tracking home poker games with friends. This policy explains what the app stores and why. In short: we keep only what's needed to run your games, we don't sell anything, and there are no ads or tracking.
 
@@ -19,6 +19,7 @@ Basement Poker is an iPhone app for tracking home poker games with friends. This
 | Your session logs (notes) and up to 2 photos per session that you choose to add | To show on the Feed with your result. Photos are stored privately and only shown to people allowed to see that session. |
 | Your friends, the people you follow and who follow you | So friends and followers can see the results you've chosen to share. |
 | People you block and reports you send | To keep the community safe (an App Store requirement). |
+| If you turn on notifications: your phone's notification address (a random ID) and time zone, and which kinds you've switched off | To send them, with times written in your time zone. Deleted when you sign out or delete your account. |
 
 We don't collect your location, contacts, device identifiers for advertising, or browsing activity. The app only sees photos you pick yourself.
 
@@ -35,7 +36,7 @@ We don't collect your location, contacts, device identifiers for advertising, or
 
 ## Where it's stored
 
-Data is stored by our database provider, [Supabase](https://supabase.com), on servers they run for us. Data travels encrypted (HTTPS). Your sign-in session is kept in your iPhone's secure keychain.
+Data is stored by our database provider, [Supabase](https://supabase.com), on servers they run for us. Data travels encrypted (HTTPS). Notifications are delivered by [Expo](https://expo.dev/privacy) and Apple, who handle what they say: names, group names and amounts, such as "Sam bought in for $20.00". Your sign-in session is kept in your iPhone's secure keychain.
 
 ## Deleting your account
 

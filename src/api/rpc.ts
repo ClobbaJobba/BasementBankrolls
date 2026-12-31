@@ -11,6 +11,7 @@ const knownErrors = new Set<string>([
   'invalid_display_name',
   'username_taken',
   'unknown_game',
+  'offensive_words',
 ]);
 
 /** A short error code such as 'username_taken', or 'unexpected' for anything unrecognised. */

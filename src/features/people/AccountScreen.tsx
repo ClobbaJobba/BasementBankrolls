@@ -5,6 +5,7 @@ import { ActionSheetIOS, Alert, Pressable, StyleSheet, Text, View } from 'react-
 import { pickAvatar, removeAvatar, setAvatar } from '../../api/avatars';
 import { claimUsername } from '../../api/profile';
 import { toApiError } from '../../api/rpc';
+import { OFFENSIVE_TEXT } from '../../lib/offensive';
 import { BIO_MAX, listIncomingRequests, setBio } from '../../api/people';
 import type { Profile } from '../../api/types';
 import { useAuth } from '../../lib/auth';
@@ -142,8 +143,8 @@ function ProfileForm({ profile, onSaved }: { profile: Profile; onSaved(): Promis
       if (bioChanged) await setBio(bio);
       await onSaved();
       router.back();
-    } catch {
-      Alert.alert("Couldn't save your profile", 'Check your connection and try again.');
+    } catch (e) {
+      Alert.alert("Couldn't save your profile", toApiError(e).code === 'offensive_words' ? OFFENSIVE_TEXT : 'Check your connection and try again.');
     } finally {
       setBusy(false);
     }
