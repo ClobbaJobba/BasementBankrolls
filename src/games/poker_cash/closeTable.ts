@@ -1,5 +1,5 @@
 import { parseMoney } from '../../lib/money';
-import { cashOutWithDebt, owedOn, richestWay, type Available, type MoneyWay } from './bank';
+import { cashOutWithDebt, owedOn } from './bank';
 import type { PokerPlayerLine, PokerSummary } from './summary';
 
 /** A cash-out the host has approved: it's this player's final chips, with nothing left to enter. */
@@ -79,52 +79,18 @@ export function closeChanges(
 
 /** What Final chips needs to know about paying people out. */
 export interface PayoutOptions {
-  /** The ways this session pays. */
-  payable: readonly MoneyWay[];
-  /** What's marked so far: the part of each payout that went by app. */
-  marked: Record<string, number>;
+  /** Whose payout is marked as paid already. */
+  paidOut: readonly string[];
   /** Whose payout you can't mark. */
   skipId?: string | null;
-  /** What's left each way before paying out these players. */
-  available(exceptIds: readonly string[]): Available;
 }
 
-/**
- * How each payout goes, in the order they're listed: the way you picked, else whichever has the
- * most money left once the ones above it are paid.
- */
-export function payoutWays(lines: PokerPlayerLine[], counted: Record<string, number>, how: Record<string, MoneyWay>, { payable, available }: PayoutOptions): Record<string, MoneyWay> {
-  const left = { ...available(lines.map((l) => l.player.id)) };
-  const ways: Record<string, MoneyWay> = {};
-  for (const l of lines) {
-    const { id } = l.player;
-    if (counted[id] === undefined) continue;
-    ways[id] = how[id] ?? richestWay(left, payable);
-    left[ways[id]] -= cashOutWithDebt(counted[id], owedOn(l.buyIns)).pay;
-  }
-  return ways;
-}
-
-/**
- * How much of each payout goes by app, for the ones to mark on saving. One you didn't pick
- * goes the way with the most money left; one already marked, for the same amount, is left as it is.
- */
-export function closePayouts(
-  lines: PokerPlayerLine[],
-  counted: Record<string, number>,
-  how: Record<string, MoneyWay>,
-  options: PayoutOptions,
-): Record<string, number> {
-  const { marked, skipId } = options;
-  const ways = payoutWays(lines, counted, how, options);
-  const byApp: Record<string, number> = {};
-  for (const l of lines) {
+/** The payouts to mark as paid on saving: everyone with something coming, unless it's marked for the same amount already. */
+export function closePayouts(lines: PokerPlayerLine[], counted: Record<string, number>, { paidOut, skipId }: PayoutOptions): string[] {
+  return lines.flatMap((l) => {
     const { id } = l.player;
     const cents = counted[id];
-    if (cents === undefined || id === skipId) continue;
-    const { pay } = cashOutWithDebt(cents, owedOn(l.buyIns));
-    if (pay === 0 || (!how[id] && marked[id] !== undefined && cents === l.cashOut)) continue;
-    byApp[id] = ways[id] === 'app' ? pay : 0;
-  }
-  return byApp;
+    if (cents === undefined || id === skipId || cashOutWithDebt(cents, owedOn(l.buyIns)).pay === 0) return [];
+    return paidOut.includes(id) && cents === l.cashOut ? [] : [id];
+  });
 }

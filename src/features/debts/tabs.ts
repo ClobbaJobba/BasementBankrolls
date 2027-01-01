@@ -94,7 +94,7 @@ export function debtStatus(debt: Pick<Debt, 'leftCents' | 'payments'>): 'paid' |
 }
 
 export function methodLabel(m: DebtMethod): string {
-  return m === 'cash' ? 'Cash' : m === 'app' ? 'Payment app' : m === 'payout' ? 'Taken off a payout' : 'Forgiven';
+  return m === 'payout' ? 'Taken off a payout' : m === 'forgiven' ? 'Forgiven' : 'Paid';
 }
 
 const DAY = 24 * 60 * 60 * 1000;

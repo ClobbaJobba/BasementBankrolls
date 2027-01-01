@@ -1,13 +1,13 @@
 import { useState } from 'react';
-import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Modal, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { formatMoney } from '../../lib/money';
 import { Button } from '../../ui/Button';
 import { SectionTitle } from '../../ui/Card';
 import { Pill } from '../../ui/Pill';
 import { colors, radius, space } from '../../ui/theme';
-import { cashOutWithDebt, owedOn, paidByLabel, type MoneyWay } from './bank';
-import { closePayouts, closeTally, isSettled, payoutWays, tallyLine, type PayoutOptions } from './closeTable';
+import { cashOutWithDebt, owedOn } from './bank';
+import { closePayouts, closeTally, isSettled, tallyLine, type PayoutOptions } from './closeTable';
 import type { PokerPlayerLine } from './summary';
 
 /**
@@ -34,10 +34,10 @@ export function CloseTableSheet({
   lockedId?: string | null;
   /** What each player owes the host from past games. */
   past?: Record<string, number>;
-  /** For a bank: how it pays people out. */
+  /** For a bank: who it has paid out already. */
   payouts?: PayoutOptions | null;
-  /** Saves everyone counted, and how much of each payout goes by app; false if it failed (after saying why). */
-  onSave(counted: Record<string, number>, byApp: Record<string, number>): Promise<boolean>;
+  /** Saves everyone counted, and marks these players' payouts as paid; false if it failed (after saying why). */
+  onSave(counted: Record<string, number>, paid: string[]): Promise<boolean>;
   /** Approves a player's waiting buy-ins, which would stop the session ending. */
   onApproveBuyIns(playerId: string): Promise<unknown>;
   /** The host is ending the session: goes on once everything is saved. Left out for a co-host, who only counts. */
@@ -55,17 +55,15 @@ export function CloseTableSheet({
   const [approving, setApproving] = useState<string | null>(null);
   // Closed, and waiting for it to slide away before the next screen opens over it.
   const [leaving, setLeaving] = useState(false);
-  // How each payout is going, where you've picked.
-  const [how, setHow] = useState<Record<string, MoneyWay>>({});
   const [busy, setBusy] = useState<'save' | 'continue' | null>(null);
   const money = (cents: number) => formatMoney(cents, currency);
   const tally = closeTally(lines, typed);
-  const ways = payouts ? payoutWays(open, tally.counted, how, payouts) : {};
+  const paying = payouts ? closePayouts(open, tally.counted, payouts) : [];
   const done = tally.missing === 0 && tally.invalid.length === 0;
 
   async function save(then: 'save' | 'continue') {
     setBusy(then);
-    const ok = await onSave(tally.counted, payouts ? closePayouts(open, tally.counted, how, payouts) : {});
+    const ok = await onSave(tally.counted, paying);
     setBusy(null);
     if (!ok) return;
     if (then === 'save') onClose();
@@ -132,10 +130,6 @@ export function CloseTableSheet({
                 const owed = owedOn(l.buyIns);
                 const cents = tally.counted[player.id];
                 const debt = owed > 0 && cents !== undefined ? cashOutWithDebt(cents, owed) : null;
-                const pay = cents === undefined ? 0 : cashOutWithDebt(cents, owed).pay;
-                const marked = cents === l.cashOut ? payouts?.marked[player.id] : undefined;
-                const picked = how[player.id] ?? (marked === undefined ? ways[player.id] : marked === 0 ? 'cash' : marked >= pay ? 'app' : null);
-                const choices = payouts && payouts.payable.length > 1 && pay > 0 && player.id !== payouts.skipId ? payouts.payable : [];
                 return (
                   <View key={player.id} style={[styles.row, i > 0 && styles.divider]}>
                     <View style={styles.flex}>
@@ -148,23 +142,6 @@ export function CloseTableSheet({
                       </Text>
                       {debt ? (
                         <Text style={styles.debt}>{debt.stillOwes > 0 ? `Still owes ${money(debt.stillOwes)}` : `Pay ${money(debt.pay)}`}</Text>
-                      ) : null}
-                      {choices.length > 0 ? (
-                        <View style={styles.choices}>
-                          {choices.map((p) => (
-                            <Pressable
-                              key={p}
-                              accessibilityRole="radio"
-                              accessibilityLabel={`Pay ${player.display_name} by ${paidByLabel(p).toLowerCase()}`}
-                              accessibilityState={{ checked: picked === p }}
-                              onPress={() => setHow((v) => ({ ...v, [player.id]: p }))}
-                              hitSlop={6}
-                              style={[styles.choice, picked === p && styles.choiceOn]}
-                            >
-                              <Text style={[styles.choiceText, picked === p && styles.choiceTextOn]}>{paidByLabel(p)}</Text>
-                            </Pressable>
-                          ))}
-                        </View>
                       ) : null}
                     </View>
                     <TextInput
@@ -208,6 +185,7 @@ export function CloseTableSheet({
           <Text accessibilityLiveRegion="polite" style={[styles.tally, done && (tally.difference === 0 ? styles.good : styles.bad)]}>
             {tallyLine(tally, money)}
           </Text>
+          {paying.length > 0 ? <Text style={styles.note}>Saving marks these payouts as paid. If one isn’t, change it from that player’s menu.</Text> : null}
           {onContinue ? (
             <Button
               title={done && tally.difference !== 0 ? 'Continue anyway' : 'Continue'}
@@ -250,11 +228,7 @@ const styles = StyleSheet.create({
   name: { color: colors.text, fontSize: 16, fontWeight: '700' },
   detail: { color: colors.muted, fontSize: 13.5 },
   debt: { color: colors.accent, fontSize: 13.5, fontWeight: '600' },
-  choices: { flexDirection: 'row', gap: 6, marginTop: 4 },
-  choice: { paddingVertical: 4, paddingHorizontal: 10, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.border },
-  choiceOn: { borderColor: colors.accent },
-  choiceText: { color: colors.muted, fontSize: 12.5, fontWeight: '700' },
-  choiceTextOn: { color: colors.accent },
+  note: { color: colors.muted, fontSize: 13.5, lineHeight: 19 },
   input: {
     width: 112,
     textAlign: 'right',

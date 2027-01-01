@@ -14,7 +14,7 @@ import { Pill } from '../../ui/Pill';
 import { colors, space } from '../../ui/theme';
 import { tabHref } from '../debts/DebtsScreen';
 import { debtErrorText, debtStatus, groupTabs } from '../debts/tabs';
-import { PaySheet, paidWays } from '../pay/PaySheet';
+import { PaySheet } from '../pay/PaySheet';
 
 /** What the payments can't cover when the session ended with a difference, or null when it adds up. */
 export function settleGap(results: readonly SessionResult[], currency: string): string | null {
@@ -140,20 +140,20 @@ export function SettleUpCard({
       </Card>
       {paid && paying && toPay > 0 ? (
         <PaySheet
-          title={`How did you pay ${paid.creditorName}?`}
+          title={`Pay ${paid.creditorName}`}
           cents={toPay}
           currency={paid.currency}
           detail={elsewhere > 0 ? `Includes ${formatMoney(elsewhere, paid.currency)} you owe from other games` : `For ${title}`}
           after={`${paid.creditorName} confirms it once they have the money.`}
-          ways={paidWays(toPay, paid.currency, async (method) => {
+          onPaid={async () => {
             try {
-              await payDebt(paying, toPay, method);
+              await payDebt(paying, toPay, 'paid');
             } catch (e) {
               return debtErrorText(toApiError(e).code);
             }
             void debts.reload();
             return null;
-          })}
+          }}
           onClose={() => setPaying(null)}
         />
       ) : null}

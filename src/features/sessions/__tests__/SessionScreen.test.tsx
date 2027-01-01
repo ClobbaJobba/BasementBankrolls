@@ -200,17 +200,17 @@ describe('settle up after (no bank)', () => {
       mockDebts = [];
     });
 
-    test('your line marks it paid once you say how, and opens nothing', async () => {
+    test('your line marks it paid, and opens nothing', async () => {
       open(lost);
       mockDebts = [mine()];
       const link = jest.spyOn(Linking, 'openURL');
       await render(<SessionScreen />);
       expect(screen.getByText('You pay Bob')).toBeTruthy();
       await fireEvent.press(await screen.findByRole('button', { name: 'I paid Bob' }));
-      expect(await screen.findByText('How did you pay Bob?')).toBeTruthy();
+      expect(await screen.findByText('Pay Bob')).toBeTruthy();
       expect(payDebt).not.toHaveBeenCalled();
       await fireEvent.press(screen.getByRole('button', { name: 'I paid $5.00' }));
-      await waitFor(() => expect(payDebt).toHaveBeenCalledWith('d1', 500, 'app'));
+      await waitFor(() => expect(payDebt).toHaveBeenCalledWith('d1', 500, 'paid'));
       expect(link).not.toHaveBeenCalled();
       link.mockRestore();
     });

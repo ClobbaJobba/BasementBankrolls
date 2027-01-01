@@ -9,8 +9,8 @@ export interface BankChange {
   toName: string;
   /** What was sent for the chips still out. */
   cents: number;
-  /** app or cash (venmo or zelle on older ones); null when the host asked for them, or nothing had to move. */
-  via: string | null;
+  /** The old bank says they sent it. False when the host asked for them, or nothing had to move. */
+  sent: boolean;
   /** The new bank becomes the host too. */
   makeHost: boolean;
   status: 'sent' | 'not_arrived' | 'declined';
@@ -21,11 +21,8 @@ export interface PokerData {
   buyIns: BuyIn[];
   /** Corrections, oldest first: removed buy-ins, changed cash-outs, ending with a difference. */
   edits: PokerEdit[];
-  /**
-   * How cash-outs were paid, by player: the part sent by payment app, the rest being cash. A
-   * player who isn't in here isn't marked (or isn't yours to see).
-   */
-  appPayouts: Record<string, number>;
+  /** The players whose payout is marked as paid (where that's yours to see). */
+  paidOut: string[];
   /** Credit with this bank, by player: everyone's for whoever runs the session, else your own. */
   tabs: Record<string, PlayerTab>;
   /** The bank changing hands right now, if you're part of it or run the session. */
@@ -45,5 +42,5 @@ export interface PlayerTab {
 /** Poker's part of a session's `gameData`, empty when it hasn't loaded. */
 export function pokerData(gameData: Record<string, unknown>): PokerData {
   const data = gameData.poker_cash as Partial<PokerData> | null | undefined;
-  return { buyIns: data?.buyIns ?? [], edits: data?.edits ?? [], appPayouts: data?.appPayouts ?? {}, tabs: data?.tabs ?? {}, bankChange: data?.bankChange ?? null };
+  return { buyIns: data?.buyIns ?? [], edits: data?.edits ?? [], paidOut: data?.paidOut ?? [], tabs: data?.tabs ?? {}, bankChange: data?.bankChange ?? null };
 }

@@ -1,19 +1,17 @@
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { getGroup, listGroupMembers } from '../../api/groups';
 import { listChipStacks, listGroupChipStacks, saveChipStack, type ChipStack } from '../../api/chipStacks';
 import type { Json } from '../../api/database.types';
 import { listGroupPresets, listMyPresets } from '../../api/presets';
 import { toApiError } from '../../api/rpc';
-import { getLastSetup, startSession } from '../../api/sessions';
+import { startSession } from '../../api/sessions';
 import { MONEY_MODES, type GamePreset, type GroupMember, type MoneyMode } from '../../api/types';
-import { paidByLabel, type PaidBy } from '../../games/poker_cash/bank';
 import { chipsOf, standardStackCents, withChips, type PokerChip } from '../../games/poker_cash/chips';
 import { ChipStackView } from '../../games/poker_cash/ChipStackView';
-import { PaymentPicker } from '../../games/poker_cash/PaymentPicker';
-import { acceptedPayments, DEFAULT_PAYMENTS, describePokerSettings, withoutCredit, type PokerSettings } from '../../games/poker_cash/settings';
+import { describePokerSettings, paymentsFor, type PokerSettings } from '../../games/poker_cash/settings';
 import { liveGames } from '../../games/registry';
 import type { GameKind } from '../../games/types';
 import { formatMoney } from '../../lib/money';
@@ -77,8 +75,8 @@ export function startPreview(p: {
   currency: string;
   /** False when you host without a seat. */
   playing?: boolean;
-  /** What a bank accepts. */
-  payments?: readonly PaidBy[];
+  /** Whether a bank lets people buy in on credit. */
+  credit?: boolean;
 }): { title: string; line: string; rows: ScoreBoardRow[] } {
   const money = (c: number) => formatMoney(c, p.currency);
   const title = p.preset?.name ?? p.gameLabel;
@@ -99,7 +97,7 @@ export function startPreview(p: {
     label: 'Chips',
     value: chips.kind === 'stack' ? `${chips.name} · ${colours(chips.colours)}` : chips.kind === 'custom' ? `Custom · ${colours(chips.colours)}` : 'Not tracked',
   });
-  if (p.payments && p.moneyMode === 'bank') rows.push({ label: 'Accepting', value: p.payments.map(paidByLabel).join(', ') });
+  if (p.credit && p.moneyMode === 'bank') rows.push({ label: 'Credit', value: 'Allowed' });
   return { title, line, rows };
 }
 
@@ -131,17 +129,15 @@ export function NewSessionScreen() {
   const plan = readPlan(planText);
   const nightId = plan?.nightId;
   const state = useAsync(async () => {
-    const [group, members, myPresets, myStacks, groupPresets, groupStacks, last] = await Promise.all([
+    const [group, members, myPresets, myStacks, groupPresets, groupStacks] = await Promise.all([
       getGroup(id),
       listGroupMembers(id),
       listMyPresets(),
       listChipStacks(),
       listGroupPresets(id),
       listGroupChipStacks(id),
-      // Only fills in a choice, so the screen works without it.
-      getLastSetup(id).catch(() => null),
     ]);
-    return { last, group, members, myPresets, myStacks, groupPresets, groupStacks };
+    return { group, members, myPresets, myStacks, groupPresets, groupStacks };
   }, [id]);
   const { profile } = useAuth();
   // The lists open on the group's presets and chips; the Group / Mine switch on each heading swaps one.
@@ -158,8 +154,8 @@ export function NewSessionScreen() {
   const [customRows, setCustomRows] = useState<ChipFormRow[]>([]);
   const [customName, setCustomName] = useState('');
   const [chipProblem, setChipProblem] = useState<{ index: number | null; text: string } | null>(null);
-  // What the bank accepts (poker with a bank), once you've changed it.
-  const [picked, setPicked] = useState<readonly PaidBy[] | null>(null);
+  // Whether the bank lets people buy in on credit. Always starts off.
+  const [credit, setCredit] = useState(false);
   // Who holds the bank: you unless you pick someone else.
   const [bankId, setBankId] = useState<string | null>(null);
   const [pickingBank, setPickingBank] = useState(false);
@@ -178,11 +174,8 @@ export function NewSessionScreen() {
   if (state.loading && !state.data) return <Loading />;
   if (!state.data) return <ErrorView onRetry={state.reload} />;
 
-  const { group, members, last } = state.data;
+  const { group, members } = state.data;
   const bank = members.find((m) => m.userId === bankId && m.userId !== profile?.id) ?? null;
-  // Starts from what the group accepted last time, but never with credit on.
-  const lastPoker = last?.gameKind === 'poker_cash' && last.moneyMode === 'bank' ? (last.settings as PokerSettings) : {};
-  const payments = picked ?? acceptedPayments(withoutCredit(lastPoker));
   const presets: GamePreset[] = presetSource === 'group' ? state.data.groupPresets : state.data.myPresets;
   const stacks: ChipStack[] = chipSource === 'group' ? state.data.groupStacks : state.data.myStacks;
   const canAddToGroup = canAddGroupItems(group, members.find((m) => m.userId === profile?.id)?.role);
@@ -218,7 +211,7 @@ export function NewSessionScreen() {
   }
 
   /**
-   * The settings to send: none (the preset's are used as they are) unless chips or payments are picked.
+   * The settings to send: none (the preset's are used as they are) unless chips or credit are picked.
    * Presets made before chips moved out of them may still carry chips; those are left off.
    */
   function sessionSettings(custom: PokerChip[] | null): PokerSettings | undefined {
@@ -226,8 +219,7 @@ export function NewSessionScreen() {
     delete base.chips;
     delete base.payments;
     const chipped = custom ? withChips(base, custom) : stack ? withChips(base, stack.chips) : base;
-    // The usual cash and app isn't sent.
-    if (moneyMode === 'bank' && payments.join() !== DEFAULT_PAYMENTS.join()) return { ...chipped, payments: [...payments] };
+    if (moneyMode === 'bank' && credit) return { ...chipped, payments: paymentsFor(true) };
     return custom || stack || presetChips.length > 0 ? chipped : undefined;
   }
 
@@ -278,7 +270,7 @@ export function NewSessionScreen() {
           : { kind: 'none' },
     currency: group.currency,
     playing: seat === 'playing',
-    payments,
+    credit,
   });
   const badge = (m: string) => <Badge title={m === 'bank' ? 'Bank' : 'Settle up'} tone={m === 'bank' ? 'gold' : 'muted'} />;
 
@@ -437,8 +429,16 @@ export function NewSessionScreen() {
       ) : null}
       {poker && moneyMode === 'bank' ? (
         <>
-          <SectionTitle>What you accept</SectionTitle>
-          <PaymentPicker value={payments} onChange={setPicked} />
+          <SectionTitle>Credit</SectionTitle>
+          <Card>
+            <View style={styles.creditRow}>
+              <View style={styles.creditText}>
+                <Text style={styles.creditTitle}>Let players owe the bank</Text>
+                <Text style={styles.detail}>They buy in now and pay later. It comes off their cash-out.</Text>
+              </View>
+              <Switch value={credit} onValueChange={setCredit} accessibilityLabel="Let players owe the bank" trackColor={{ true: colors.accent }} />
+            </View>
+          </Card>
         </>
       ) : null}
     </Screen>
@@ -471,6 +471,9 @@ export function SourceSwitch({ label, value, onChange }: { label: string; value:
 }
 
 const styles = StyleSheet.create({
+  creditRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  creditText: { flex: 1, gap: 2 },
+  creditTitle: { color: colors.text, fontSize: 16, fontWeight: '700' },
   switch: { flexDirection: 'row', padding: 2, gap: 2, borderRadius: radius.sm + 2, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
   switchItem: { paddingVertical: 4, paddingHorizontal: 11, borderRadius: radius.sm },
   switchOn: { backgroundColor: colors.accent },

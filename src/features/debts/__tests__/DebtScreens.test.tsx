@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { ActionSheetIOS, Share } from 'react-native';
+import { Share } from 'react-native';
 
 import { answerDebtPayment, payDebt, remindDebt, setCreditLimit, type Debt } from '../../../api/debts';
 import { promptMoney } from '../../../ui/promptMoney';
@@ -74,10 +74,9 @@ test('whoever owes marks part of it paid, and cannot forgive it', async () => {
   mockMe = 'carol';
   mockDebts = [testDebt({ mine: true, canClose: false })];
   (promptMoney as jest.Mock).mockResolvedValue(2000);
-  jest.spyOn(ActionSheetIOS, 'showActionSheetWithOptions').mockImplementation((_o, choose) => choose(1));
   await render(<DebtScreen />);
   await fireEvent.press(await screen.findByRole('button', { name: 'I paid' }));
   expect(screen.queryByRole('button', { name: 'Pay Sam' })).toBeNull();
-  await waitFor(() => expect(payDebt).toHaveBeenCalledWith('d1', 2000, 'app'));
+  await waitFor(() => expect(payDebt).toHaveBeenCalledWith('d1', 2000, 'paid'));
   expect(screen.queryByRole('button', { name: 'Forgive' })).toBeNull();
 });

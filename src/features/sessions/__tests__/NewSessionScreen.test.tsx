@@ -52,14 +52,12 @@ jest.mock('../../../api/presets', () => ({
       mockNothingSaved ? [] : mockGroupEmpty ? [] : [{ id: 'gp1', name: 'Group $20', game_kind: 'poker_cash', money_mode: 'bank', settings: { variant: 'NLH', smallBlindCents: 10, bigBlindCents: 20 } }, ...mockPresets()],
     ),
 }));
-jest.mock('../../../api/sessions', () => ({ startSession: jest.fn(), getLastSetup: () => Promise.resolve(mockLast) }));
-let mockLast: unknown = null;
+jest.mock('../../../api/sessions', () => ({ startSession: jest.fn() }));
 
 const start = startSession as jest.Mock;
 
 beforeEach(() => {
   mockPlan = undefined;
-  mockLast = null;
   mockNothingSaved = false;
   mockGroupEmpty = false;
   mockEditors = 'members';
@@ -231,16 +229,15 @@ test('when only owners and admins add presets, members see no add buttons', asyn
   expect(screen.queryByRole('button', { name: 'Add a chip stack for the group' })).toBeNull();
 });
 
-test("starts from what the group accepted last time, with credit off until the host turns it on", async () => {
-  mockLast = { gameKind: 'poker_cash', settings: { payments: ['cash', 'owed'] }, moneyMode: 'bank' };
+test('credit is off until the host turns it on, and nothing asks how people pay', async () => {
   await render(<NewSessionScreen />);
-  const box = (name: string) => screen.getByRole('checkbox', { name }).props.accessibilityState.checked;
-  await screen.findByRole('checkbox', { name: 'Cash' });
-  expect([box('Cash'), box('Payment app'), box('Credit')]).toEqual([true, false, false]);
-  await fireEvent.press(screen.getByRole('checkbox', { name: 'Credit' }));
+  const credit = await screen.findByRole('switch', { name: 'Let players owe the bank' });
+  expect(credit.props.value).toBe(false);
+  expect(screen.queryByText(/^(Cash|Payment app)$/)).toBeNull();
+  await fireEvent(credit, 'valueChange', true);
   await fireEvent.press(screen.getByRole('button', { name: 'Start session' }));
   await waitFor(() => expect(start).toHaveBeenCalled());
-  expect(start.mock.calls[0][1].settings).toEqual({ payments: ['cash', 'owed'] });
+  expect(start.mock.calls[0][1].settings).toEqual({ payments: ['cash', 'app', 'owed'] });
 });
 
 describe('with a plan', () => {

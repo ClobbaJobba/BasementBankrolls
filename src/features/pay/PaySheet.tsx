@@ -3,42 +3,22 @@ import { Modal, ScrollView, StyleSheet, Text } from 'react-native';
 
 import { formatMoney } from '../../lib/money';
 import { Button } from '../../ui/Button';
-import { SectionTitle } from '../../ui/Card';
-import { PickList } from '../../ui/PickList';
 import { colors, space } from '../../ui/theme';
 
-/** One way the money can go, and what saying so records. */
-export interface PayWay {
-  key: string;
-  title: string;
-  detail: string;
-  /** The button once it's picked. */
-  button: string;
-  /** Records it. Resolves to what went wrong, null once it's done, or '' to stay on the sheet with nothing changed. */
-  onPick(): Promise<string | null>;
-}
-
-/** The two ways to say you paid someone back: by app, or in cash. */
-export function paidWays(cents: number, currency: string, onPaid: (method: 'cash' | 'app') => Promise<string | null>): PayWay[] {
-  const button = `I paid ${formatMoney(cents, currency)}`;
-  return [
-    { key: 'app', title: 'Payment app', detail: 'Once you’ve sent it yourself', button, onPick: () => onPaid('app') },
-    { key: 'cash', title: 'Cash or another way', detail: 'Once you’ve handed it over', button, onPick: () => onPaid('cash') },
-  ];
-}
-
 /**
- * Recording money that changed hands: how much, and which way it went. People pay each other
- * outside the app; this never opens or links to a payment app (Lucas, 2026-12-31: Venmo's rules
- * don't allow gambling, and Apple could take the links for it). Mount it only while it's open.
+ * Saying money changed hands. People pay each other however they like, outside the app, and it
+ * doesn't ask how (Lucas, 2027-01-01). It never opens or links to a payment app either (Lucas,
+ * 2026-12-31: Venmo's rules don't allow gambling, and Apple could take the links for it).
+ * Mount it only while it's open.
  */
 export function PaySheet({
   title,
   cents,
   currency,
   detail,
-  ways,
-  start,
+  button,
+  onPaid,
+  other = null,
   after = null,
   onDone,
   onClose,
@@ -48,25 +28,27 @@ export function PaySheet({
   currency: string;
   /** A line under the amount, e.g. what it's for. */
   detail: string;
-  ways: PayWay[];
-  /** The key to start on, instead of the first way listed. */
-  start?: string;
+  /** Left out: "I paid $20.00". */
+  button?: string;
+  /** Records it. Resolves to what went wrong, null once it's done, or '' to stay on the sheet with nothing changed. */
+  onPaid(): Promise<string | null>;
+  /** Something to do instead of paying, e.g. buying in on credit. */
+  other?: { button: string; detail?: string; onPick(): Promise<string | null> } | null;
   /** What happens once it's recorded, or null for nothing. */
   after?: string | null;
   /** Called instead of onClose once it's recorded, when that needs more than closing the sheet. */
   onDone?(): void;
   onClose(): void;
 }) {
-  const [picked, setPicked] = useState(start);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<'paid' | 'other' | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const way = ways.find((w) => w.key === picked) ?? ways[0];
 
-  async function record() {
-    setBusy(true);
+  async function record(which: 'paid' | 'other', save: () => Promise<string | null>) {
+    if (busy) return;
+    setBusy(which);
     setProblem(null);
-    const wrong = await way.onPick();
-    setBusy(false);
+    const wrong = await save();
+    setBusy(null);
     if (wrong === null) (onDone ?? onClose)();
     else if (wrong) setProblem(wrong);
   }
@@ -79,11 +61,15 @@ export function PaySheet({
         </Text>
         <Text style={styles.amount}>{formatMoney(cents, currency)}</Text>
         <Text style={styles.detail}>{detail}</Text>
-        <SectionTitle>How</SectionTitle>
-        <PickList label="How" options={ways.map((w) => ({ value: w.key, title: w.title, detail: w.detail }))} value={way.key} onChange={setPicked} />
-        <Button title={way.button} busy={busy} onPress={() => void record()} />
-        {problem ? <Text style={styles.error}>{problem}</Text> : null}
+        <Button title={button ?? `I paid ${formatMoney(cents, currency)}`} busy={busy === 'paid'} disabled={busy !== null} onPress={() => void record('paid', onPaid)} />
         {after ? <Text style={styles.hint}>{after}</Text> : null}
+        {other ? (
+          <>
+            <Button title={other.button} variant="secondary" busy={busy === 'other'} disabled={busy !== null} onPress={() => void record('other', other.onPick)} />
+            {other.detail ? <Text style={styles.hint}>{other.detail}</Text> : null}
+          </>
+        ) : null}
+        {problem ? <Text style={styles.error}>{problem}</Text> : null}
         <Button title="Cancel" variant="secondary" onPress={onClose} />
       </ScrollView>
     </Modal>

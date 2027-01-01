@@ -3,6 +3,7 @@ import { addKnownErrors, unwrap } from './rpc';
 
 addKnownErrors(['invalid_amount', 'not_found', 'not_allowed', 'over_credit_limit']);
 
+/** cash and app both just mean paid: the app doesn't ask how. */
 export type DebtMethod = 'cash' | 'app' | 'payout' | 'forgiven';
 
 /** A payment on one night's debt. One payment that covered several nights has the same batch on each. */
@@ -77,8 +78,8 @@ export async function listDebts(groupId?: string): Promise<Debt[]> {
  * A payment on the tab this debt is part of, taken off the oldest night first. Your own waits
  * for a yes from the person you owe; one you record for someone else counts straight away.
  */
-export async function payDebt(debtId: string, cents: number, method: 'cash' | 'app' | 'forgiven'): Promise<void> {
-  unwrap(await supabase.rpc('pay_debt', { p_debt: debtId, p_amount_cents: cents, p_method: method }));
+export async function payDebt(debtId: string, cents: number, how: 'paid' | 'forgiven'): Promise<void> {
+  unwrap(await supabase.rpc('pay_debt', { p_debt: debtId, p_amount_cents: cents, p_method: how === 'paid' ? 'app' : how }));
 }
 
 /** Says yes to a payment, or takes it away. */

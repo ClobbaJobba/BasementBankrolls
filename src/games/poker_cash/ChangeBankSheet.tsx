@@ -1,14 +1,13 @@
 import { useState } from 'react';
 import { Modal, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 
-import { PaySheet } from '../../features/pay/PaySheet';
 import { formatMoney } from '../../lib/money';
 import { Button } from '../../ui/Button';
 import { SectionTitle } from '../../ui/Card';
 import { PickList } from '../../ui/PickList';
 import { ScoreBoard } from '../../ui/ScoreBoard';
 import { colors, radius, space } from '../../ui/theme';
-import type { Holding, SentVia } from './bankChange';
+import type { Holding } from './bankChange';
 
 export interface BankCandidate {
   userId: string;
@@ -46,23 +45,20 @@ export function ChangeBankSheet({
   hostOption: { on: boolean } | null;
   currency: string;
   /** Saves it. Resolves to what went wrong, in words, or null once it's saved. */
-  onChange(change: { to: string; cents: number; via: SentVia | null; makeHost: boolean }): Promise<string | null>;
+  onChange(change: { to: string; cents: number; sent: boolean; makeHost: boolean }): Promise<string | null>;
   onClose(): void;
 }) {
   const [picked, setPicked] = useState<string | null>(null);
   const [host, setHost] = useState(hostOption?.on ?? false);
-  const [sending, setSending] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const money = (cents: number, sign = false) => formatMoney(cents, currency, { sign });
   const to = candidates.find((c) => c.userId === picked) ?? candidates[0];
   const send = started && bankName === null && holding.cents > 0;
 
-  const save = (via: SentVia | null) => onChange({ to: to.userId, cents: started ? holding.cents : 0, via, makeHost: host && !to.isHost });
-
   async function ask() {
     setBusy(true);
-    const wrong = await save(null);
+    const wrong = await onChange({ to: to.userId, cents: started ? holding.cents : 0, sent: send, makeHost: host && !to.isHost });
     setBusy(false);
     if (wrong === null) onClose();
     else setProblem(wrong);
@@ -109,32 +105,17 @@ export function ChangeBankSheet({
                 <Switch value={host} onValueChange={setHost} accessibilityLabel={`Make ${to.name} the host too`} trackColor={{ true: colors.accent }} />
               </View>
             ) : null}
-            {send ? (
-              <Button title={`I’ve sent ${to.name} ${money(holding.cents)}`} onPress={() => setSending(true)} />
-            ) : (
-              <Button title={started ? `Ask ${to.name} to take over` : `Make ${to.name} the bank`} busy={busy} onPress={() => void ask()} />
-            )}
+            <Button
+              title={send ? `I’ve sent ${to.name} ${money(holding.cents)}` : started ? `Ask ${to.name} to take over` : `Make ${to.name} the bank`}
+              busy={busy}
+              onPress={() => void ask()}
+            />
             {started ? <Text style={styles.note}>{`${bankName ?? 'You'} ${bankName ? 'stays' : 'stay'} the bank until ${to.name} says the money arrived.`}</Text> : null}
           </>
         )}
         {problem ? <Text style={styles.error}>{problem}</Text> : null}
         <Button title="Cancel" variant="secondary" onPress={onClose} />
       </ScrollView>
-      {sending ? (
-        <PaySheet
-          title="How did you send it?"
-          cents={holding.cents}
-          currency={currency}
-          detail={`To ${to.name}, for the chips still on the table`}
-          ways={[
-            { key: 'app', title: 'Payment app', detail: 'Once you’ve sent it yourself', button: `I sent ${money(holding.cents)}`, onPick: () => save('app') },
-            { key: 'cash', title: 'Cash', detail: 'Once you’ve handed it over', button: `I gave ${to.name} ${money(holding.cents)}`, onPick: () => save('cash') },
-          ]}
-          after={`${to.name} becomes the bank once they say it arrived.`}
-          onClose={() => setSending(false)}
-          onDone={onClose}
-        />
-      ) : null}
     </Modal>
   );
 }

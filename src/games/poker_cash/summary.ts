@@ -61,8 +61,8 @@ export interface PendingApproval {
 
 /**
  * Everything waiting on whoever runs the table, in seat order. The host's own numbers never
- * wait, and a co-host's own (`viewerUserId`) aren't theirs to approve. Buy-ins paid
- * by app are only for the bank (`bankUserId`, the host unless they picked someone): the money went
+ * wait, and a co-host's own (`viewerUserId`) aren't theirs to approve. Buy-ins said
+ * to be paid are only for the bank (`bankUserId`, the host unless they picked someone): the money went
  * to them, so nobody else can see whether it arrived.
  */
 export function pendingApprovals(summary: PokerSummary, hostUserId: string | null, viewerUserId?: string | null, bankUserId: string | null = hostUserId): PendingApproval[] {

@@ -1,5 +1,4 @@
 import { formatMoney, formatStakes } from '../../lib/money';
-import { PAID_BY, type PaidBy } from './bank';
 import { validChips, type PokerChip } from './chips';
 
 /**
@@ -16,22 +15,23 @@ export interface PokerSettings {
   maxBuyInCents?: number;
   /** The chips this game plays with (see chips.ts). Left out: no chips, money is typed in. */
   chips?: PokerChip[];
-  /** The ways of paying the host accepts, for a session with a bank. Left out: DEFAULT_PAYMENTS. */
-  payments?: PaidBy[];
+  /** For a session with a bank: 'owed' in here allows credit. The rest just means paid. Left out: no credit. */
+  payments?: string[];
 }
 
-/** What a bank accepts unless the host says otherwise. Not credit: that's the host's choice, every session. */
-export const DEFAULT_PAYMENTS: readonly PaidBy[] = ['cash', 'app'];
+/** Whether players can buy in on credit and owe the bank. Off unless the host turns it on, every session. */
+export function allowsCredit(s: PokerSettings): boolean {
+  return !!s.payments?.includes('owed');
+}
 
-/** The ways a buy-in can be paid in this session, in the usual order. */
-export function acceptedPayments(s: PokerSettings): readonly PaidBy[] {
-  return s.payments ? PAID_BY.filter((p) => s.payments?.includes(p)) : DEFAULT_PAYMENTS;
+/** What to store for a session that allows credit or doesn't. Paying is always fine, and the database has two words for it. */
+export function paymentsFor(credit: boolean): string[] {
+  return ['cash', 'app', ...(credit ? ['owed'] : [])];
 }
 
 /** The same settings for a new session, with credit off: the host turns that on each time. */
-export function withoutCredit({ payments, ...rest }: PokerSettings): PokerSettings {
-  const kept = (payments ?? []).filter((p) => p !== 'owed');
-  return kept.length > 0 ? { ...rest, payments: kept } : rest;
+export function withoutCredit({ payments: _, ...rest }: PokerSettings): PokerSettings {
+  return rest;
 }
 
 export type PokerSettingsError =
@@ -49,7 +49,7 @@ const positive = (n: number | undefined) => n === undefined || (Number.isSafeInt
 
 /** Returns the first problem with the settings, or null when the database will accept them. */
 export function validatePokerSettings({ payments, ...s }: PokerSettings): PokerSettingsError | null {
-  if (payments && (payments.length === 0 || payments.some((p) => !PAID_BY.includes(p)))) return 'payments';
+  if (payments && (payments.length === 0 || payments.some((p) => !paymentsFor(true).includes(p)))) return 'payments';
   if (Object.keys(s).length === 0) return null;
   // A custom game that plays with chips (a saved chip stack, no fixed stakes).
   if (Object.keys(s).every((k) => k === 'chips')) return validChips(s.chips) ? null : 'chips';
@@ -99,5 +99,5 @@ export const pokerSettingsErrorText: Record<PokerSettingsError, string> = {
   max_buy_in: 'The maximum buy-in must be above zero.',
   max_below_min: "The maximum buy-in can't be below the minimum.",
   chips: 'Give each chip colour a value above zero, and use each colour once.',
-  payments: 'Accept at least one way of paying.',
+  payments: 'Something is wrong with how this game takes buy-ins.',
 };

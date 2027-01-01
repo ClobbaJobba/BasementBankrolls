@@ -1,6 +1,7 @@
+import * as Clipboard from 'expo-clipboard';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { Alert, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { blockUser, reportUser } from '../../api/account';
 import { getPaymentAccounts } from '../../api/paymentAccounts';
@@ -153,9 +154,9 @@ export function ProfileScreen() {
           </View>
         </View>
         {view.bio ? <Text style={styles.bio}>{view.bio}</Text> : null}
-        {/* Only for people allowed to see them. Text to read, never a link (see PaySheet). */}
-        {accounts?.venmo ? <PayAccount label="Venmo" value={`@${accounts.venmo}`} /> : null}
-        {accounts?.zelle ? <PayAccount label="Zelle" value={showZelle(accounts.zelle)} /> : null}
+        {/* Only for people allowed to see them. Tapping one copies it; it's never a link (see PaySheet). */}
+        {accounts?.venmo ? <PayAccount label="Venmo" value={`@${accounts.venmo}`} copy={accounts.venmo} /> : null}
+        {accounts?.zelle ? <PayAccount label="Zelle" value={showZelle(accounts.zelle)} copy={accounts.zelle} /> : null}
         <View style={styles.counts}>
           <Count n={view.friendsCount} label="Friends" />
           <Count n={view.followersCount} label="Followers" divider />
@@ -202,14 +203,33 @@ export function ProfileScreen() {
   );
 }
 
-function PayAccount({ label, value }: { label: string; value: string }) {
+/** Someone's Venmo or Zelle. Tapping it copies `copy`, which pastes into the other app as it is. */
+function PayAccount({ label, value, copy }: { label: string; value: string; copy: string }) {
+  const [copied, setCopied] = useState(0);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(0), 2000);
+    return () => clearTimeout(timer);
+  }, [copied]);
   return (
-    <View style={styles.account}>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Copy ${label}, ${value}`}
+      onPress={() =>
+        void Clipboard.setStringAsync(copy).then(
+          () => setCopied((n) => n + 1),
+          () => Alert.alert("Couldn't copy that", 'Try again.'),
+        )
+      }
+      hitSlop={6}
+      style={({ pressed }) => [styles.account, pressed && styles.pressed]}
+    >
       <Text style={styles.accountLabel}>{label}</Text>
-      <Text style={styles.accountValue} selectable>
-        {value}
+      <Text style={[styles.accountValue, styles.flex]}>{value}</Text>
+      <Text accessibilityLiveRegion="polite" style={styles.copy}>
+        {copied ? 'Copied' : 'Copy'}
       </Text>
-    </View>
+    </Pressable>
   );
 }
 
@@ -256,7 +276,9 @@ const styles = StyleSheet.create({
   countLabel: { color: colors.muted, fontSize: 13 },
   buttons: { flexDirection: 'row', gap: space.sm },
   flex: { flex: 1 },
-  account: { flexDirection: 'row', gap: space.sm },
+  account: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 32 },
+  copy: { color: colors.accent, fontSize: 14, fontWeight: '700' },
+  pressed: { opacity: 0.6 },
   accountLabel: { color: colors.muted, fontSize: 15, minWidth: 48 },
   accountValue: { color: colors.text, fontSize: 15, fontWeight: '600', flex: 1 },
   bio: { color: colors.text, fontSize: 15, lineHeight: 21 },

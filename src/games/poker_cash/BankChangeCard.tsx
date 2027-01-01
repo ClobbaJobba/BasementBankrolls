@@ -4,7 +4,6 @@ import { Alert, StyleSheet, Text, View } from 'react-native';
 import { formatMoney } from '../../lib/money';
 import { Button } from '../../ui/Button';
 import { colors, radius, space } from '../../ui/theme';
-import { sentText } from './bankChange';
 import type { BankChange } from './data';
 
 /**
@@ -75,7 +74,7 @@ export function BankChangeCard({
         {change.cents > 0 ? <Text style={styles.amount}>{amount}</Text> : null}
         <Text style={styles.text}>
           {change.cents > 0
-            ? `Check that ${amount} arrived from ${change.fromName}${sentText(change.via)}. You’ll pay people out from it.`
+            ? `Check that ${amount} arrived from ${change.fromName}. You’ll pay people out from it.`
             : 'There’s no money to pass on. Buy-ins come to you from now on, and you pay people out.'}
         </Text>
         {extra}
@@ -93,7 +92,7 @@ export function BankChangeCard({
     <View style={styles.card}>
       <Text style={styles.title}>{change.status === 'not_arrived' ? `${change.toName} says it hasn’t arrived` : `Waiting for ${change.toName}`}</Text>
       <Text style={styles.text}>
-        {`${change.cents > 0 && change.via ? `${from} sent ${amount}${sentText(change.via)}. ` : change.cents > 0 ? `${from} ${from === 'You' ? 'send' : 'sends'} ${change.toName} ${amount}. ` : ''}${from === 'You' ? 'You’re' : `${from} is`} still the bank until ${change.toName} confirms${change.cents > 0 ? ' it arrived' : ''}.`}
+        {`${change.cents > 0 && change.sent ? `${from} sent ${amount}. ` : change.cents > 0 ? `${from} ${from === 'You' ? 'send' : 'sends'} ${change.toName} ${amount}. ` : ''}${from === 'You' ? 'You’re' : `${from} is`} still the bank until ${change.toName} confirms${change.cents > 0 ? ' it arrived' : ''}.`}
       </Text>
       {extra}
       {canCancel ? <Button title="Call off the change" variant="secondary" busy={busy === 'cancel'} onPress={callOff} /> : null}

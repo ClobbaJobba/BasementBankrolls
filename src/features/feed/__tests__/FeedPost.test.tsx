@@ -87,7 +87,7 @@ test('a person post reads like a social post: name, title, caption, numbers, eve
     />,
   );
   expect(screen.getByText('alice')).toBeTruthy();
-  expect(screen.getByText(/^Dec 13 · Friday$/)).toBeTruthy();
+  expect(screen.getByText(/^Dec 13(, 2026)? · Friday$/)).toBeTruthy();
   expect(screen.getByText('My friends are home')).toBeTruthy();
   expect(screen.getByText('Big Friday')).toBeTruthy(); // the session's own name, under the title
   expect(screen.getByText('Happy thanksgiving')).toBeTruthy();

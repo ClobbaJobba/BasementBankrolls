@@ -1,6 +1,6 @@
 # Basement Poker Privacy Policy
 
-_Last updated: December 31, 2026_
+_Last updated: January 1, 2027_
 
 Basement Poker is an iPhone app for tracking home poker games with friends. This policy explains what the app stores and why. In short: we keep only what's needed to run your games, we don't sell anything, and there are no ads or tracking.
 
@@ -12,9 +12,9 @@ Basement Poker is an iPhone app for tracking home poker games with friends. This
 | Your email address: the one you sign in with by email, or the one you choose to share with Sign in with Apple (Apple lets you hide it behind a relay address) | To email you sign-in codes, and for account recovery and important notices only. |
 | Your username and display name | So friends in your groups can see who's who. |
 | Groups you create or join, your role in them, and any group that has stopped you from rejoining | To show you your groups, and to let a group's owner and admins decide who can join. |
-| Game records: sessions you play in or help run, buy-ins and how they were paid (cash, app or owed, seen only by you and whoever runs the session), corrections to them, chip stacks, flips, and the results worked out from them | That's what the app is for: group history, leaderboards and your totals. |
+| Game records: sessions you play in or help run, buy-ins and whether they're paid or owed (seen only by you and whoever runs the session), corrections to them, chip stacks, flips, and the results worked out from them | That's what the app is for: group history, leaderboards and your totals. |
 | What you owe or are owed in a group, payments you mark on it, and any credit limit a host sets | To keep track of unpaid buy-ins. Only the two people involved see it. |
-| Your Venmo username and the phone number or email you use for Zelle, if you choose to add them | So people know how to pay you back after a game. They're shown on your profile to the people listed below. The app never moves money, and never opens or connects to your Venmo or bank account. |
+| Your Venmo username and the phone number or email you use for Zelle, if you choose to add them | So people know how to pay you back after a game. They're shown on your profile to the people listed below, who can copy them. The app never moves money, and never opens or connects to your Venmo or bank account. |
 | Groups you follow, and your likes and comments | To show their nights on your Feed, and to show your comments to people who can see that night. |
 | Your session logs (notes) and up to 2 photos per session that you choose to add | To show on the Feed with your result. Photos are stored privately and only shown to people allowed to see that session. |
 | Your friends, the people you follow and who follow you | So friends and followers can see the results you've chosen to share. |

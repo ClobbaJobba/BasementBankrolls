@@ -1,6 +1,6 @@
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActionSheetIOS, Alert, Pressable, Share, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 
 import { answerDebtPayment, listDebts, listMyCreditLimits, payDebt, remindDebt } from '../../api/debts';
 import { toApiError } from '../../api/rpc';
@@ -79,17 +79,10 @@ export function DebtScreen() {
   }
 
   const { debtId } = tab;
-  const pay = () =>
-    ActionSheetIOS.showActionSheetWithOptions(
-      { title: tab.mine ? 'How did you pay?' : `How did ${tab.debtorName} pay?`, options: ['Cash', 'Payment app', 'Cancel'], cancelButtonIndex: 2 },
-      (i) => {
-        if (i > 1) return;
-        void (async () => {
-          const cents = await promptMoney('How much?', `${money(open)} left to pay. Part of it is fine.`, open);
-          if (cents) await act(() => payDebt(debtId, cents, i === 0 ? 'cash' : 'app'));
-        })();
-      },
-    );
+  const pay = async () => {
+    const cents = await promptMoney(tab.mine ? 'How much did you pay?' : `How much did ${tab.debtorName} pay?`, `${money(open)} left to pay. Part of it is fine.`, open);
+    if (cents) await act(() => payDebt(debtId, cents, 'paid'));
+  };
 
   const remind = async () => {
     if (tab.debtorHasAccount && !(await act(() => remindDebt(debtId)))) return;
@@ -152,10 +145,10 @@ export function DebtScreen() {
         </>
       ) : null}
 
-      {open > 0 && tab.mine ? <Button title="I paid" onPress={pay} busy={busy} /> : null}
+      {open > 0 && tab.mine ? <Button title="I paid" onPress={() => void pay()} busy={busy} /> : null}
       {open > 0 && tab.canClose ? (
         <>
-          <Button title="Record a payment" onPress={pay} busy={busy} />
+          <Button title="Record a payment" onPress={() => void pay()} busy={busy} />
           <View style={styles.actions}>
             <View style={styles.flex}>
               <Button title="Remind" variant="secondary" onPress={() => void remind()} />

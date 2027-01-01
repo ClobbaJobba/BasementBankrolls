@@ -1,4 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import * as Clipboard from 'expo-clipboard';
+import { Linking } from 'react-native';
 
 import { followButton, ProfileScreen } from '../ProfileScreen';
 import { getPaymentAccounts } from '../../../api/paymentAccounts';
@@ -10,6 +12,7 @@ jest.mock('expo-router', () => ({
   useLocalSearchParams: () => ({ id: 'u2' }),
   useFocusEffect: () => undefined,
 }));
+jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn().mockResolvedValue(true) }));
 jest.mock('../../../lib/supabase', () => ({ supabase: {} }));
 jest.mock('../../feed/FeedList', () => {
   const { Text } = jest.requireActual('react-native');
@@ -116,13 +119,20 @@ test('Compare with me opens the rivalry screen', async () => {
   expect(router.push).toHaveBeenCalledWith({ pathname: '/rival/[id]', params: { id: 'u2' } });
 });
 
-test('their Venmo and Zelle show as text when you may see them, and the page works without', async () => {
+test('their Venmo and Zelle copy with a tap when you may see them, and the page works without', async () => {
   (getProfileView as jest.Mock).mockResolvedValue({ ...base, isFriend: true });
   (getPaymentAccounts as jest.Mock).mockResolvedValue({ venmo: 'bob-example', zelle: '5550100142' });
   const { unmount } = await render(<ProfileScreen />);
   expect(await screen.findByText('@bob-example')).toBeTruthy();
   expect(screen.getByText('(555) 010-0142')).toBeTruthy();
-  expect(screen.queryByRole('button', { name: /Venmo|Zelle/ })).toBeNull();
+  const open = jest.spyOn(Linking, 'openURL');
+  await fireEvent.press(screen.getByRole('button', { name: 'Copy Venmo, @bob-example' }));
+  expect(Clipboard.setStringAsync).toHaveBeenLastCalledWith('bob-example');
+  expect(await screen.findByText('Copied')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Copy Zelle, (555) 010-0142' }));
+  expect(Clipboard.setStringAsync).toHaveBeenLastCalledWith('5550100142');
+  expect(open).not.toHaveBeenCalled();
+  open.mockRestore();
   await unmount();
   (getPaymentAccounts as jest.Mock).mockRejectedValue(new Error('offline'));
   await render(<ProfileScreen />);

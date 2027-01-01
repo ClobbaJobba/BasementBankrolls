@@ -2,30 +2,23 @@ import type { BuyIn } from '../../api/types';
 import type { PlayerTab } from './data';
 import type { PokerPlayerLine, PokerSummary } from './summary';
 
-/** How a buy-in was paid: into the cash box, by a payment app, or not yet. */
-export type PaidBy = 'cash' | 'app' | 'owed';
-export const PAID_BY: readonly PaidBy[] = ['cash', 'app', 'owed'];
+/** A buy-in is paid, or owed to the bank (on credit). The app doesn't ask how it was paid. */
+export type PaidBy = 'paid' | 'owed';
 
-export function paidByLabel(p: PaidBy): string {
-  return p === 'cash' ? 'Cash' : p === 'app' ? 'Payment app' : 'Credit';
-}
-
-/** How this buy-in was paid, or null if it isn't marked (or isn't yours to see). */
+/** Whether this buy-in is paid or owed, or null if it isn't marked (or isn't yours to see). */
 export function paidByOf(b: BuyIn): PaidBy | null {
-  return PAID_BY.find((p) => p === b.payment?.paid_by) ?? null;
+  // The database says 'app' for paid; older buy-ins can say 'cash'. Both are just paid.
+  const by = b.payment?.paid_by;
+  return !by ? null : by === 'owed' ? 'owed' : 'paid';
 }
 
 /**
- * Said to be paid by app, but the bank hasn't seen the money arrive. It counts like any other
+ * Said to be paid, but the bank hasn't seen the money arrive. It counts like any other
  * buy-in; only the bank can confirm it, and the session can't end until they do.
  */
 export function isUnconfirmed(b: BuyIn): boolean {
-  return !b.approved && paidByOf(b) === 'app';
-}
-
-/** How this player's latest marked buy-in was paid: offered first for their next one. */
-export function lastPaidBy(buyIns: BuyIn[]): PaidBy | null {
-  return [...buyIns].reverse().map(paidByOf).find((p) => p !== null) ?? null;
+  // An older cash buy-in is approved by the host instead, so not those.
+  return !b.approved && b.payment?.paid_by === 'app';
 }
 
 /** What a player still owes the bank for buy-ins, before any cash-out. */
@@ -38,102 +31,36 @@ export function cashOutWithDebt(cashOut: number, owed: number): { pay: number; s
   return { pay: Math.max(0, cashOut - owed), stillOwes: Math.max(0, owed - cashOut) };
 }
 
-/** What came in and went out one way. */
-export interface PaymentFlow {
-  by: PaidBy;
-  /** Buy-ins paid this way. */
-  inCents: number;
-  /** Cash-outs paid this way. For owed, what was settled by taking it off a cash-out. */
-  outCents: number;
+interface Owed {
+  line: PokerPlayerLine;
+  cents: number;
 }
 
 export interface Bank {
-  /**
-   * Every way of paying, in the usual order. A buy-in nobody marked counts as the first way the
-   * session takes money. A payout nobody marked counts as the way with the most money left.
-   */
-  flows: Record<PaidBy, PaymentFlow>;
-  /** The buy-ins nobody marked. */
-  unmarkedIn: number;
-  /** The payouts nobody marked. */
-  unmarkedOut: number;
-  /** Taken off tonight's payouts for debts from past games. */
-  olderDebts: number;
-  /** Who still owes, after any cash-out. */
-  owes: { line: PokerPlayerLine; cents: number }[];
+  /** Buy-ins paid to the bank. One nobody marked counts as paid. */
+  inCents: number;
+  /** Payouts marked as paid. */
+  outCents: number;
+  /** Payouts the bank still has to make. */
+  toPay: Owed[];
+  /** Who owes the bank for tonight, after any cash-out. */
+  owes: Owed[];
 }
 
-/** The ways money changes hands, so everything but credit. */
-export type MoneyWay = Exclude<PaidBy, 'owed'>;
-/** What's left of what came in, each way. */
-export type Available = Record<MoneyWay, number>;
-
-/** The way with the most money left. The first one wins a tie. */
-export function richestWay(available: Available, payable: readonly MoneyWay[]): MoneyWay {
-  return payable.reduce((best, w) => (available[w] > available[best] ? w : best), payable[0]);
-}
-
-/** What came in and went out each way so far. `payable` is the ways this session takes and pays money. */
-export function bankNow(
-  summary: Pick<PokerSummary, 'lines'>,
-  appPayouts: Record<string, number> = {},
-  tabs: Record<string, PlayerTab> = {},
-  payable: readonly MoneyWay[] = ['cash', 'app'],
-): Bank {
-  const buyIns = summary.lines.flatMap((l) => l.buyIns);
-  const paidIn = (by: PaidBy | null) => total(buyIns.filter((b) => paidByOf(b) === by));
-  const unmarkedIn = paidIn(null);
-  const flows: Bank['flows'] = {
-    cash: { by: 'cash', inCents: paidIn('cash'), outCents: 0 },
-    app: { by: 'app', inCents: paidIn('app'), outCents: 0 },
-    owed: { by: 'owed', inCents: paidIn('owed'), outCents: 0 },
-  };
-  flows[payable[0]].inCents += unmarkedIn;
-  const unmarked: number[] = [];
-  let olderDebts = 0;
-  const owes: Bank['owes'] = [];
+/** What came in and went out of the bank so far, and who still owes what. `paidOut` is the players whose payout is marked. */
+export function bankNow(summary: Pick<PokerSummary, 'lines'>, paidOut: readonly string[] = [], tabs: Record<string, PlayerTab> = {}): Bank {
+  const bank: Bank = { inCents: 0, outCents: 0, toPay: [], owes: [] };
   for (const line of summary.lines) {
     const owed = owedOn(line.buyIns);
+    bank.inCents += total(line.buyIns) - owed;
     const { pay: due, stillOwes } = cashOutWithDebt(line.cashOut ?? 0, owed);
-    // What went to past games stays in the box.
-    const taken = Math.min(tabs[line.player.id]?.taken ?? 0, due);
-    const pay = due - taken;
-    olderDebts += taken;
-    flows.owed.outCents += owed - stillOwes;
-    if (appPayouts[line.player.id] === undefined) unmarked.push(pay);
-    else {
-      // The cash-out may have been corrected since, so never more by app than there is to pay.
-      const byApp = Math.min(appPayouts[line.player.id], pay);
-      flows.app.outCents += byApp;
-      flows.cash.outCents += pay - byApp;
-    }
-    if (stillOwes > 0) owes.push({ line, cents: stillOwes });
+    // What went to past games stays in the bank.
+    const pay = due - Math.min(tabs[line.player.id]?.taken ?? 0, due);
+    if (paidOut.includes(line.player.id)) bank.outCents += pay;
+    else if (pay > 0) bank.toPay.push({ line, cents: pay });
+    if (stillOwes > 0) bank.owes.push({ line, cents: stillOwes });
   }
-  // After the marked ones, so each goes where the money really is.
-  for (const pay of unmarked) flows[richestWay(leftIn(flows), payable)].outCents += pay;
-  return {
-    flows,
-    unmarkedIn,
-    unmarkedOut: unmarked.reduce((sum, pay) => sum + pay, 0),
-    olderDebts,
-    owes,
-  };
-}
-
-function leftIn(flows: Bank['flows']): Available {
-  return { cash: flows.cash.inCents - flows.cash.outCents, app: flows.app.inCents - flows.app.outCents };
-}
-
-/** What's left each way, before paying out these players: their payouts are left out if they're in already. */
-export function availableNow(
-  summary: Pick<PokerSummary, 'lines'>,
-  exceptIds: readonly string[],
-  appPayouts: Record<string, number>,
-  tabs: Record<string, PlayerTab>,
-  payable: readonly MoneyWay[],
-): Available {
-  const lines = summary.lines.map((l) => (exceptIds.includes(l.player.id) ? { ...l, cashOut: null } : l));
-  return leftIn(bankNow({ lines }, appPayouts, tabs, payable).flows);
+  return bank;
 }
 
 function total(buyIns: BuyIn[]): number {
