@@ -24,14 +24,27 @@ let mockNight: GameNight | null = null;
 let mockPeople: NightPerson[] = [];
 const mockCancel = jest.fn((_id: string) => Promise.resolve());
 const mockStart = jest.fn((_id: string) => Promise.resolve({ id: 's1' }));
+const mockHold = jest.fn((_id: string, _guest: string) => Promise.resolve());
+const mockRelease = jest.fn((_id: string, _guest: string) => Promise.resolve());
+const mockAnswer = jest.fn((_id: string, _answer: string) => Promise.resolve());
 jest.mock('../../../api/nights', () => ({
   getGameNight: () => Promise.resolve(mockNight),
   listNightPeople: () => Promise.resolve(mockPeople),
   cancelGameNight: (id: string) => mockCancel(id),
   startGameNight: (id: string) => mockStart(id),
+  holdNightSeat: (id: string, guest: string) => mockHold(id, guest),
+  releaseNightSeat: (id: string, guest: string) => mockRelease(id, guest),
+  answerGameNight: (id: string, answer: string) => mockAnswer(id, answer),
+}));
+jest.mock('../../../api/guests', () => ({
+  ...jest.requireActual('../../../api/guests'),
+  listMyGuests: () =>
+    Promise.resolve(['Mike', 'Jess'].map((name) => ({ id: name, groupId: 'g1', groupName: 'Friday crew', currency: 'USD', displayName: name, sessionsPlayed: 2, resultCents: 500 }))),
 }));
 
-const person = (name: string, p: Partial<NightPerson>): NightPerson => ({ userId: name, username: name, displayName: name, avatarUrl: null, answer: null, place: null, seated: false, ...p });
+const person = (name: string, p: Partial<NightPerson>): NightPerson => ({ userId: name, username: name, displayName: name, avatarUrl: null, answer: null, place: null, seated: false, guestId: null, heldBy: null, heldByName: null, ...p });
+const guest = (name: string, heldBy: string, p: Partial<NightPerson> = {}) =>
+  person(name, { userId: null, username: null, answer: 'in', seated: true, guestId: name, heldBy, heldByName: heldBy, ...p });
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -101,4 +114,59 @@ test('a night that is gone says so', async () => {
   mockNight = null;
   await render(<NightScreen />);
   expect(await screen.findByText(/isn’t here any more/)).toBeTruthy();
+});
+
+test('a player who is in holds a seat for a guest', async () => {
+  mockPeople = [person('Me', { userId: 'me', answer: 'in', place: 1, seated: true }), guest('Mike', 'Sam', { place: 2 })];
+  mockNight = gameNight({ seats: 8, inCount: 2 });
+  await render(<NightScreen />);
+  expect(await screen.findByText('Held by Sam')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: "Mike's seat" })).toBeNull(); // Sam's guest, not mine
+  await fireEvent.press(screen.getByRole('button', { name: 'Hold a seat for a guest' }));
+  expect(await screen.findByText('Coming')).toBeTruthy();
+  expect(screen.getByText(/They count toward the 8 seats/)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Hold a seat for Mike' })).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: 'Hold a seat for Jess' }));
+  await waitFor(() => expect(mockHold).toHaveBeenCalledWith('n1', 'Jess'));
+  await waitFor(() => expect(screen.queryByText('Coming')).toBeNull());
+});
+
+test('only people who are in, or run the night, can hold a seat', async () => {
+  mockNight = gameNight({ myAnswer: 'maybe', myPlace: null });
+  const player = await render(<NightScreen />);
+  await screen.findByText('No answer');
+  expect(screen.queryByRole('button', { name: 'Hold a seat for a guest' })).toBeNull();
+  await player.unmount();
+  mockNight = gameNight({ myAnswer: null, myPlace: null, canManage: true });
+  await render(<NightScreen />);
+  expect(await screen.findByRole('button', { name: 'Hold a seat for a guest' })).toBeTruthy();
+});
+
+test('you let your own guest go, and whoever runs the night can let anyone\'s go', async () => {
+  const sheet = jest.spyOn(ActionSheetIOS, 'showActionSheetWithOptions').mockImplementation(() => undefined);
+  mockPeople = [guest('Mike', 'me'), guest('Jess', 'Sam')];
+  mockNight = gameNight({ canManage: true });
+  await render(<NightScreen />);
+  expect(await screen.findByText('Held by you')).toBeTruthy();
+  expect(screen.getByRole('button', { name: "Jess's seat" })).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: "Mike's seat" }));
+  await act(async () => sheet.mock.calls[0][1](0));
+  expect(mockRelease).toHaveBeenCalledWith('n1', 'Mike');
+  sheet.mockRestore();
+});
+
+test('dropping out asks first when you are bringing a guest', async () => {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  const press = (text: string) => (alert.mock.calls.at(-1)![2] as { text: string; onPress?: () => void }[]).find((b) => b.text === text)?.onPress?.();
+  mockPeople = [guest('Mike', 'me')];
+  mockNight = gameNight();
+  await render(<NightScreen />);
+  await fireEvent.press(await screen.findByRole('radio', { name: 'Out' }));
+  expect(alert.mock.calls[0][1]).toBe("You're bringing Mike. Their seat goes too.");
+  await act(async () => press('Stay in'));
+  expect(mockAnswer).not.toHaveBeenCalled();
+  await fireEvent.press(screen.getByRole('radio', { name: 'Out' }));
+  await act(async () => press('Give up seats'));
+  expect(mockAnswer).toHaveBeenCalledWith('n1', 'out');
+  alert.mockRestore();
 });

@@ -23,11 +23,15 @@ export function guestRecord(g: Pick<Guest, 'sessionsPlayed' | 'resultCents' | 'c
  * table yet, each with their record and Seat (or Busy while they're in another live
  * session), and a box to make a new guest and seat them in one go. Mount it only while it's
  * open: it loads the guests when it mounts.
+ *
+ * With `night` it's Hold a seat on a game night instead: guests already coming say so, and being in
+ * a live session right now doesn't matter.
  */
 export function AddGuestSheet({
   groupId,
   groupName,
   seatedGuestIds,
+  night,
   onSeat,
   onClose,
 }: {
@@ -35,17 +39,20 @@ export function AddGuestSheet({
   groupName: string;
   /** Guests already in this session, left off the list. */
   seatedGuestIds: string[];
+  /** Holding a seat on this game night, rather than seating someone at the table now. */
+  night?: { seats: number | null; comingIds: string[] };
   /** Seats the guest; rejects with the database's error if it can't. */
   onSeat(guestId: string): Promise<void>;
   onClose(): void;
 }) {
   const lists = useAsync(async () => {
     const guests = (await listMyGuests()).filter((g) => g.groupId === groupId && !seatedGuestIds.includes(g.id));
-    return { guests, busy: await listBusyGuestIds(guests.map((g) => g.id)) };
+    return { guests, busy: night ? [] : await listBusyGuestIds(guests.map((g) => g.id)) };
     // Loaded once each time the sheet opens (it's only mounted while open).
   }, []);
   const guests = lists.data?.guests ?? null;
-  const busy = lists.data?.busy ?? [];
+  const busy = night?.comingIds ?? lists.data?.busy ?? [];
+  const verb = night ? 'Hold' : 'Seat';
   const failed = !lists.loading && !lists.data;
   const [working, setWorking] = useState<string | null>(null);
   const [name, setName] = useState('');
@@ -61,7 +68,11 @@ export function AddGuestSheet({
       setProblem(
         toApiError(e).code === 'guest_in_live_session'
           ? "They're in another live session. Cash them out there first."
-          : "Couldn't add the guest. Check your connection and try again.",
+          : toApiError(e).code === 'night_closed'
+            ? 'This game has already started or been called off.'
+            : night
+              ? "Couldn't hold the seat. Check your connection and try again."
+              : "Couldn't add the guest. Check your connection and try again.",
       );
     } finally {
       setWorking(null);
@@ -91,10 +102,12 @@ export function AddGuestSheet({
     <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <ScrollView style={styles.sheet} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
         <Text style={styles.title} accessibilityRole="header">
-          Add a guest
+          {night ? 'Hold a seat' : 'Add a guest'}
         </Text>
         <Text style={styles.message}>
-          {`Someone at the table without an account. You enter their buy-ins and cash-out, and their results stay with them in ${groupName}.`}
+          {night
+            ? `For a friend who isn't on the app. ${night.seats === null ? "They count as in" : `They count toward the ${night.seats} seats`}, and they're at the table when the game starts.`
+            : `Someone at the table without an account. You enter their buy-ins and cash-out, and their results stay with them in ${groupName}.`}
         </Text>
         {guests && guests.length > 0 ? (
           <>
@@ -107,12 +120,12 @@ export function AddGuestSheet({
                     <Avatar name={g.displayName} size={36} />
                     <View style={styles.flex}>
                       <Text style={styles.name}>{g.displayName}</Text>
-                      <Text style={styles.detail}>{isBusy ? 'In another live session' : guestRecord(g)}</Text>
+                      <Text style={styles.detail}>{night ? guestRecord({ ...g, resultCents: null }) : isBusy ? 'In another live session' : guestRecord(g)}</Text>
                     </View>
                     {isBusy ? (
-                      <Text style={styles.busy}>Busy</Text>
+                      <Text style={styles.busy}>{night ? 'Coming' : 'Busy'}</Text>
                     ) : (
-                      <Pill title="Seat" primary busy={working === g.id} onPress={() => void seat(g.id)} label={`Seat ${g.displayName}`} />
+                      <Pill title={verb} primary busy={working === g.id} onPress={() => void seat(g.id)} label={night ? `Hold a seat for ${g.displayName}` : `Seat ${g.displayName}`} />
                     )}
                   </View>
                 );
@@ -135,7 +148,7 @@ export function AddGuestSheet({
             accessibilityLabel="New guest's name"
             style={styles.input}
           />
-          <Pill title="Add" primary busy={working === 'new'} onPress={() => void addNew()} label="Add and seat the new guest" />
+          <Pill title={night ? verb : 'Add'} primary busy={working === 'new'} onPress={() => void addNew()} label={night ? 'Hold a seat for the new guest' : 'Add and seat the new guest'} />
         </View>
         {problem ? <Text style={styles.error}>{problem}</Text> : null}
         <Button title="Cancel" variant="secondary" onPress={onClose} />
