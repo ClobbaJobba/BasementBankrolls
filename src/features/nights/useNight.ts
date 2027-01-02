@@ -25,6 +25,7 @@ export function useNight(nightId: string) {
     const channel = supabase
       .channel(liveChannelName(nightId))
       .on('postgres_changes', { event: '*', schema: 'public', table: 'game_night_answers', filter: `night_id=eq.${nightId}` }, onChange)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'game_night_guests', filter: `night_id=eq.${nightId}` }, onChange)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'game_nights', filter: `id=eq.${nightId}` }, onChange)
       .subscribe();
     return () => {

@@ -31,7 +31,7 @@ export interface GameNight {
   status: 'scheduled' | 'started' | 'cancelled';
   /** The live session it became. */
   sessionId: string | null;
-  /** Everyone who said In, the waitlist included. */
+  /** Everyone who's in, guests and the waitlist included. */
   inCount: number;
   myAnswer: NightAnswer | null;
   /** Your place in line if you're in. Past `seats` is the waitlist. */
@@ -40,9 +40,11 @@ export interface GameNight {
   canManage: boolean;
 }
 
+/** Someone in the group and their answer, or a guest whose seat is being held. */
 export interface NightPerson {
-  userId: string;
-  username: string;
+  /** Null for a guest. */
+  userId: string | null;
+  username: string | null;
   displayName: string;
   avatarUrl: string | null;
   /** Null when they haven't answered. */
@@ -50,6 +52,10 @@ export interface NightPerson {
   place: number | null;
   /** In, with a seat (not on the waitlist). */
   seated: boolean;
+  /** Set for a guest, with who's bringing them. */
+  guestId: string | null;
+  heldBy: string | null;
+  heldByName: string | null;
 }
 
 /** What the Later form saves. */
@@ -103,7 +109,7 @@ export async function getGameNight(nightId: string): Promise<GameNight | null> {
   return (await nights({ p_night: nightId }))[0] ?? null;
 }
 
-/** Everyone in the group with their answer: seats, waitlist, maybe, no answer, out. */
+/** Everyone in the group with their answer, and the guests coming: seats, waitlist, maybe, no answer, out. */
 export async function listNightPeople(nightId: string): Promise<NightPerson[]> {
   const rows = unwrap(await supabase.rpc('game_night_people', { p_night: nightId }));
   return rows.map((r) => ({
@@ -114,6 +120,9 @@ export async function listNightPeople(nightId: string): Promise<NightPerson[]> {
     answer: r.answer as NightAnswer | null,
     place: r.place,
     seated: r.seated,
+    guestId: r.guest_id,
+    heldBy: r.held_by,
+    heldByName: r.held_by_name,
   }));
 }
 
@@ -149,7 +158,17 @@ export async function answerGameNight(nightId: string, answer: NightAnswer): Pro
   unwrap(await supabase.rpc('answer_game_night', { p_night: nightId, p_answer: answer }));
 }
 
-/** Turns the night into a live session with its setup and everyone who has a seat. */
+/** Holds a seat for one of the group's guests. You have to be in, or run the night. Full means they wait in line. */
+export async function holdNightSeat(nightId: string, guestId: string): Promise<void> {
+  unwrap(await supabase.rpc('hold_night_seat', { p_night: nightId, p_guest: guestId }));
+}
+
+/** Lets a guest's seat go: whoever is bringing them, or whoever runs the night. */
+export async function releaseNightSeat(nightId: string, guestId: string): Promise<void> {
+  unwrap(await supabase.rpc('release_night_seat', { p_night: nightId, p_guest: guestId }));
+}
+
+/** Turns the night into a live session with its setup and everyone who has a seat, guests too. */
 export async function startGameNight(nightId: string): Promise<Session> {
   return unwrap(await supabase.rpc('start_game_night', { p_night: nightId }));
 }

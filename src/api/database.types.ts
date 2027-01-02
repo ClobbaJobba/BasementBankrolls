@@ -559,6 +559,38 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"game_night_guests": {
+                  Row: {
+                    "guest_id": string,"held_at": string,"held_by": string,"night_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "guest_id": string,"held_at"?: string,"held_by": string,"night_id": string
+                  }
+                  Update: {
+                    "guest_id"?: string,"held_at"?: string,"held_by"?: string,"night_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "game_night_guests_guest_id_fkey"
+      columns: ["guest_id"]
+isOneToOne: false
+      referencedRelation: "group_guests"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "game_night_guests_held_by_fkey"
+      columns: ["held_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "game_night_guests_night_id_fkey"
+      columns: ["night_id"]
+isOneToOne: false
+      referencedRelation: "game_nights"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"game_nights": {
                   Row: {
                     "created_at": string,"game_kind": string,"group_id": string,"host_id": string | null,"id": string,"money_mode": string,"note": string | null,"place": string | null,"preset_id": string | null,"seats": number | null,"session_id": string | null,"settings": NonNullable<Json>,"starts_at": string,"status": string
@@ -1700,7 +1732,7 @@ isOneToOne: false
                            },
 "game_night_people":
 { Args: { "p_night": string }; Returns: {
-              "answer": string,"avatar_url": string,"display_name": string,"place": number,"seated": boolean,"user_id": string,"username": string
+              "answer": string,"avatar_url": string,"display_name": string,"guest_id": string,"held_by": string,"held_by_name": string,"place": number,"seated": boolean,"user_id": string,"username": string
             }[]
                            },
 "group_bankroll_series":
@@ -1752,6 +1784,9 @@ isOneToOne: false
                            },
 "hide_suggestion":
 { Args: { "p_kind": string,"p_target": string }; Returns: undefined
+                           },
+"hold_night_seat":
+{ Args: { "p_guest": string,"p_night": string }; Returns: undefined
                            },
 "join_session":
 { Args: { "p_session": string }; Returns: {
@@ -1865,6 +1900,9 @@ isOneToOne: false
                            },
 "remind_debt":
 { Args: { "p_debt": string }; Returns: undefined
+                           },
+"release_night_seat":
+{ Args: { "p_guest": string,"p_night": string }; Returns: undefined
                            },
 "remove_buy_in":
 { Args: { "p_buy_in": string }; Returns: undefined

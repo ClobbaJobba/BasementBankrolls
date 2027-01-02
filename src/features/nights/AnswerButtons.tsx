@@ -12,12 +12,24 @@ const ANSWERS: { key: NightAnswer; title: string }[] = [
 ];
 
 /** In / Maybe / Out for a game night. It looks like SegmentedTabs, with none picked until you answer. */
-export function AnswerButtons({ nightId, answer, onAnswered }: { nightId: string; answer: NightAnswer | null; onAnswered(): unknown }) {
+export function AnswerButtons({
+  nightId,
+  answer,
+  onAnswered,
+  confirm,
+}: {
+  nightId: string;
+  answer: NightAnswer | null;
+  onAnswered(): unknown;
+  /** Asked before saving; false keeps the old answer. */
+  confirm?(next: NightAnswer): Promise<boolean>;
+}) {
   const [saving, setSaving] = useState<NightAnswer | null>(null);
   // Shows your tap straight away; it goes back if it couldn't be saved.
   const shown = saving ?? answer;
   async function pick(next: NightAnswer) {
     if (saving || next === answer) return;
+    if (confirm && !(await confirm(next))) return;
     setSaving(next);
     if (await answerNight(nightId, next)) await onAnswered();
     setSaving(null);
